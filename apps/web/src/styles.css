@@ -1529,6 +1529,49 @@ button {
   animation: blink 0.28s steps(2) infinite;
 }
 
+.fhud__edge {
+  position: absolute;
+  top: 16%;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #ffd93d;
+  font-size: 14px;
+  letter-spacing: 0.24em;
+  white-space: nowrap;
+  text-shadow: 0 0 6px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.fhud__obstacle {
+  position: absolute;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 10px;
+  border: 1px solid currentColor;
+  color: #ffb02e;
+  font-size: 14px;
+  letter-spacing: 0.2em;
+  white-space: nowrap;
+  text-shadow: 0 0 6px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.fhud__obstacle--hard {
+  color: #ff4d40;
+  font-size: 16px;
+  animation: blink 0.4s steps(2) infinite;
+}
+
+.fhud__edge--hard {
+  color: #ff4d40;
+  font-size: 17px;
+  letter-spacing: 0.3em;
+  animation: blink 0.5s steps(2) infinite;
+}
+
 @keyframes blink {
   to {
     opacity: 0.2;

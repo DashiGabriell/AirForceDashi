@@ -281,14 +281,24 @@ export function gatherBuildings(wx: number, wz: number): BuildingInstance[] {
   let suburb = 0;
   let farm = 0;
 
+  // Nearest cells first, so the per-kind caps cut the far ring evenly on every
+  // side instead of whatever the loop reached last (B9).
+  const cells: { i: number; j: number; d2: number }[] = [];
   for (let j = j0; j <= j1; j++) {
     for (let i = i0; i <= i1; i++) {
+      const dx = -half + (i + 0.5) * BUILDING_CELL - sx;
+      const dz = -half + (j + 0.5) * BUILDING_CELL - sz;
+      cells.push({ i, j, d2: dx * dx + dz * dz });
+    }
+  }
+  cells.sort((a, b) => a.d2 - b.d2 || a.j - b.j || a.i - b.i);
+
+  for (const { i, j, d2 } of cells) {
+    {
       const cx = -half + (i + 0.5) * BUILDING_CELL;
       const cz = -half + (j + 0.5) * BUILDING_CELL;
       if (Math.abs(cx) > half || Math.abs(cz) > half) continue;
-      const dx = cx - sx;
-      const dz = cz - sz;
-      if (dx * dx + dz * dz > BUILDING_RADIUS * BUILDING_RADIUS) continue;
+      if (d2 > BUILDING_RADIUS * BUILDING_RADIUS) continue;
       // Authored Dashi AFB replaces procedural city blocks on the pad.
       if (isInsideAirbase(cx, cz)) continue;
 

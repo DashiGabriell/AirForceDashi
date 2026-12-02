@@ -5,6 +5,10 @@
 export const METRO_GRID_N = 2049;
 /** Half span of the grid (circle radius), metres. */
 export const METRO_CIRCLE_R = 29000;
+/** Edge warning starts this far inside the circle, metres. */
+export const METRO_EDGE_BAND = 2000;
+/** Distance inside the edge where the nose starts turning back, metres. */
+export const METRO_EDGE_MARGIN = 1800;
 export const METRO_STEP = (2 * METRO_CIRCLE_R) / (METRO_GRID_N - 1);
 /** Height that u16 65535 stands for, metres. */
 export const METRO_H_MAX = 200;
@@ -22,6 +26,21 @@ export const METRO_ZONE_RGB: Readonly<
   6: [96, 166, 226],
   7: [118, 222, 196],
   8: [58, 150, 72],
+};
+
+/** Natural ground colors used in flight. Same codes as METRO_ZONE_RGB (which stays the map-layout palette). */
+export const METRO_GROUND_RGB: Readonly<
+  Record<number, readonly [number, number, number]>
+> = {
+  0: [30, 92, 140],
+  1: [122, 124, 122],
+  2: [112, 118, 124],
+  3: [108, 148, 82],
+  4: [122, 116, 106],
+  5: [138, 140, 136],
+  6: [116, 120, 120],
+  7: [214, 200, 158],
+  8: [56, 118, 54],
 };
 
 export interface MetroTerrainData {

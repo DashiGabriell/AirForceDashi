@@ -11,12 +11,11 @@ import {
   TargetLockTracker,
   TargetPracticeCourse,
   CHECKPOINT_START,
-  MAP_SPAWN,
-  ARENA_HALF,
-  ARENA_MARGIN,
-  ARENA_SPAWN,
-  CRUISE_ALT,
   MapId,
+  edgeWarningIntensity,
+  mapRuntime,
+  obstacleAhead,
+  NO_OBSTACLE,
   resolveMap,
   RWR_LOCK_ACQUIRE,
   RWR_PAINT_MAX,
@@ -43,14 +42,19 @@ import {
   type AttackState,
   type CheckpointState,
   type DayPhase,
+  type ObstacleAlert,
   type FlightInput,
   type GameSession,
   type JetTelemetry,
   type PlaceOfInterest,
   type RwrState,
   type TargetPracticeState,
+  type RadarPoly,
 } from "@afd/game-core";
-import type { QualityProfile } from "@afd/shared-types";
+import {
+  METRO_CHECKPOINT_TIME_LIMIT,
+  type QualityProfile,
+} from "@afd/shared-types";
 import {
   Color,
   Group,
@@ -83,9 +87,8 @@ import { TrailPool } from "./trails/TrailPool";
 import { NavBeacon, type NavWaypoint } from "./world/NavBeacon";
 import { ArenaWorld } from "./world/ArenaWorld";
 import {
-  METRO_TEST_SPAWN,
-  MetropolitanTestWorld,
-} from "./world/MetropolitanTestWorld";
+  MetropolitanWorld,
+} from "./world/MetropolitanWorld";
 import { WorldSystem } from "./world/WorldSystem";
 
 /** Pose do jato para radar / cues em heading-up (eixos = Basis local). */
@@ -167,6 +170,10 @@ export interface FlightFrameState {
   /** Game clock hour 0..24 (1h = 1 real minute). */
   hour: number;
   phase: DayPhase;
+  /** 0..1 proximity to the circular edge (Metropolitan). */
+  edgeWarn: number;
+  /** Tower ahead by time to impact (Metropolitan, Q2). Alert only, no auto pull. */
+  obstacle: ObstacleAlert;
   missilesReady: number;
   flaresReady: number;
   flaresMax: number;
@@ -178,6 +185,8 @@ export interface FlightFrameState {
   sfx: FlightSfxEvent[];
   /** Free-flight radar blips (POIs + traffic). */
   radarContacts: RadarHudContact[];
+  /** Map-specific radar coast outlines (Metropolitan). Null = default Pacific outlines. */
+  radarCoast: RadarPoly[] | null;
   checkpoint: CheckpointState | null;
   antidrone: AntiDroneState | null;
   attack: AttackState | null;
@@ -249,37 +258,34 @@ export async function createFlightScene(
 
   const scene = new Scene();
   const mapId = resolveMap(session.mapId, session.playMode);
-  const arena = mapId === MapId.ARENA;
-  const metroTest = mapId === MapId.METROPOLITAN;
-  /** Flat worlds (sea-level floor, cruise start). */
-  const flatWorld = arena || metroTest;
-  const world = arena
-    ? new ArenaWorld(scene)
-    : metroTest
-      ? new MetropolitanTestWorld(scene)
-      : new WorldSystem(scene);
+  /** Per-map rules (spawn, start, boundary, alerts): no map-id branches below (B8). */
+  const runtime = mapRuntime(mapId);
+  const fixedCheckpoint = runtime.fixedCheckpoint && session.playMode === PlayMode.CHECKPOINT;
+  /** Air-start worlds (sea-level floor before load, fixed start altitude). */
+  const flatWorld = runtime.airStart;
+  const world =
+    mapId === MapId.ARENA
+      ? new ArenaWorld(scene)
+      : mapId === MapId.METROPOLITAN
+        ? new MetropolitanWorld(scene)
+        : new WorldSystem(scene);
+  const metroWorld = world instanceof MetropolitanWorld ? world : null;
   options.onBootProgress?.(0.1);
   const navBeacon = new NavBeacon();
   scene.add(navBeacon.group);
 
-  let spawnX = MAP_SPAWN.x;
-  let spawnZ = MAP_SPAWN.z;
-  let heading = MAP_SPAWN.heading;
-  if (arena) {
-    spawnX = ARENA_SPAWN.x;
-    spawnZ = ARENA_SPAWN.z;
-    heading = ARENA_SPAWN.heading;
-  } else if (metroTest) {
-    spawnX = METRO_TEST_SPAWN.x;
-    spawnZ = METRO_TEST_SPAWN.z;
-    heading = METRO_TEST_SPAWN.heading;
-  } else if (session.playMode === PlayMode.CHECKPOINT) {
+  let spawnX = runtime.spawn.x;
+  let spawnZ = runtime.spawn.z;
+  let heading = runtime.spawn.heading;
+  if (!runtime.airStart && session.playMode === PlayMode.CHECKPOINT) {
     spawnX = CHECKPOINT_START.x;
     spawnZ = CHECKPOINT_START.z;
     heading = CHECKPOINT_START.heading;
   }
   let groundY = flatWorld ? WATER_LEVEL : sampleHeight(spawnX, spawnZ);
-  let spawnY = flatWorld ? CRUISE_ALT : Math.max(groundY, WATER_LEVEL) + 280;
+  let spawnY = flatWorld
+    ? runtime.startAlt(session.playMode)
+    : Math.max(groundY, WATER_LEVEL) + 280;
 
   if (!flatWorld) {
     if (session.playMode === PlayMode.CHECKPOINT) {
@@ -432,12 +438,17 @@ export async function createFlightScene(
   );
 
   if (checkpoint) {
-    checkpoint.start(
-      session.missionLevel,
-      { x: spawnX, y: spawnY, z: spawnZ },
-      heading,
-      world.sampleFloor,
-    );
+    if (fixedCheckpoint && metroWorld) {
+      metroWorld.setCheckpointActive(true);
+      checkpoint.startFixed(metroWorld.checkpointGates(), METRO_CHECKPOINT_TIME_LIMIT);
+    } else {
+      checkpoint.start(
+        session.missionLevel,
+        { x: spawnX, y: spawnY, z: spawnZ },
+        heading,
+        world.sampleFloor,
+      );
+    }
     rings.setGates(checkpoint.state.gates);
   }
   if (antidrone) {
@@ -653,7 +664,9 @@ export async function createFlightScene(
         );
         if (deck && deck.ny > 0.5) jet.resolveSurface(deck, noseReach);
       }
-      if (arena) jet.containBox(ARENA_HALF, ARENA_MARGIN, dt);
+      const bound = runtime.boundary;
+      if (bound.kind === "box") jet.containBox(bound.half, bound.margin, dt);
+      else if (bound.kind === "circle") jet.containCircle(bound.radius, bound.margin, dt);
       telemetry = jet.tickTelemetry(dt);
       const liveTarget = {
         position: jet.position,
@@ -1263,6 +1276,25 @@ export async function createFlightScene(
       dayFactor,
       hour,
       phase,
+      obstacle: runtime.obstacleAlert
+        ? obstacleAhead(
+            jet.position,
+            jet.velocity,
+            world.buildings.getCollisionAabbs(
+              jet.position,
+              Math.hypot(jet.velocity.x, jet.velocity.z) * 4.2 + 80,
+            ),
+          )
+        : NO_OBSTACLE,
+      edgeWarn:
+        runtime.boundary.kind === "circle"
+          ? edgeWarningIntensity(
+              jet.position.x,
+              jet.position.z,
+              runtime.boundary.radius,
+              runtime.boundary.band,
+            )
+          : 0,
       missilesReady: missiles.ready,
       flaresReady: flaresEnabled ? flares.ready : 0,
       flaresMax: flaresEnabled ? flares.state.maxReady : 0,
@@ -1270,6 +1302,7 @@ export async function createFlightScene(
       aim,
       aimHud,
       radarContacts,
+      radarCoast: metroWorld?.radarCoast ?? null,
       jet: {
         x: jet.position.x,
         y: jet.position.y,

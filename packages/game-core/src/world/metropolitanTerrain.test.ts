@@ -17,6 +17,9 @@ const hBuf = gunzipSync(readFileSync(DIR + "heightmap_2049.u16.gz"));
 const heights = new Uint16Array(hBuf.buffer, hBuf.byteOffset, (hBuf.byteLength / 2) | 0);
 const codes = new Uint8Array(gunzipSync(readFileSync(DIR + "zoning_2049.u8.gz")));
 
+/** Island radius cap used by tools/metropolitan/build-terrain.mjs. */
+const LAND_R_MAX = 25500;
+
 function worldOf(k: number): { x: number; z: number } {
   const i = k % N;
   const j = Math.floor(k / N);
@@ -35,28 +38,37 @@ describe("Metropolitan terrain binaries", () => {
     expect(codes[N * N - 1]).toBe(0);
   });
 
-  it("only places land inside the 40 km square, which fits in the 29 km circle", () => {
+  it("keeps the island inside a 25.5 km disk, 3.5 km clear of the world edge (B14)", () => {
     let outside = 0;
     for (let k = 0; k < N * N; k++) {
       if (codes[k] === 0) continue;
       const { x, z } = worldOf(k);
-      if (Math.abs(x) > SQUARE_HALF + STEP || Math.abs(z) > SQUARE_HALF + STEP) outside++;
-      if (x * x + z * z > CIRCLE_R * CIRCLE_R) outside++;
+      if (x * x + z * z > LAND_R_MAX * LAND_R_MAX) outside++;
     }
     expect(outside).toBe(0);
+    expect(CIRCLE_R - LAND_R_MAX).toBeGreaterThanOrEqual(3500);
   });
 
-  it("holds 80% land inside the 40 km square", () => {
+  it("keeps the same land area as the old square layout (80% of 40 × 40 km)", () => {
     let land = 0;
-    let square = 0;
+    for (let k = 0; k < N * N; k++) if (codes[k] !== 0) land++;
+    const km2 = (land * STEP * STEP) / 1e6;
+    // The canals take their share of water out of the target.
+    expect(km2).toBeGreaterThan(0.8 * 1600 * 0.96);
+    expect(km2).toBeLessThan(0.8 * 1600 * 1.01);
+  });
+
+  it("has an organic coast, not the square: land past the square and water inside it", () => {
+    let past = 0;
+    let bays = 0;
     for (let k = 0; k < N * N; k++) {
       const { x, z } = worldOf(k);
-      if (Math.abs(x) > SQUARE_HALF || Math.abs(z) > SQUARE_HALF) continue;
-      square++;
-      if (codes[k] !== 0) land++;
+      const inSquare = Math.abs(x) <= SQUARE_HALF && Math.abs(z) <= SQUARE_HALF;
+      if (codes[k] !== 0 && !inSquare) past++;
+      if (codes[k] === 0 && inSquare && Math.hypot(x, z) > 15000) bays++;
     }
-    expect(land / square).toBeGreaterThan(0.79);
-    expect(land / square).toBeLessThan(0.81);
+    expect(past).toBeGreaterThan(1000);
+    expect(bays).toBeGreaterThan(1000);
   });
 
   it("contains all 8 regions and no other code", () => {

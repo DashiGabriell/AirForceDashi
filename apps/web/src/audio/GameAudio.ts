@@ -281,6 +281,7 @@ class GameAudioBus {
   private lockToneCd = 0;
   /** Hostile RWR beep cadence. */
   private rwrToneCd = 0;
+  private obstacleToneCd = 0;
   private enginePitch = 1;
 
   private sfxPool: AudioBufferSourceNode[] = [];
@@ -762,6 +763,27 @@ class GameAudioBus {
   }
 
   /** Hostile RWR: LOCK = slower chirp, MISSILE = urgent double tick. */
+  private playObstacleTone(level: "caution" | "warning"): void {
+    if (this.isMuted || !this.ctx || !this.uiBus || !this.unlocked) return;
+    const t0 = this.ctx.currentTime;
+    const hard = level === "warning";
+    const notes: readonly [number, number][] = hard ? [[0, 1480], [0.09, 1980]] : [[0, 1180], [0.11, 1480]];
+    for (const [offset, freq] of notes) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      const start = t0 + offset;
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(freq, start);
+      g.gain.setValueAtTime(0.0001, start);
+      g.gain.exponentialRampToValueAtTime(dbToGain(hard ? -13 : -19), start + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + 0.08);
+      osc.connect(g);
+      g.connect(this.uiBus);
+      osc.start(start);
+      osc.stop(start + 0.1);
+    }
+  }
+
   private playRwrTone(level: Exclude<RwrLevel, "none">): void {
     if (this.isMuted || !this.ctx || !this.uiBus || !this.unlocked) return;
     const t0 = this.ctx.currentTime;
@@ -849,7 +871,13 @@ class GameAudioBus {
   tick(
     dt: number,
     telemetry: JetTelemetry | null,
-    opts?: { lock?: LockToneInput | null; rwrLevel?: RwrLevel; hear?: HearState },
+    opts?: {
+      lock?: LockToneInput | null;
+      rwrLevel?: RwrLevel;
+      hear?: HearState;
+      /** Tower proximity alert (Metropolitan). */
+      obstacle?: "none" | "caution" | "warning";
+    },
   ): void {
     if (!this.ctx || !this.unlocked || this.isMuted) return;
     if (opts?.hear) this.noteHear(opts.hear);
@@ -975,6 +1003,14 @@ class GameAudioBus {
       this.playAltWarnTone(altLevel);
       this.altWarnCd =
         altLevel === "pullup" ? 0.28 : altLevel === "warning" ? 0.62 : 1.05;
+    }
+
+    // Tower proximity — a two-note chirp, distinct from the terrain beeps
+    this.obstacleToneCd = Math.max(0, this.obstacleToneCd - dt);
+    const obstacle = opts?.obstacle ?? "none";
+    if (this.mode === "flight" && obstacle !== "none" && this.obstacleToneCd <= 0) {
+      this.playObstacleTone(obstacle);
+      this.obstacleToneCd = obstacle === "warning" ? 0.32 : 0.8;
     }
 
     // Hostile RWR — priority over friendly lock bip

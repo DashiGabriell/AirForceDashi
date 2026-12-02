@@ -1,251 +1,69 @@
 ﻿// Exporta o mapa do Metropolitan como SVG em escala real (1 unidade = 1 m).
 // Uso: npx tsx tools/metropolitan/export-map-svg.mts
-//
-// Fonte: heightmap e zoneamento de assets/maps/metropolitan e os mesmos
-// blockouts que o jogo desenha (game-core). Norte para cima: +x é leste,
-// +z é sul. Saída: docs/Metropolitan/mapa-metropolitan.svg
+// Norte para cima. Saída: docs/Metropolitan/mapa-metropolitan.svg
 
-import { execSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { gunzipSync } from "node:zlib";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   AIRPORT_CENTER,
   METRO_AIRPORT_SPAWN,
-  buildAirportBlockout,
-  type MetroSlab,
   type MetroSlabKind,
 } from "../../packages/game-core/src/world/metroAirport.ts";
+import { STADIUM_CENTER } from "../../packages/game-core/src/world/metroCoastal.ts";
+import { DOWNTOWN_CENTER, type MetroBuildingKind } from "../../packages/game-core/src/world/metroDowntown.ts";
+import { METRO_ZONE_RGB } from "../../packages/game-core/src/world/metroGrid.ts";
+import { HARBOR_QUAY_X } from "../../packages/game-core/src/world/metroHarbor.ts";
 import {
-  buildBridgesBlockout,
-  buildMetroCheckpoint,
-} from "../../packages/game-core/src/world/metroBridges.ts";
-import { STADIUM_CENTER, buildCoastalBlockout } from "../../packages/game-core/src/world/metroCoastal.ts";
-import {
-  DOWNTOWN_CENTER,
-  buildDowntownBlockout,
-  type MetroBuilding,
-  type MetroBuildingKind,
-} from "../../packages/game-core/src/world/metroDowntown.ts";
-import {
-  METRO_CIRCLE_R,
-  METRO_GRID_N,
-  METRO_H_MAX,
-  METRO_STEP,
-  METRO_ZONE_RGB,
-  decodeMetroHeights,
-  type MetroTerrainData,
-} from "../../packages/game-core/src/world/metroGrid.ts";
-import { HARBOR_QUAY_X, buildHarborBlockout } from "../../packages/game-core/src/world/metroHarbor.ts";
+  KIND_COLOR,
+  KIND_LABEL,
+  N,
+  R,
+  ROOT,
+  SLAB_COLOR,
+  SLAB_LABEL,
+  STEP,
+  airport,
+  bridges,
+  buildingRect,
+  coastal,
+  commit,
+  contourSegments,
+  downtown,
+  esc,
+  financial,
+  green,
+  industrial,
+  residential,
+  stays,
+  treeCircle,
+  f,
+  gates,
+  harbor,
+  label,
+  rgb,
+  slabRect,
+  stats,
+  terrain,
+  zoneRuns,
+} from "./svg-common.mts";
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const DATA = join(ROOT, "assets", "maps", "metropolitan");
 const OUT = join(ROOT, "docs", "Metropolitan", "mapa-metropolitan.svg");
-
-const N = METRO_GRID_N;
-const R = METRO_CIRCLE_R;
-const STEP = METRO_STEP;
-
-const terrain: MetroTerrainData = {
-  n: N,
-  heights: decodeMetroHeights(
-    new Uint8Array(gunzipSync(readFileSync(join(DATA, "heightmap_2049.u16.gz")))),
-    N,
-  ),
-  zones: new Uint8Array(gunzipSync(readFileSync(join(DATA, "zoning_2049.u8.gz")))),
-};
-const stats = JSON.parse(readFileSync(join(DATA, "metropolitan_terrain.json"), "utf8")) as {
-  regions: { code: number; name: string; plateau_m: number | null; area_km2: number }[];
-};
-const commit = execSync("git rev-parse --short HEAD", { cwd: ROOT }).toString().trim();
-
-const downtown = buildDowntownBlockout(terrain);
-const airport = buildAirportBlockout(terrain);
-const harbor = buildHarborBlockout(terrain);
-const coastal = buildCoastalBlockout(terrain);
-const bridges = buildBridgesBlockout(terrain);
-const gates = buildMetroCheckpoint(bridges.bridges);
-
-/** Same palette as MetropolitanBlockoutMesh, so the SVG matches the test world. */
-const KIND_COLOR: Record<MetroBuildingKind, string> = {
-  icon: "#e4e8ee",
-  tower: "#8fa9c4",
-  mid: "#8c9096",
-  low: "#b8aa92",
-  terminal: "#c6d4e2",
-  control: "#f2f2f2",
-  hangar: "#9a9184",
-  warehouse: "#a39a8c",
-  container: "#c0392b",
-  crane: "#d9541e",
-  ship: "#3d4a5c",
-  superstructure: "#eeeeea",
-  stadium: "#d8d4cc",
-  canopy: "#f6f6f2",
-  mast: "#6d7178",
-  resort: "#f0e6d2",
-  deck: "#5e6168",
-  column: "#8a8d92",
-  pylon: "#c4472f",
-  cable: "#c4472f",
-  arch: "#eceae4",
-};
-const CONTAINER_COLORS = ["#c0392b", "#2e6fb5", "#e67e22", "#27ae60", "#7f8c8d", "#d4ac0d"];
-const SLAB_COLOR: Record<MetroSlabKind, string> = {
-  runway: "#3a3d42",
-  taxiway: "#55585e",
-  apron: "#8d9096",
-  marking: "#f4f4f0",
-  pier: "#7d7f84",
-  pitch: "#3f8f3a",
-  sand: "#e8d8a8",
-  road: "#4a4d52",
-};
-const KIND_LABEL: Record<MetroBuildingKind, string> = {
-  icon: "Ícone (260–450 m)",
-  tower: "Torre comercial (80–200 m)",
-  mid: "Prédio médio (30–78 m)",
-  low: "Prédio baixo (18–40 m)",
-  terminal: "Terminal",
-  control: "Torre de controle",
-  hangar: "Hangar / manutenção",
-  warehouse: "Armazém",
-  container: "Contêineres",
-  crane: "Guindaste portuário",
-  ship: "Navio",
-  superstructure: "Ponte de comando",
-  stadium: "Arquibancada",
-  canopy: "Cobertura",
-  mast: "Torre de iluminação",
-  resort: "Resort (30–90 m)",
-  deck: "Tabuleiro / rampa",
-  column: "Pilar",
-  pylon: "Torre / pilone",
-  cable: "Cabo",
-  arch: "Arco",
-};
-const SLAB_LABEL: Record<MetroSlabKind, string> = {
-  runway: "Pista",
-  taxiway: "Taxiway",
-  apron: "Pátio / praça",
-  marking: "Marcação",
-  pier: "Píer / cais",
-  pitch: "Campo",
-  sand: "Areia",
-  road: "Avenida",
-};
-
-const f = (v: number): string => (Math.round(v * 10) / 10).toString();
-const rgb = (c: readonly [number, number, number]): string => `rgb(${c[0]},${c[1]},${c[2]})`;
-const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-
-function containerColor(id: string): string {
-  let h = 0;
-  for (let i = 0; i < id.length; i++) h = (Math.imul(h, 31) + id.charCodeAt(i)) | 0;
-  return CONTAINER_COLORS[Math.abs(h) % CONTAINER_COLORS.length]!;
-}
 
 // Zonas: faixas horizontais por linha da grade (passo 2 = 56,6 m), um path por região.
 function zonePaths(): string {
-  const S = 2;
-  const cell = S * STEP;
-  const byCode = new Map<number, string[]>();
-  for (let j = 0; j < N; j += S) {
-    let i = 0;
-    while (i < N) {
-      const code = terrain.zones[j * N + i]!;
-      let i1 = i;
-      while (i1 + S < N && terrain.zones[j * N + i1 + S] === code) i1 += S;
-      if (code !== 0) {
-        const x0 = -R + i * STEP - cell / 2;
-        const z0 = -R + j * STEP - cell / 2;
-        const w = (i1 - i) * STEP + cell;
-        const list = byCode.get(code) ?? [];
-        // 2 m de sobra em cada faixa para não abrir fresta entre linhas vizinhas.
-        list.push(`M${f(x0 - 1)} ${f(z0 - 1)}h${f(w + 2)}v${f(cell + 2)}h${f(-w - 2)}z`);
-        byCode.set(code, list);
-      }
-      i = i1 + S;
-    }
-  }
-  return [...byCode.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(
-      ([code, d]) =>
-        `<path id="zona-${code}" fill="${rgb(METRO_ZONE_RGB[code]!)}" d="${d.join("")}"/>`,
-    )
+  return [...zoneRuns(2).entries()]
+    .map(([code, d]) => `<path id="zona-${code}" fill="${rgb(METRO_ZONE_RGB[code]!)}" d="${d}"/>`)
     .join("\n");
 }
 
 // Curvas de nível por marching squares na grade de passo 4 (113 m).
 function contourPaths(levels: readonly number[]): string {
-  const S = 4;
-  const n = Math.floor((N - 1) / S) + 1;
-  const h = new Float32Array(n * n);
-  const wet = new Uint8Array(n * n);
-  for (let j = 0; j < n; j++) {
-    for (let i = 0; i < n; i++) {
-      const k = j * S * N + i * S;
-      h[j * n + i] = (terrain.heights[k]! / 65535) * METRO_H_MAX;
-      wet[j * n + i] = terrain.zones[k] === 0 ? 1 : 0;
-    }
-  }
-  const X = (i: number): number => -R + i * S * STEP;
-  const out: string[] = [];
-  for (const L of levels) {
-    const segs: string[] = [];
-    for (let j = 0; j < n - 1; j++) {
-      for (let i = 0; i < n - 1; i++) {
-        const a = h[j * n + i]!;
-        const b = h[j * n + i + 1]!;
-        const c = h[(j + 1) * n + i + 1]!;
-        const d = h[(j + 1) * n + i]!;
-        const idx = (a >= L ? 8 : 0) | (b >= L ? 4 : 0) | (c >= L ? 2 : 0) | (d >= L ? 1 : 0);
-        if (idx === 0 || idx === 15) continue;
-        const lerp = (p: number, q: number): number => (L - p) / (q - p);
-        const top = (): [number, number] => [X(i + lerp(a, b)), X(j)];
-        const right = (): [number, number] => [X(i + 1), X(j + lerp(b, c))];
-        const bottom = (): [number, number] => [X(i + lerp(d, c)), X(j + 1)];
-        const left = (): [number, number] => [X(i), X(j + lerp(a, d))];
-        const pairs: [() => [number, number], () => [number, number]][] = [];
-        switch (idx) {
-          case 1: case 14: pairs.push([left, bottom]); break;
-          case 2: case 13: pairs.push([bottom, right]); break;
-          case 3: case 12: pairs.push([left, right]); break;
-          case 4: case 11: pairs.push([top, right]); break;
-          case 5: pairs.push([left, top], [bottom, right]); break;
-          case 6: case 9: pairs.push([top, bottom]); break;
-          case 7: case 8: pairs.push([left, top]); break;
-          case 10: pairs.push([left, bottom], [top, right]); break;
-        }
-        for (const [p, q] of pairs) {
-          const [x1, z1] = p();
-          const [x2, z2] = q();
-          segs.push(`M${f(x1)} ${f(z1)}L${f(x2)} ${f(z2)}`);
-        }
-      }
-    }
-    const major = L % 100 === 0;
-    out.push(
-      `<path class="curva" stroke-width="${major ? 22 : 12}" stroke-opacity="${major ? 0.55 : 0.35}" d="${segs.join("")}"/>`,
-    );
-  }
-  return out.join("\n");
-}
-
-function slabRect(s: MetroSlab): string {
-  return `<rect x="${f(s.x - s.w / 2)}" y="${f(s.z - s.d / 2)}" width="${f(s.w)}" height="${f(s.d)}" fill="${SLAB_COLOR[s.kind]}"/>`;
-}
-
-function buildingRect(b: MetroBuilding): string {
-  const fill = b.kind === "container" ? containerColor(b.id) : KIND_COLOR[b.kind];
-  const rot = b.yaw ? ` transform="rotate(${f((-b.yaw * 180) / Math.PI)} ${f(b.x)} ${f(b.z)})"` : "";
-  return `<rect x="${f(b.x - b.w / 2)}" y="${f(b.z - b.d / 2)}" width="${f(b.w)}" height="${f(b.d)}" fill="${fill}"${rot}><title>${esc(KIND_LABEL[b.kind])}: ${f(b.h)} m de altura, base ${f(b.base)} m</title></rect>`;
-}
-
-function label(x: number, z: number, text: string, size: number, cls = "rotulo"): string {
-  return `<text class="${cls}" x="${f(x)}" y="${f(z)}" font-size="${size}">${esc(text)}</text>`;
+  return contourSegments(levels, 4)
+    .map(({ level, d }) => {
+      const major = level % 100 === 0;
+      return `<path class="curva" stroke-width="${major ? 22 : 12}" stroke-opacity="${major ? 0.55 : 0.35}" d="${d}"/>`;
+    })
+    .join("\n");
 }
 
 // Rótulos das regiões no centro de massa das células de cada zona.
@@ -360,7 +178,7 @@ function legend(x0: number): string {
   };
   line("Metropolitan · Mapa 02", 900, "leg-titulo");
   line(`Escala real, gerado dos dados do jogo (commit ${commit})`, 300, "leg-nota");
-  line("Círculo de 29 km de raio · layout no quadrado de 40 × 40 km", 300, "leg-nota");
+  line("Círculo de 29 km de raio · ilha de costa orgânica dentro de 25,5 km", 300, "leg-nota");
   y += 500;
   line("Regiões", 480, "leg-sec");
   swatch(rgb(METRO_ZONE_RGB[0]!), "Água: mar e canais de 400 m");
@@ -374,7 +192,7 @@ function legend(x0: number): string {
   y += 300;
   line("Volumes (planta, cor do teste 0)", 480, "leg-sec");
   const used = new Set<MetroBuildingKind>(
-    [...downtown, ...airport.buildings, ...harbor.buildings, ...coastal.buildings, ...bridges.buildings].map(
+    [...volumes, ...bridges.buildings].map(
       (b) => b.kind,
     ),
   );
@@ -382,6 +200,7 @@ function legend(x0: number): string {
     if (k === "cable" || !used.has(k)) continue;
     swatch(KIND_COLOR[k], k === "pylon" ? "Torre / pilone / cabo de ponte" : KIND_LABEL[k], true);
   }
+  swatch("#2f6b34", "Árvores (tufos do Green Zone)");
   y += 300;
   line("CheckPoint (12 portais, Airport → Harbor)", 480, "leg-sec");
   parts.push(`<line class="rota" x1="${x0}" y1="${y - 120}" x2="${x0 + 520}" y2="${y - 120}"/>`);
@@ -420,8 +239,23 @@ const vy = -R - PAD;
 const vw = 2 * (R + PAD) + LEGEND_W;
 const vh = 2 * (R + PAD);
 
-const slabs = [...airport.slabs, ...harbor.slabs, ...coastal.slabs];
-const volumes = [...downtown, ...airport.buildings, ...harbor.buildings, ...coastal.buildings].sort(
+const slabs = [
+  ...green.slabs,
+  ...airport.slabs,
+  ...harbor.slabs,
+  ...coastal.slabs,
+  ...financial.slabs,
+  ...industrial.slabs,
+];
+const volumes = [
+  ...downtown,
+  ...airport.buildings,
+  ...harbor.buildings,
+  ...coastal.buildings,
+  ...financial.buildings,
+  ...residential,
+  ...industrial.buildings,
+].sort(
   (a, b) => a.base + a.h - (b.base + b.h),
 );
 
@@ -468,11 +302,15 @@ ${gridAndFrame()}
 ${slabs.filter((s) => s.kind !== "marking").map(slabRect).join("\n")}
 ${slabs.filter((s) => s.kind === "marking").map(slabRect).join("\n")}
 </g>
+<g id="arvores">
+${green.trees.map(treeCircle).join("\n")}
+</g>
 <g id="volumes">
 ${volumes.map(buildingRect).join("\n")}
 </g>
 <g id="pontes">
 ${bridges.buildings.map(buildingRect).join("\n")}
+${stays.map((c) => `<line x1="${f(c.ax)}" y1="${f(c.az)}" x2="${f(c.bx)}" y2="${f(c.bz)}" stroke="#e8e8e4" stroke-width="3"/>`).join("\n")}
 </g>
 <g id="checkpoint">
 ${course()}

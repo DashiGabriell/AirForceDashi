@@ -2,7 +2,7 @@ import {
   METRO_CIRCLE_R,
   METRO_H_MAX,
   METRO_STEP,
-  METRO_ZONE_RGB,
+  METRO_GROUND_RGB,
   type MetroTerrainData,
 } from "@afd/game-core";
 import {
@@ -19,7 +19,7 @@ export const METRO_MESH_STRIDE = 4;
 
 /**
  * Builds the whole 58 km terrain as one lit mesh. Vertex colors come from the
- * zoning mask, so each area reads as its own color.
+ * zoning mask, so each area reads as natural ground (grass, concrete, sand).
  */
 export function buildMetroTerrainMesh(
   t: MetroTerrainData,
@@ -41,7 +41,7 @@ export function buildMetroTerrainMesh(
       positions[v + 1] = (t.heights[k]! * METRO_H_MAX) / 65535;
       positions[v + 2] = -METRO_CIRCLE_R + gj * METRO_STEP;
 
-      const rgb = METRO_ZONE_RGB[t.zones[k]!] ?? METRO_ZONE_RGB[0]!;
+      const rgb = METRO_GROUND_RGB[t.zones[k]!] ?? METRO_GROUND_RGB[0]!;
       tint.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, SRGBColorSpace);
       colors[v] = tint.r;
       colors[v + 1] = tint.g;

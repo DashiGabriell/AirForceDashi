@@ -4,7 +4,13 @@ import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { footprintInZone } from "./metroAirport";
 import { METRO_CIRCLE_R, METRO_GRID_N, decodeMetroHeights, type MetroTerrainData } from "./metroGrid";
-import { HARBOR_CODE, HARBOR_PIERS_Z, buildHarborBlockout } from "./metroHarbor";
+import {
+  BREAKWATER_RUNS,
+  HARBOR_CODE,
+  HARBOR_PIERS_Z,
+  HARBOR_QUAY_X,
+  buildHarborBlockout,
+} from "./metroHarbor";
 
 const DIR = fileURLToPath(
   new URL("../../../../assets/maps/metropolitan/", import.meta.url),
@@ -59,7 +65,7 @@ describe("Harbor blockout", () => {
   });
 
   it("has two cranes per pier side, booms at least 45 m above the water", () => {
-    const booms = harbor.buildings.filter((b) => b.id.endsWith("-boom"));
+    const booms = harbor.buildings.filter((b) => b.id.startsWith("crane-") && b.id.endsWith("-boom"));
     expect(booms.length).toBe(HARBOR_PIERS_Z.length * 4);
     for (const b of booms) expect(b.base).toBeGreaterThanOrEqual(45);
   });
@@ -84,5 +90,44 @@ describe("Harbor blockout", () => {
 
   it("is deterministic", () => {
     expect(buildHarborBlockout(terrain)).toEqual(harbor);
+  });
+});
+
+describe("Harbor detail pass (B7)", () => {
+  it("lays the breakwaters on open water, with a gap between them", () => {
+    const walls = harbor.slabs.filter((s) => s.kind === "breakwater");
+    expect(walls.length).toBeGreaterThan(20);
+    for (const w of walls) expect(footprintInZone(terrain, w, WATER), w.id).toBe(true);
+    const [a, b] = BREAKWATER_RUNS;
+    expect(b![0] - a![1]).toBeGreaterThanOrEqual(500);
+  });
+
+  it("stands every quay crane on the quay, booms over the berth", () => {
+    const legs = harbor.buildings.filter((b) => b.id.startsWith("quaycrane") && b.id.includes("-leg-"));
+    expect(legs.length).toBe(12);
+    for (const l of legs) {
+      expect(l.x).toBeLessThan(HARBOR_QUAY_X);
+      expect(footprintInZone(terrain, l, HARBOR_CODE), l.id).toBe(true);
+    }
+    for (const b of harbor.buildings.filter((b) => b.id.startsWith("quaycrane") && b.id.endsWith("-boom"))) {
+      expect(b.x + b.w / 2).toBeGreaterThan(HARBOR_QUAY_X + 50);
+    }
+  });
+
+  it("runs the yard rail spur on Harbor ground", () => {
+    const rail = harbor.slabs.filter((s) => s.kind === "rail");
+    expect(rail.length).toBeGreaterThan(30);
+    for (const r of rail) expect(footprintInZone(terrain, r, HARBOR_CODE), r.id).toBe(true);
+  });
+
+  it("keeps berth ships clear of the pier ships", () => {
+    const ships = harbor.buildings.filter((b) => b.kind === "ship");
+    for (let a = 0; a < ships.length; a++)
+      for (let c = a + 1; c < ships.length; c++) {
+        const p = ships[a]!;
+        const q = ships[c]!;
+        const apart = Math.abs(p.x - q.x) >= (p.w + q.w) / 2 || Math.abs(p.z - q.z) >= (p.d + q.d) / 2;
+        expect(apart, `${p.id} x ${q.id}`).toBe(true);
+      }
   });
 });

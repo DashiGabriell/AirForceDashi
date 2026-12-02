@@ -31,6 +31,23 @@ describe("EconomyService", () => {
     expect(b.wallet.credits).toBe(bal);
   });
 
+  it("caps a Metropolitan checkpoint claim to the course time limit", () => {
+    const eco = new EconomyService();
+    const g = eco.authGuest();
+    eco.grantMatchReward(g.playerId, {
+      matchId: "metro-cap",
+      mode: "checkpoint",
+      mapId: "metropolitan",
+      won: true,
+      timeLeftSec: 9999,
+    });
+    const row = eco
+      .getLeaderboard("checkpoint")
+      .find((e) => e.playerId === g.playerId);
+    // 210 s cap → 2100 + 1000 win bonus.
+    expect(row?.score).toBe(3100);
+  });
+
   it("does not punish defeat economically", () => {
     const eco = new EconomyService();
     const g = eco.authGuest();

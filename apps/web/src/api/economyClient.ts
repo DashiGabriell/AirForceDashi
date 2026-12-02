@@ -232,6 +232,8 @@ export async function grantMatchReward(
     timeLeftSec?: number;
     aircraftId?: FleetAircraftId;
     score?: number;
+    /** Authored course map (e.g. "metropolitan" for its CheckPoint). */
+    mapId?: string;
   },
 ): Promise<{
   credited: number;

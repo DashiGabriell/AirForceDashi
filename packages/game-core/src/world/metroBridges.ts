@@ -1,3 +1,4 @@
+import { METRO_CHECKPOINT_START_ALT } from "@afd/shared-types";
 import type { GatePoint } from "../missions/checkpointLevels";
 import { AIRPORT_CENTER, METRO_AIRPORT_SPAWN, RUNWAY_OFFSET } from "./metroAirport";
 import { DOWNTOWN_CENTER, type MetroBuilding } from "./metroDowntown";
@@ -264,7 +265,61 @@ function bridgePieces(t: MetroTerrainData, b: MetroBridge): MetroBuilding[] {
       }
     }
   } else {
-    pylons(b.span / 2 - 60, b.deckTop + 100);
+    pylons(b.span / 2 - STAY_PYLON_INSET, b.deckTop + STAY_PYLON_RISE);
+  }
+  return out;
+}
+
+/** Cable-stayed towers sit this far in from each bank, metres. */
+const STAY_PYLON_INSET = 60;
+/** Tower top above the deck top, metres. */
+const STAY_PYLON_RISE = 100;
+/** Stays per fan, on each side of each tower. */
+export const STAYS_PER_FAN = 9;
+
+/** One straight cable, drawn as a line. No collision (Q10: the towers already collide). */
+export interface MetroCable {
+  ax: number;
+  ay: number;
+  az: number;
+  bx: number;
+  by: number;
+  bz: number;
+}
+
+/**
+ * Stays of the cable-stayed Harbor bridge (B7): from each tower leg, a fan of
+ * cables toward mid-span and toward the bank, anchored along the deck edge.
+ * Anchors on the tower step down from just under the cross beam.
+ */
+export function buildBridgeStays(bridges: readonly MetroBridge[]): MetroCable[] {
+  const out: MetroCable[] = [];
+  const legLat = DECK_W / 2 + 5;
+  for (const b of bridges) {
+    if (b.style !== "cable-stayed") continue;
+    const at = (s: number, lat: number): { x: number; z: number } => ({
+      x: b.x + b.ax * s - b.az * lat,
+      z: b.z + b.az * s + b.ax * lat,
+    });
+    const sp = b.span / 2 - STAY_PYLON_INSET;
+    const top = b.deckTop + STAY_PYLON_RISE;
+    for (const side of [-1, 1]) {
+      for (const lat of [-legLat, legLat]) {
+        const deckLat = Math.sign(lat) * (DECK_W / 2 - 1);
+        for (const dir of [-1, 1]) {
+          // Toward mid-span the fan stops short of the middle; toward the bank, at the deck's end.
+          const outward = dir === side;
+          const reach = outward ? STAY_PYLON_INSET + BANK_OVERLAP - 6 : sp - 6;
+          const spacing = reach / STAYS_PER_FAN;
+          for (let k = 1; k <= STAYS_PER_FAN; k++) {
+            const anchorY = top - 10 - (k - 1) * 5;
+            const p = at(side * sp, lat);
+            const q = at(side * sp + dir * k * spacing, deckLat);
+            out.push({ ax: p.x, ay: anchorY, az: p.z, bx: q.x, by: b.deckTop, bz: q.z });
+          }
+        }
+      }
+    }
   }
   return out;
 }
@@ -300,7 +355,11 @@ export function buildMetroCheckpoint(bridges: readonly MetroBridge[]): GatePoint
   const BRIDGE_ALT = 160;
   type Stop = { x: number; z: number; y: number; axis?: MetroBridge };
   const stops: Stop[] = [
-    { x: AIRPORT_CENTER.x - RUNWAY_OFFSET, z: AIRPORT_CENTER.z, y: 400 },
+    {
+      x: AIRPORT_CENTER.x - RUNWAY_OFFSET,
+      z: AIRPORT_CENTER.z,
+      y: METRO_CHECKPOINT_START_ALT,
+    },
     { x: -4600, z: -11000, y: 330 },
     { x: -7400, z: -8200, y: 260 },
     { x: -7600, z: -5600, y: 200 },

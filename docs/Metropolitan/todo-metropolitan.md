@@ -1,6 +1,6 @@
 # To-do do Metropolitan (Mapa 02)
 
-**Atualizado em:** 2026-11-26, depois do commit `a021b45`
+**Atualizado em:** 2026-12-02 (decisões B2, B5, B7, B8, B10 e B14 tomadas; B2 a B14 implementados, falta voo)
 **Plano de referência:** [`mapa-02-metropolitan-v1.md`](mapa-02-metropolitan-v1.md) (decisões Q1 a Q27, ordem de trabalho no §6)
 **Mapa em escala real:** [`mapa-metropolitan.svg`](mapa-metropolitan.svg)
 
@@ -136,9 +136,10 @@ Este arquivo lista o que já foi feito e o que falta, tarefa por tarefa. Cada ta
 
 A ordem abaixo é a recomendada. As tarefas marcadas como **decisão** precisam de uma resposta sua antes de começar.
 
-### [ ] B1. Validações em voo pendentes
+### [x] B1. Validações em voo pendentes
 
 - **Contexto:** os passos 4, 7 e 8 têm testes automáticos verdes, mas só o porto foi validado em voo.
+- **Validado em voo (2026-11-27):** aprovado nos quatro itens — Downtown legível e simétrica a 3,6 km; estádio e orla sem objeto flutuando ou enterrado e resorts alinhados à costa; pontes com rampas sem degrau, 45 m livres sob o tabuleiro do porto e colisão suave não pegando o jato acima; os 12 portais acendem na ordem e resetam 6 s após o último.
 - **O que fazer:** voar e conferir:
   1. A Downtown legível a 3,6 km, sem corte assimétrico (§8 do plano).
   2. O estádio e a orla: nada flutuando nem enterrado e resorts alinhados com a costa.
@@ -163,7 +164,10 @@ A ordem abaixo é a recomendada. As tarefas marcadas como **decisão** precisam 
 - **Como testar:** as medições acima, nos perfis de qualidade Low, Med e Ultra.
 - **Pronto quando:** houver um teto novo escrito no plano, com a medição que o justifica.
 
-### [ ] B3. Modo CheckPoint completo no Metropolitan
+- **Decisão (2026-12-02):** streaming por setor de 4 × 4 km com HLOD nos setores distantes.
+- **Progresso (2026-12-02):** implementado em `world/metroSectors.ts` (setores, janela 3 × 3, histerese de 500 m, HLOD por setor) e `MetropolitanCityStream.ts` (4 malhas instanciadas reabastecidas só quando o setor central muda). Tetos: 2.000 instâncias na janela, 600 no HLOD, 2.500 árvores na janela. Pior janela nos dados: 1.217 volumes e 2.114 árvores. Teste em `metroRegions.test.ts`. **Falta:** medir FPS, tempo de quadro e draw calls em voo (Low, Med e Ultra) e escrever o número final na Q14.
+
+### [x] B3. Modo CheckPoint completo no Metropolitan
 
 - **Contexto:** os 12 portais já existem e acendem, mas sem tempo, HUD, vitória, derrota nem recompensa. Hoje o `CheckpointCourse` só gera percursos procedurais por nível (Pacific).
 - **O que fazer:**
@@ -179,6 +183,7 @@ A ordem abaixo é a recomendada. As tarefas marcadas como **decisão** precisam 
   - Teste unitário do `startFixed`: passar pelos 12 portais termina em WIN, e o tempo esgotado termina em FAIL com o motivo `TIME`.
   - Em voo: escolher Metropolitan e CheckPoint, completar o percurso, ver o resultado e a recompensa creditada pela API.
 - **Pronto quando:** o percurso puder ser completado e perdido, com o resultado validado pelo servidor.
+- **Progresso (2026-11-27):** implementado. `CheckpointCourse.startFixed(gates, timeLimit)` reaproveita o `tick` e o `restart`; `maps.ts` libera `PlayMode.CHECKPOINT` no Metropolitan; `FlightScene` parte a 400 m e usa `METRO_CHECKPOINT_TIME_LIMIT = 210 s` (12 portais, ~50 km); `MetropolitanTestWorld` expõe os portais e esconde o curso de enfeite enquanto o modo está ativo; `Gameplay` não desbloqueia níveis do Pacific, não mostra "próximo nível" e envia `mapId: "metropolitan"` na recompensa; o servidor limita `timeLeftSec` a 210 s antes do bônus e do ranking. Testes verdes: `startFixed` (WIN, FAIL/TIME, restart, curso vazio), mapa aceitando CheckPoint, clamp da economia; `typecheck` e `build` limpos; API e2e creditou 170 e gravou 3100 no ranking. **Aprovado pelo usuário em 2026-11-27** para seguir.
 
 ### [ ] B4. Borda circular, aviso e nuvens (Q20, Q23, Q25 e Q26)
 
@@ -192,6 +197,7 @@ A ordem abaixo é a recomendada. As tarefas marcadas como **decisão** precisam 
   - Teste unitário da curva de intensidade (0, meio e 1) e da contenção: o jato nunca sai do círculo.
   - Em voo: ir para o leste além do porto até a borda; o aviso aparece a 2 km e as nuvens entram aos poucos.
 - **Pronto quando:** não der para sair do mundo, e o aviso e as nuvens funcionarem.
+- **Progresso (2026-11-27):** implementado. `world/boundary.ts` calcula a intensidade do aviso (0 até R − 2 km, smoothstep até 1 na borda); `JetSimulation.containCircle` vira o nariz para dentro e trava a posição no círculo; `FlightScene` aplica só no Metropolitan e publica `edgeWarn`; o HUD mostra "LIMITE DO MAPA" e "RETORNE" com opacidade crescente; `CloudField` ganhou `ring` (posições absolutas, sem reciclagem) e o Metropolitan cria uma faixa fixa de 48 nuvens entre R − 2 km e R. Testes: curva de intensidade (0, meio, 1, borda), contenção circular (nunca sai de R, nariz volta), 157 testes verdes; typecheck e build limpos. **Falta a validação em voo:** ir a leste até a borda e conferir aviso, nuvens e retorno.
 
 ### [ ] B5. Alerta de proximidade das torres (Q2) e auto pull só pelo terreno (§4.2)
 
@@ -204,6 +210,9 @@ A ordem abaixo é a recomendada. As tarefas marcadas como **decisão** precisam 
   - Teste unitário da detecção: volume à frente a 100 m alerta; volume atrás não alerta.
   - Em voo: passar rente a um ícone da Downtown e ver o alerta, sem auto pull.
 - **Pronto quando:** o alerta for claro e o voo entre torres continuar aprovado (Q18).
+
+- **Decisão (2026-12-02):** disparo por tempo até o impacto.
+- **Progresso (2026-12-02):** confirmado que o aviso de altitude e o auto pull usam só o terreno (`solidFloor` → `sampleFloor`). `world/proximity.ts` lança um raio na direção da velocidade contra as caixas de colisão: atenção a 4 s, alerta a 2,5 s, sem mexer no controle. HUD "OBSTÁCULO À FRENTE" / "OBSTÁCULO · DESVIE" e um bipe duplo diferente do de altitude. Testes em `proximity.test.ts`. **Falta:** passar rente a um ícone em voo.
 
 ### [ ] B6. Regiões 5 a 8, passo 9
 
@@ -238,6 +247,8 @@ Depende da decisão B2, porque as regiões grandes não cabem no teto atual.
   - **O que fazer:** parque e floresta (árvores instanciadas, não prédios), lagos e trilhas. Nada em encosta íngreme: medir a inclinação pelo heightmap.
   - **Como testar:** os testes do molde, mais o teste de inclinação máxima sob cada objeto. Em voo, sobre as colinas a sudoeste.
 
+- **Progresso (2026-12-02):** as 4 regiões estão em blockout, com testes do molde em `metroRegions.test.ts` e cores no render. Financial 437, Residential 1.111, Industrial 679 volumes e 189 trilhos, Green 3.035 tufos, 33 lagos e 5 trilhas. Tudo junto em `world/metroCity.ts`; o `MetropolitanWorld` carrega pelo streaming da B2. SVG regenerado. **Falta:** validar cada região em voo (tabela da B15).
+
 ### [ ] B7. Passada de detalhe do porto e da ponte estaiada
 
 - **Contexto:** a ponte do porto tem só pilones, sem estais. O porto segue o layout, ainda não a foto `referencias/harbor.jpg`.
@@ -252,6 +263,9 @@ Depende da decisão B2, porque as regiões grandes não cabem no teto atual.
 - **Como testar:** atualizar `metroHarbor.test.ts` (quebra-mar no mar, guindaste no cais). Em voo, comparar com a foto lado a lado.
 - **Pronto quando:** você validar comparando com a foto.
 
+- **Decisão (2026-12-02):** estais como linhas.
+- **Progresso (2026-12-02):** `buildBridgeStays` gera 72 estais em leque (9 por lado de cada perna de torre), desenhados como uma `LineSegments`, sem colisão. Porto: 2 quebra-mares no mar com vão de 700 m, 3 berços no cais com navio e 2 guindastes cada, guindastes vermelhos e azuis, ramal ferroviário atrás do pátio ligado à linha de carga. **Falta:** comparar com a foto em voo.
+
 ### [ ] B8. Metropolitan como mapa de verdade (`MapDefinition` completo, §5)
 
 - **Contexto:** hoje o Metropolitan roda dentro de um "mundo de teste" e de um ramo especial do `FlightScene`, e as funções de terreno ainda leem o mapa ativo fixo.
@@ -262,6 +276,9 @@ Depende da decisão B2, porque as regiões grandes não cabem no teto atual.
   4. Tirar o "(em construção)" do nome quando as regiões estiverem aprovadas.
 - **Como testar:** todos os testes do núcleo, mais o Pacific e a Arena sem regressão em voo.
 - **Pronto quando:** não houver mais `metroTest` no `FlightScene`.
+
+- **Decisão (2026-12-02):** tirar o "(em construção)" só depois que todas as regiões passarem na B15.
+- **Progresso (2026-12-02):** `world/mapRuntime.ts` descreve partida, altitude inicial, borda, alerta e CheckPoint fixo de cada mapa. O `FlightScene` não tem mais `metroTest`; o mundo virou `MetropolitanWorld` (arquivo renomeado). **Falta:** passar o mapa como parâmetro nas funções de terreno do Pacific, e Pacific e Arena sem regressão em voo.
 
 ### [ ] B9. Streaming, HLOD e corte por distância (§4.4)
 
@@ -274,6 +291,8 @@ Depende da decisão B2, porque as regiões grandes não cabem no teto atual.
   - Em voo: girar 360° a 3,6 km da Downtown, sem lado faltando.
 - **Pronto quando:** a silhueta estiver simétrica e a medição couber no teto da B2.
 
+- **Progresso (2026-12-02):** `gatherBuildings` e `CityHlod` percorrem as células da mais perto para a mais longe, então o teto corta o anel de fora por igual (teste em `chunkGather.test.ts`). No Metropolitan, a escolha da B2 está aplicada. **Falta:** girar 360° a 3,6 km da Downtown em voo.
+
 ### [ ] B10. Slots de publicidade, preparo técnico (passo 10, Q4 e §4.6)
 
 - **O que fazer:**
@@ -285,11 +304,16 @@ Depende da decisão B2, porque as regiões grandes não cabem no teto atual.
   - Em voo: os painéis aparecem na Downtown e no estádio, e as draw calls não sobem por marca.
 - **Pronto quando:** os slots estiverem prontos sem venda ativa, e o orçamento estiver medido.
 
+- **Decisão (2026-12-02):** 8 marcas fictícias de placeholder, para você aprovar.
+- **Progresso (2026-12-02):** `world/metroAds.ts` com 44 slots (4 faces de cada ícone, premium; 20 torres mais altas; 4 naming rights no estádio) e `MetroAdPanels.ts` com atlas em canvas e offset de UV por instância (uma chamada de desenho para todas as marcas). Testes em `metroAds.test.ts`. **Falta:** aprovar as marcas e ver os painéis em voo.
+
 ### [ ] B11. Tráfego aéreo em silhuetas (passo 11, Q21)
 
 - **O que fazer:** ligar o `AirTraffic` (`game-render/src/world/AirTraffic.ts`) no `MetropolitanTestWorld`, com rotas de pouso e decolagem nas duas pistas. Só silhuetas distantes, sem interação e sem radar.
 - **Como testar:** em voo, ver aviões chegando e saindo do aeroporto ao longe. Conferir que eles não entram na colisão nem no radar.
 - **Pronto quando:** os aviões estiverem visíveis e sem efeito no jogo.
+
+- **Progresso (2026-12-02):** `world/metroTraffic.ts` e `MetroAirTraffic.ts`: 2 pousos na pista oeste e 2 decolagens na pista leste por ciclo de 300 s, fora da colisão e do radar. Testes em `metroTraffic.test.ts`. **Falta:** ver em voo.
 
 ### [ ] B12. Orçamento por região medido e fechado (passo 12, §4.7)
 
@@ -314,6 +338,9 @@ Depende da decisão B2, porque as regiões grandes não cabem no teto atual.
   - Comparar o `zoning_preview.png` e o SVG com a imagem de layout.
 - **Pronto quando:** você aprovar comparando com a imagem de referência.
 
+- **Decisão (2026-12-02):** contorno orgânico de ilha.
+- **Progresso (2026-12-02):** `build-terrain.mjs` regenerado: ilha num disco de 25,5 km com costa de ruído ±1,4 km, mesma área de terra, cais do Harbor reto em x = 20 km, costa preservada perto do estádio, canais oeste e leste com eixo suavizado. Binários copiados para `apps/web/public/maps/metropolitan/`. Todas as regiões e testes continuam verdes. Backup do terreno antigo fora do repositório. **Falta:** aprovar comparando com a imagem de layout (recarregar com Ctrl+Shift+R).
+
 ### [ ] B15. Aprovação final por região (§8 do plano)
 
 Para cada região, conferir:
@@ -327,10 +354,10 @@ Para cada região, conferir:
 
 | Região | Voo | Silhueta | Platô | Orçamento | Máscara |
 | --- | --- | --- | --- | --- | --- |
-| Downtown | [x] | [ ] | [x] | [ ] | [x] |
+| Downtown | [x] | [x] | [x] | [ ] | [x] |
 | Airport | [ ] | [ ] | [x] | [ ] | [x] |
 | Harbor | [x] | [ ] | [x] | [ ] | [x] |
-| Coastal | [ ] | [ ] | [x] | [ ] | [x] |
+| Coastal | [x] | [ ] | [x] | [ ] | [x] |
 | Financial | [ ] | [ ] | [ ] | [ ] | [ ] |
 | Residential | [ ] | [ ] | [ ] | [ ] | [ ] |
 | Industrial | [ ] | [ ] | [ ] | [ ] | [ ] |

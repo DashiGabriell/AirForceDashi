@@ -9,7 +9,12 @@ export type MetroSlabKind =
   | "pier"
   | "pitch"
   | "sand"
-  | "road";
+  | "road"
+  | "rail"
+  | "plaza"
+  | "lake"
+  | "trail"
+  | "breakwater";
 
 /** Flat paved surface lying on the ground. No collision. */
 export interface MetroSlab {

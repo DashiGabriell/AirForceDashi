@@ -122,6 +122,7 @@ export function createApiApp(
         performanceBonus: Number(body.performanceBonus ?? 0),
         ...(body.kills != null ? { kills: Number(body.kills) } : {}),
         ...(body.timeLeftSec != null ? { timeLeftSec: Number(body.timeLeftSec) } : {}),
+        ...(body.mapId != null ? { mapId: String(body.mapId) } : {}),
         ...(aircraftId ? { aircraftId } : {}),
         ...(body.score != null ? { score: Number(body.score) } : {}),
       });

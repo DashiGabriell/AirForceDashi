@@ -7,6 +7,7 @@ import {
   type MapId as MapIdValue,
   type PlaceOfInterest,
   type PlayerSettings,
+  type RadarPoly,
   type RwrLevel,
 } from "@afd/game-core";
 import { Aircraft, Cam, type PerfSnapshot } from "@afd/shared-types";
@@ -64,6 +65,7 @@ export function FreeFlight({
   const [jetPose, setJetPose] = useState<JetPose | null>(null);
   const [aimHud, setAimHud] = useState<AimHudState | null>(null);
   const [radarContacts, setRadarContacts] = useState<RadarHudContact[]>([]);
+  const [radarCoast, setRadarCoast] = useState<RadarPoly[] | null>(null);
   const [missilesReady, setMissilesReady] = useState(4);
   const [flaresReady, setFlaresReady] = useState(0);
   const [flaresMax, setFlaresMax] = useState(0);
@@ -173,6 +175,7 @@ export function FreeFlight({
           setJetPose(frame.jet);
           setAimHud(frame.aimHud);
           setRadarContacts(frame.radarContacts);
+          setRadarCoast((prev) => (prev === frame.radarCoast ? prev : frame.radarCoast));
           setMissilesReady(frame.missilesReady);
           setFlaresReady(frame.flaresReady);
           setFlaresMax(frame.flaresMax);
@@ -266,6 +269,7 @@ export function FreeFlight({
         rwrLevel={rwrLevel}
         aimHud={aimHud}
         radarContacts={radarContacts}
+        radarCoast={radarCoast}
         navWaypoint={navWaypoint}
         clockHour={clockHour}
         clockPhase={clockPhase}

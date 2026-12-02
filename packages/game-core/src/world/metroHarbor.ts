@@ -24,12 +24,27 @@ export const PIER_LENGTH = 650;
 const PIER_WIDTH = 110;
 const CRANE_LEG_H = 50;
 const CRANE_BOOM_H = 6;
+/** Offshore breakwaters (B7, after the reference photo): x of the wall and its z runs. */
+export const BREAKWATER_X = HARBOR_QUAY_X + PIER_LENGTH + 520;
+export const BREAKWATER_RUNS: readonly (readonly [number, number])[] = [
+  [-8200, -3600],
+  [-2900, 600],
+];
+const BREAKWATER_W = 34;
+const BREAKWATER_PIECE = 200;
+/** Breakwater crest above the water, metres. */
+const BREAKWATER_CREST = 6;
+/** Rail spur along the back of the yard, and its link to the freight line. */
+export const HARBOR_RAIL_X = HARBOR_QUAY_X - QUAY_DEPTH - YARD_DEPTH - 75;
+const HARBOR_RAIL_LINK_Z = -3025;
 
 /**
  * Harbor blockout facing east: quay strip and container yard along a 7.4 km
  * terminal, four piers into the sea with two ship-to-shore cranes on each
- * side, one moored ship per pier, and warehouses behind the yard.
- * Fixed layout, no randomness.
+ * side, one moored ship per pier, three more berths along the quay face with
+ * their own cranes, two offshore breakwaters with a gap for the ships, a rail
+ * spur behind the yard linked to the freight line, and a row of warehouses.
+ * Fixed layout, no randomness (B7, after referencias/harbor.jpg).
  */
 export function buildHarborBlockout(t: MetroTerrainData): MetroHarborLayout {
   const slabs: MetroSlab[] = [];
@@ -136,6 +151,52 @@ export function buildHarborBlockout(t: MetroTerrainData): MetroHarborLayout {
       }
     }
   });
+
+  // Berths along the quay face between the piers: one ship moored alongside
+  // and two quay cranes whose booms reach over it.
+  for (let p = 0; p + 1 < HARBOR_PIERS_Z.length; p++) {
+    const zc = (HARBOR_PIERS_Z[p]! + HARBOR_PIERS_Z[p + 1]!) / 2 + 120;
+    buildings.push({ id: `berth-ship-${p}`, kind: "ship", x: qx + 48, z: zc, w: 44, d: 280, h: 14, base: 0 });
+    buildings.push({ id: `berth-ship-${p}-bridge`, kind: "superstructure", x: qx + 48, z: zc - 110, w: 40, d: 30, h: 22, base: 14 });
+    for (const [c, dz] of [[0, -70], [1, 70]] as const) {
+      const id = `quaycrane-${p}-${c}`;
+      for (const [l, inset] of [[0, 15], [1, 45]] as const) {
+        buildings.push({ id: `${id}-leg-${l}`, kind: "crane", x: qx - inset, z: zc + dz, w: 8, d: 8, h: CRANE_LEG_H, base: quayTop });
+      }
+      buildings.push({ id: `${id}-boom`, kind: "crane", x: qx + 20, z: zc + dz, w: 110, d: 12, h: CRANE_BOOM_H, base: quayTop + CRANE_LEG_H - 2 });
+    }
+  }
+
+  // Breakwaters out at sea, with a gap for the ships.
+  BREAKWATER_RUNS.forEach(([z0, z1], r) => {
+    const n = Math.ceil((z1 - z0) / BREAKWATER_PIECE);
+    const len = (z1 - z0) / n;
+    for (let k = 0; k < n; k++) {
+      slabs.push({
+        id: `breakwater-${r}-${k}`,
+        kind: "breakwater",
+        x: BREAKWATER_X,
+        z: z0 + (k + 0.5) * len,
+        w: BREAKWATER_W,
+        d: len + 0.5,
+        base: 0,
+        h: BREAKWATER_CREST,
+      });
+    }
+  });
+
+  // Rail spur behind the yard, linked west to the Industrial freight line.
+  for (let z = QUAY_Z_MIN + 100; z < QUAY_Z_MAX; z += 200) {
+    const r = { id: `harbor-rail-${z}`, x: HARBOR_RAIL_X, z, w: 6, d: 200 };
+    const g = groundRange(t, r);
+    slabs.push({ ...r, kind: "rail", base: g.min, h: g.max - g.min + 0.7 });
+  }
+  for (let x = 17300; x < HARBOR_RAIL_X; x += 200) {
+    const w = Math.min(200, HARBOR_RAIL_X - x);
+    const r = { id: `harbor-rail-link-${x}`, x: x + w / 2, z: HARBOR_RAIL_LINK_Z, w, d: 6 };
+    const g = groundRange(t, r);
+    slabs.push({ ...r, kind: "rail", base: g.min, h: g.max - g.min + 0.7 });
+  }
 
   for (let k = 0; k < 7; k++) {
     const r = {

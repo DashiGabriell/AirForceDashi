@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import { buildAirportBlockout } from "./metroAirport";
 import {
   METRO_GATE_RADIUS,
+  STAYS_PER_FAN,
+  buildBridgeStays,
   buildBridgesBlockout,
   buildMetroCheckpoint,
   footprintHalfExtents,
@@ -163,6 +165,32 @@ describe("Metropolitan CheckPoint course", () => {
       const b = gates[i]!;
       const cos = a.nx * b.nx + a.nz * b.nz;
       expect(cos, `gate ${i}`).toBeGreaterThan(Math.cos((100 * Math.PI) / 180));
+    }
+  });
+});
+
+describe("Harbor bridge stays (B7)", () => {
+  const stays = buildBridgeStays(layout.bridges);
+  const harbor = bridge("bridge-harbor");
+  it("fans 9 stays each way from every tower leg", () => {
+    expect(stays.length).toBe(2 * 2 * 2 * STAYS_PER_FAN);
+  });
+  it("runs from the tower down to the deck, over the water span", () => {
+    for (const c of stays) {
+      expect(c.ay).toBeGreaterThan(harbor.deckTop + 40);
+      expect(c.by).toBe(harbor.deckTop);
+      const s = (c.bx - harbor.x) * harbor.ax + (c.bz - harbor.z) * harbor.az;
+      expect(Math.abs(s)).toBeLessThanOrEqual(harbor.span / 2 + 60 + 1e-6);
+    }
+  });
+  it("keeps the course gate over the deck clear of the cables", () => {
+    const g = gates[10]!;
+    for (const c of stays) {
+      // Closest approach of the gate centre to the cable segment.
+      const dx = c.bx - c.ax, dy = c.by - c.ay, dz = c.bz - c.az;
+      const u = Math.max(0, Math.min(1, ((g.x - c.ax) * dx + (g.y - c.ay) * dy + (g.z - c.az) * dz) / (dx * dx + dy * dy + dz * dz)));
+      const d = Math.hypot(c.ax + dx * u - g.x, c.ay + dy * u - g.y, c.az + dz * u - g.z);
+      expect(d).toBeGreaterThan(g.radius);
     }
   });
 });

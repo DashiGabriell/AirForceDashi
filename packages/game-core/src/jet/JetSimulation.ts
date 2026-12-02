@@ -327,6 +327,38 @@ export class JetSimulation {
   }
 
   /**
+   * Soft circular boundary. Inside the margin the nose yaws back toward the
+   * centre. Past the wall the position is clamped to the circle.
+   */
+  containCircle(radius: number, margin: number, dt: number): void {
+    const r = Math.max(1, radius);
+    const band = Math.min(Math.max(margin, 1), r);
+    const soft = Math.max(0, r - band);
+    const d = Math.hypot(this.position.x, this.position.z);
+    if (d > soft && d > 1e-6) {
+      const inwardX = -this.position.x / d;
+      const inwardZ = -this.position.z / d;
+      const nose = this.basis.nose();
+      const flat = new Vec3(nose.x, 0, nose.z);
+      if (flat.lengthSq() > 1e-6) {
+        flat.normalize();
+        const targetYaw = Math.atan2(-inwardX, -inwardZ);
+        const delta = wrapPi(targetYaw - this.yaw);
+        this.yaw = wrapPi(this.yaw + delta * (1 - Math.exp(-2.4 * dt)));
+        const next = Basis.fromEuler(this.pitch, this.yaw, this.roll);
+        this.basis.copy(next);
+        this.syncAngles(next);
+        this.velocity.copy(next.nose()).scale(this.speed);
+      }
+    }
+    if (d > r) {
+      const s = r / d;
+      this.position.x *= s;
+      this.position.z *= s;
+    }
+  }
+
+  /**
    * Slide the aircraft on a real surface.
    * A steep face (ny > 0.5) is a roof and keeps the same 8 m clearance as terrain.
    * A wall turns the nose onto the face so the next frame does not tunnel back in.

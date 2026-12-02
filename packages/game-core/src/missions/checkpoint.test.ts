@@ -7,6 +7,7 @@ import {
   CHECKPOINT_FIRST_LEAD,
   CHECKPOINT_START,
   CP_LEVEL_COUNT,
+  type GatePoint,
 } from "./checkpointLevels";
 import { antidroneDef, AD_LEVEL_COUNT } from "./antidroneLevels";
 import { AntiDroneCourse } from "./AntiDroneCourse";
@@ -87,6 +88,54 @@ describe("checkpoint levels", () => {
       if (!g.done) course.tick(0.016, { x: g.x, y: g.y, z: g.z });
     }
     expect(course.state.status).toBe("WIN");
+  });
+});
+
+describe("fixed checkpoint course", () => {
+  const gate = (x: number, y: number, z: number): GatePoint => ({
+    x,
+    y,
+    z,
+    nx: 0,
+    ny: 0,
+    nz: 1,
+    radius: 45,
+  });
+  const gates = [gate(0, 300, 0), gate(0, 300, 500), gate(0, 300, 1000)];
+
+  it("wins when every fixed gate is crossed in order", () => {
+    const course = new CheckpointCourse();
+    course.startFixed(gates, 30);
+    expect(course.state.ringTotal).toBe(3);
+    expect(course.state.level).toBe(1);
+    for (const g of course.state.gates) {
+      course.tick(0.016, { x: g.x, y: g.y, z: g.z });
+    }
+    expect(course.state.status).toBe("WIN");
+  });
+
+  it("fails with TIME when the limit runs out", () => {
+    const course = new CheckpointCourse();
+    course.startFixed(gates, 1);
+    course.tick(2, { x: 0, y: 0, z: 0 });
+    expect(course.state.status).toBe("FAIL");
+    expect(course.state.failReason).toBe("TIME");
+  });
+
+  it("restarts the same fixed gates", () => {
+    const course = new CheckpointCourse();
+    course.startFixed(gates, 30);
+    course.tick(0.016, { x: gates[0]!.x, y: gates[0]!.y, z: gates[0]!.z });
+    expect(course.state.ringIndex).toBe(1);
+    course.restart();
+    expect(course.state.status).toBe("RUN");
+    expect(course.state.ringIndex).toBe(0);
+    expect(course.state.timeLeft).toBe(30);
+    expect(course.state.ringTotal).toBe(3);
+  });
+
+  it("rejects an empty course", () => {
+    expect(() => new CheckpointCourse().startFixed([], 30)).toThrow();
   });
 });
 

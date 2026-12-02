@@ -1,5 +1,6 @@
 import { AIRBASE, airbaseWorld } from "./airbaseLayout";
 import { CONTROL_TOWER } from "./controlTower";
+import { METRO_CIRCLE_R, METRO_STEP, type MetroTerrainData } from "./metroGrid";
 import { PACIFIC_MAP } from "./pacificMap";
 
 const WORLD_SIZE = PACIFIC_MAP.worldSize;
@@ -41,8 +42,27 @@ function edgeKey(a: Pt, b: Pt): string {
   return a1 < b1 ? `${a1}|${b1}` : `${b1}|${a1}`;
 }
 
+interface CoastGrid {
+  readonly res: number;
+  readonly isLand: (ix: number, iz: number) => boolean;
+  readonly cellToWorld: (ix: number, iz: number) => { x: number; z: number };
+  readonly step: number;
+  readonly simplifyDist: number;
+}
+
 /** Marching-squares land/water edges → chained coast polylines. */
 function buildCoastlines(): RadarPoly[] {
+  return coastFromGrid({
+    res: PACIFIC_RES,
+    isLand,
+    cellToWorld,
+    step: STEP,
+    simplifyDist: 28,
+  });
+}
+
+function coastFromGrid(grid: CoastGrid): RadarPoly[] {
+  const { res: PACIFIC_RES, isLand, cellToWorld, step: STEP } = grid;
   const segs: Seg[] = [];
   const seen = new Set<string>();
 
@@ -113,14 +133,14 @@ function buildCoastlines(): RadarPoly[] {
     }
   }
 
-  return chainSegments(segs);
+  return chainSegments(segs, grid.simplifyDist);
 }
 
 function ptKey(p: Pt): string {
   return `${p.x.toFixed(1)},${p.z.toFixed(1)}`;
 }
 
-function chainSegments(segs: Seg[]): RadarPoly[] {
+function chainSegments(segs: Seg[], simplifyDist = 28): RadarPoly[] {
   const adj = new Map<string, Pt[]>();
   const add = (a: Pt, b: Pt) => {
     const k = ptKey(a);
@@ -171,7 +191,7 @@ function chainSegments(segs: Seg[]): RadarPoly[] {
     const degB = (adj.get(ptKey(b)) ?? []).length;
     const line =
       degA <= degB ? walk(a, b) : walk(b, a);
-    if (line.length >= 2) polys.push(simplify(line, 28));
+    if (line.length >= 2) polys.push(simplify(line, simplifyDist));
   }
 
   return polys.filter((p) => p.length >= 2);
@@ -282,4 +302,21 @@ export function radarCoastPolys(): RadarPoly[] {
 /** Airbase / tower footprints for the free-flight radar. */
 export function radarInstallPolys(): RadarPoly[] {
   return ensureCache().install;
+}
+
+/** Metropolitan coast and canal outlines from the loaded zoning mask (zone 0 = water). */
+export function metroRadarCoastPolys(t: MetroTerrainData): RadarPoly[] {
+  return coastFromGrid({
+    res: t.n,
+    isLand: (ix, iz) => {
+      const i = Math.min(t.n - 1, Math.max(0, iz)) * t.n + Math.min(t.n - 1, Math.max(0, ix));
+      return (t.zones[i] ?? 0) !== 0;
+    },
+    cellToWorld: (ix, iz) => ({
+      x: -METRO_CIRCLE_R + ix * METRO_STEP,
+      z: -METRO_CIRCLE_R + iz * METRO_STEP,
+    }),
+    step: 6,
+    simplifyDist: 110,
+  });
 }

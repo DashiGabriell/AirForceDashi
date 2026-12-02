@@ -1,3 +1,4 @@
+import { METRO_CHECKPOINT_TIME_LIMIT } from "@afd/shared-types";
 import { AIRCRAFT_CATALOG, ITEM_CATALOG, rewardFor } from "./catalog";
 import { defaultFlags } from "./flags";
 import {
@@ -41,6 +42,8 @@ export interface GrantMatchInput {
   aircraftId?: AircraftId;
   /** Score for solo leaderboard (higher = better). */
   score?: number;
+  /** Authored course map (e.g. "metropolitan" for its CheckPoint). */
+  mapId?: string;
 }
 
 export class EconomyService {
@@ -121,9 +124,16 @@ export class EconomyService {
     }
 
     const cfg = rewardFor(input.mode);
+    // Server-side guard: an authored course cannot report more time than it has.
+    const timeLeftSec =
+      input.mode === "checkpoint" &&
+      input.mapId === "metropolitan" &&
+      input.timeLeftSec != null
+        ? Math.min(input.timeLeftSec, METRO_CHECKPOINT_TIME_LIMIT)
+        : input.timeLeftSec;
     let bonus = Math.max(0, input.performanceBonus ?? 0);
-    if (input.won && input.timeLeftSec != null) {
-      bonus += Math.floor(input.timeLeftSec * 0.3);
+    if (input.won && timeLeftSec != null) {
+      bonus += Math.floor(timeLeftSec * 0.3);
     }
     if (input.kills != null) bonus += input.kills * 8;
     const cap = Math.min(cfg.bonusCap, this.flags.matchBonusCap);
@@ -164,7 +174,11 @@ export class EconomyService {
       this.submitSoloScore(
         playerId,
         input.mode,
-        input.score ?? this.defaultScore(input),
+        input.score ??
+          this.defaultScore({
+            ...input,
+            ...(timeLeftSec != null ? { timeLeftSec } : {}),
+          }),
         input.matchId,
       );
     }

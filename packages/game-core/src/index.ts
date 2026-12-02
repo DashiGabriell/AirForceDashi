@@ -320,6 +320,7 @@ export type {
 } from "./world/mapDefinition";
 export {
   radarCoastPolys,
+  metroRadarCoastPolys,
   radarInstallPolys,
   type RadarPoly,
 } from "./world/radarTerrain";
@@ -341,11 +342,15 @@ export {
   type MapInfo,
 } from "./world/maps";
 export { fbm2, noise2, hash2 } from "./world/noise";
+export { edgeWarningIntensity } from "./world/boundary";
 export {
   METRO_CIRCLE_R,
+  METRO_EDGE_BAND,
+  METRO_EDGE_MARGIN,
   METRO_GRID_N,
   METRO_H_MAX,
   METRO_STEP,
+  METRO_GROUND_RGB,
   METRO_ZONE_RGB,
   decodeMetroHeights,
   metroRawToMetres,
@@ -382,9 +387,23 @@ export {
 export {
   METRO_GATE_RADIUS,
   buildBridgesBlockout,
+  buildBridgeStays,
+  STAYS_PER_FAN,
+  type MetroCable,
   buildMetroCheckpoint,
   footprintHalfExtents,
   type MetroBridge,
   type MetroBridgeStyle,
   type MetroBridgesLayout,
 } from "./world/metroBridges";
+export * from "./world/metroSectors";
+export * from "./world/metroRegionKit";
+export * from "./world/metroFinancial";
+export * from "./world/metroResidential";
+export * from "./world/metroIndustrial";
+export * from "./world/metroGreen";
+export * from "./world/metroCity";
+export * from "./world/proximity";
+export * from "./world/metroTraffic";
+export * from "./world/metroAds";
+export * from "./world/mapRuntime";

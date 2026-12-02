@@ -55,6 +55,8 @@ interface Props {
   aimHud?: AimHudState | null;
   /** Free-flight radar contacts (POIs + traffic). */
   radarContacts?: RadarHudContact[] | null;
+  /** Map-specific coast outlines for the free-flight radar; null = Pacific defaults. */
+  radarCoast?: RadarPoly[] | null;
   /** Pause-map nav pin — green steer line on radar. */
   navWaypoint?: { x: number; z: number } | null;
   checkpoint?: CheckpointState | null;
@@ -64,6 +66,10 @@ interface Props {
   /** Game clock hour 0..24 (1h = 1 real minute). */
   clockHour?: number;
   clockPhase?: DayPhase;
+  /** 0..1 proximity to the circular edge (Metropolitan). */
+  edgeWarn?: number;
+  /** Tower ahead by time to impact (Metropolitan). */
+  obstacle?: "none" | "caution" | "warning";
 }
 
 const PHASE_LABEL: Record<DayPhase, string> = {
@@ -475,6 +481,8 @@ function MissionRadar({
   soundOn,
   navWaypoint = null,
   showTerrain = false,
+  coast = RADAR_COAST,
+  install = RADAR_INSTALL,
 }: {
   jet: JetPose;
   targets: RadarTarget[];
@@ -483,6 +491,8 @@ function MissionRadar({
   navWaypoint?: { x: number; z: number } | null;
   /** Soft white coast + installation linework (free flight). */
   showTerrain?: boolean;
+  coast?: RadarPoly[];
+  install?: RadarPoly[];
 }) {
   const navBlip = navWaypoint
     ? radarBlip(jet, navWaypoint.x, jet.y, navWaypoint.z, range)
@@ -546,14 +556,14 @@ function MissionRadar({
           />
           {showTerrain ? (
             <g clipPath={`url(#${clipId})`} className="fhud__radar-terrain">
-              {RADAR_COAST.map((poly, i) => (
+              {coast.map((poly, i) => (
                 <path
                   key={`c${i}`}
                   d={polyToRadarPoints(jet, poly, range)}
                   className="fhud__radar-coast"
                 />
               ))}
-              {RADAR_INSTALL.map((poly, i) => (
+              {install.map((poly, i) => (
                 <path
                   key={`i${i}`}
                   d={polyToRadarPoints(jet, poly, range)}
@@ -1097,6 +1107,7 @@ export function FlightHud({
   rwrLevel = "none",
   aimHud = null,
   radarContacts = null,
+  radarCoast = null,
   navWaypoint = null,
   checkpoint = null,
   antidrone = null,
@@ -1104,6 +1115,8 @@ export function FlightHud({
   targetPractice = null,
   clockHour,
   clockPhase,
+  edgeWarn,
+  obstacle,
 }: Props) {
   if (!telemetry || paused) return null;
 
@@ -1241,6 +1254,19 @@ export function FlightHud({
           {ALT_WARN_LABEL[telemetry.altWarn]}
         </div>
       ) : null}
+      {obstacle && obstacle !== "none" ? (
+        <div className={`fhud__obstacle${obstacle === "warning" ? " fhud__obstacle--hard" : ""}`}>
+          {obstacle === "warning" ? "OBSTÁCULO · DESVIE" : "OBSTÁCULO À FRENTE"}
+        </div>
+      ) : null}
+      {edgeWarn != null && edgeWarn > 0.02 ? (
+        <div
+          className={`fhud__edge${edgeWarn > 0.85 ? " fhud__edge--hard" : ""}`}
+          style={{ opacity: 0.35 + Math.min(1, edgeWarn) * 0.65 }}
+        >
+          {edgeWarn > 0.85 ? "RETORNE" : "LIMITE DO MAPA"}
+        </div>
+      ) : null}
 
       {jet && cpLive ? (
         <MissionRadar
@@ -1268,6 +1294,8 @@ export function FlightHud({
           soundOn={soundOn}
           navWaypoint={navWaypoint}
           showTerrain
+          coast={radarCoast ?? RADAR_COAST}
+          install={radarCoast ? [] : RADAR_INSTALL}
         />
       ) : null}
       {adLive ? (

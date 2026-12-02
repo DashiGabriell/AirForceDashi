@@ -68,13 +68,24 @@ export class CityHlod {
     const s = new Vector3();
     const up = new Vector3(0, 1, 0);
 
-    for (let j = j0; j <= j1 && n < MAX; j++) {
-      for (let i = i0; i <= i1 && n < MAX; i++) {
+    // Nearest cells first: when MAX cuts, it trims the outer ring evenly
+    // instead of dropping one side of the skyline (B9).
+    const cells: { i: number; j: number; dist: number }[] = [];
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const dist = Math.hypot(-half + (i + 0.5) * CELL - sx, -half + (j + 0.5) * CELL - sz);
+        if (dist >= INNER && dist <= OUTER) cells.push({ i, j, dist });
+      }
+    }
+    cells.sort((a, b) => a.dist - b.dist || a.j - b.j || a.i - b.i);
+
+    for (const { i, j, dist } of cells) {
+      if (n >= MAX) break;
+      {
         const cx = -half + (i + 0.5) * CELL;
         const cz = -half + (j + 0.5) * CELL;
         if (Math.abs(cx) > half || Math.abs(cz) > half) continue;
 
-        const dist = Math.hypot(cx - sx, cz - sz);
         if (dist < INNER || dist > OUTER) continue;
         if (isInsideAirbase(cx, cz)) continue;
 

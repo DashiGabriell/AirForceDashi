@@ -8,9 +8,11 @@
 //            zoning_preview.png        (prévia para conferência visual)
 //
 // Grade: 2049 amostras por lado cobrindo o círculo de raio 29 km (58 km).
-// Layout: quadrado de 40 × 40 km no centro. As regiões da imagem crescem
-// para fora dos polígonos até atingir a fração de terra do quadrado.
-// Fora do quadrado: oceano (altura 0, código 0).
+// Layout: as regiões da imagem crescem para fora dos polígonos até somar a
+// mesma área de terra de antes (80% do quadrado de 40 × 40 km). A costa é
+// orgânica (B14): a ilha cabe num disco de 25 km e o contorno leva ruído, em
+// vez de seguir o quadrado. Só o cais do Harbor continua reto, em x = 20 km.
+// Fora da costa: oceano (altura 0, código 0).
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { gzipSync, deflateSync } from "node:zlib";
@@ -31,6 +33,19 @@ const H_MAX = 200; // metros no u16 = 65535
 const TRANSITION = spec.transition_m; // 200 m
 const NATURAL_BASE = 4; // m, terreno natural na costa
 const WATER = 0;
+/** Raio máximo da ilha, metros: fica a 3,5 km da borda do mundo e da faixa de aviso. */
+const LAND_R_MAX = 25500;
+/** Amplitude do ruído que recorta a costa, metros (para cada lado). */
+const COAST_NOISE = 1400;
+/** Cais artificial do Harbor: reto, como num porto de verdade. */
+const HARBOR_CODE = 6;
+const HARBOR_QUAY_X = 20000;
+/** Pontos que a costa não pode morder: o ruído some num raio de 3 km deles. */
+const COAST_KEEP = [
+  [2000, 13900], // estádio (Coastal), validado em voo
+];
+/** Raio de suavização do eixo dos canais, metros (tira o zigue-zague da divisa). */
+const CANAL_SMOOTH = 700;
 
 const [OX, OY] = spec.frame.origin_px;
 const MPP_X = SQUARE / spec.frame.width_px;
@@ -111,6 +126,10 @@ function fbm(x, z, seed) {
 }
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+function* pairs(list) {
+  if (!list) return;
+  for (let p = 0; p < list.length; p += 2) yield [list[p], list[p + 1]];
+}
 const smooth01 = (t) => t * t * (3 - 2 * t);
 
 const naturalHeight = (x, z) => NATURAL_BASE + 6 * fbm(x / 900, z / 900, 11);
@@ -131,7 +150,7 @@ for (let j = 0; j < N; j++) {
   const z = -CIRCLE_R + j * STEP;
   for (let i = 0; i < N; i++) {
     const x = -CIRCLE_R + i * STEP;
-    if (Math.abs(x) > HALF_SQ || Math.abs(z) > HALF_SQ) continue;
+    if (Math.hypot(x, z) > LAND_R_MAX) continue;
     const idx = j * N + i;
     inSquare[idx] = 1;
 
@@ -155,17 +174,23 @@ for (let j = 0; j < N; j++) {
           nearest = e.code;
         }
       }
-      grid[idx] = Math.sqrt(best2);
+      // Ruído só fora dos polígonos: a costa fica orgânica e as regiões não mudam.
+      let keep = 1;
+      for (const [kx, kz] of COAST_KEEP) keep = Math.min(keep, smooth01(clamp(Math.hypot(x - kx, z - kz) / 3000, 0, 1)));
+      // Perto deles a costa também recua um pouco, para manter a orla de antes.
+      grid[idx] =
+        Math.sqrt(best2) + keep * COAST_NOISE * (2 * fbm(x / 3200, z / 3200, 53) - 1) - (1 - keep) * 700;
       owner[idx] = nearest;
     }
     squareDists.push(grid[idx]);
   }
 }
 
-// Passo 2: o limiar de terra é o quantil que deixa 80% das células do quadrado
-// como terra. Acima dele, é água.
+// Passo 2: o limiar de terra é o quantil que deixa a mesma área de terra de
+// antes (80% do quadrado). Acima dele, é água.
 squareDists.sort((a, b) => a - b);
-const landCut = squareDists[Math.floor(LAND_SHARE * squareDists.length) - 1];
+const landTarget = Math.round((LAND_SHARE * SQUARE * SQUARE) / (STEP * STEP));
+const landCut = squareDists[Math.min(squareDists.length, landTarget) - 1];
 
 // Passo 3: alturas e códigos.
 const codes = new Uint8Array(N * N);
@@ -175,10 +200,12 @@ for (let k = 0; k < N * N; k++) {
   const region = regionByCode.get(owner[k]);
   const x = -CIRCLE_R + (k % N) * STEP;
   const z = -CIRCLE_R + Math.floor(k / N) * STEP;
+  if (region.code === HARBOR_CODE && x > HARBOR_QUAY_X) continue; // mar além do cais
   codes[k] = region.code;
   let h = regionHeight(region, x, z);
   // Perto da costa (últimos 200 m de terra), a altura desce para o terreno natural.
-  const toCoast = landCut - grid[k];
+  const toCoast =
+    region.code === HARBOR_CODE ? Math.min(landCut - grid[k], HARBOR_QUAY_X - x) : landCut - grid[k];
   if (toCoast < TRANSITION) {
     const t = 1 - smooth01(clamp(toCoast / TRANSITION, 0, 1));
     h = h + (naturalHeight(x, z) - h) * t;
@@ -191,11 +218,11 @@ for (let k = 0; k < N * N; k++) {
 // na mesma faixa de 200 m da costa.
 const CANAL_HALF_W = 200;
 const CANAL_PAIRS = [
-  [3, 1], // Residential ↔ Downtown
-  [1, 2], // Downtown ↔ Financial
-  [6, 7], // Harbor ↔ Coastal, sai no mar a leste
+  [3, 1, true], // Residential ↔ Downtown
+  [1, 2, true], // Downtown ↔ Financial (o zigue-zague perto de z = -6 km sai aqui)
+  [6, 7, false], // Harbor ↔ Coastal, sai no mar a leste: sem suavizar, para não recuar a boca
 ];
-for (const [a, b] of CANAL_PAIRS) {
+for (const [a, b, smoothAxis] of CANAL_PAIRS) {
   const border = [];
   for (let j = 1; j < N - 1; j++) {
     for (let i = 1; i < N - 1; i++) {
@@ -207,7 +234,38 @@ for (const [a, b] of CANAL_PAIRS) {
     }
   }
   if (border.length === 0) throw new Error(`canal ${a}-${b}: regiões não se tocam`);
-  const reach = Math.ceil((CANAL_HALF_W + TRANSITION) / STEP);
+  // Eixo suavizado: cada ponto da divisa vira a média dos vizinhos num raio de
+  // CANAL_SMOOTH, então o canal corre reto onde a divisa faz degraus.
+  if (smoothAxis) {
+    const R = CANAL_SMOOTH / STEP;
+    const R2 = R * R;
+    const pts = border.slice();
+    const cell = Math.ceil(R);
+    const buckets = new Map();
+    for (let p = 0; p < pts.length; p += 2) {
+      const key = `${Math.floor(pts[p] / cell)},${Math.floor(pts[p + 1] / cell)}`;
+      (buckets.get(key) ?? buckets.set(key, []).get(key)).push(pts[p], pts[p + 1]);
+    }
+    for (let p = 0; p < pts.length; p += 2) {
+      const bi = Math.floor(pts[p] / cell);
+      const bj = Math.floor(pts[p + 1] / cell);
+      let sx = 0, sz = 0, n = 0;
+      for (let dj = -1; dj <= 1; dj++)
+        for (let di = -1; di <= 1; di++)
+          for (const [qi, qj] of pairs(buckets.get(`${bi + di},${bj + dj}`))) {
+            const a = qi - pts[p];
+            const b = qj - pts[p + 1];
+            if (a * a + b * b <= R2) {
+              sx += qi;
+              sz += qj;
+              n++;
+            }
+          }
+      border[p] = sx / n;
+      border[p + 1] = sz / n;
+    }
+  }
+  const reach = Math.ceil((CANAL_HALF_W + TRANSITION + CANAL_SMOOTH) / STEP);
   let i0 = N, i1 = 0, j0 = N, j1 = 0;
   for (let p = 0; p < border.length; p += 2) {
     i0 = Math.min(i0, border[p]);
@@ -215,6 +273,7 @@ for (const [a, b] of CANAL_PAIRS) {
     j0 = Math.min(j0, border[p + 1]);
     j1 = Math.max(j1, border[p + 1]);
   }
+  i0 = Math.floor(i0); j0 = Math.floor(j0); i1 = Math.ceil(i1); j1 = Math.ceil(j1);
   for (let j = Math.max(0, j0 - reach); j <= Math.min(N - 1, j1 + reach); j++) {
     for (let i = Math.max(0, i0 - reach); i <= Math.min(N - 1, i1 + reach); i++) {
       const k = j * N + i;

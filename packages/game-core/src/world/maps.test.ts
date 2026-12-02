@@ -16,6 +16,14 @@ describe("map catalog", () => {
     expect(resolveMap(MapId.ARENA, PlayMode.FREE_FLIGHT)).toBe(MapId.ARENA);
   });
 
+  it("lets free flight and CheckPoint use the Metropolitan", () => {
+    expect(mapAllows(MapId.METROPOLITAN, PlayMode.FREE_FLIGHT)).toBe(true);
+    expect(mapAllows(MapId.METROPOLITAN, PlayMode.CHECKPOINT)).toBe(true);
+    expect(resolveMap(MapId.METROPOLITAN, PlayMode.CHECKPOINT)).toBe(
+      MapId.METROPOLITAN,
+    );
+  });
+
   it("defaults an unknown id to the Pacific", () => {
     expect(resolveMap(undefined, PlayMode.FREE_FLIGHT)).toBe(MapId.PACIFIC);
   });

@@ -3,6 +3,7 @@ import {
   CP_LEVEL_COUNT,
   TP_LEVEL_COUNT,
   KeyboardFlightInput,
+  MapId,
   aircraftIdOf,
   applyMissionReward,
   createSession,
@@ -94,6 +95,8 @@ export function Gameplay({
   const [attack, setAttack] = useState<AttackState | null>(null);
   const [targetPractice, setTargetPractice] =
     useState<TargetPracticeState | null>(null);
+  const [edgeWarn, setEdgeWarn] = useState(0);
+  const [obstacle, setObstacle] = useState<"none" | "caution" | "warning">("none");
   const [clockHour, setClockHour] = useState(7.5);
   const [clockPhase, setClockPhase] = useState<
     import("@afd/game-core").DayPhase
@@ -106,6 +109,10 @@ export function Gameplay({
   onProgressRef.current = onProgress;
   const apiTokenRef = useRef(apiToken);
   apiTokenRef.current = apiToken;
+  /** Metropolitan's authored course does not unlock Pacific levels. */
+  const metroCheckpoint =
+    sessionSeed.mapId === MapId.METROPOLITAN &&
+    sessionSeed.playMode === PlayMode.CHECKPOINT;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -188,6 +195,7 @@ export function Gameplay({
             mode: opts.mode,
             won: opts.won,
             aircraftId,
+            ...(metroCheckpoint ? { mapId: "metropolitan" } : {}),
             ...(opts.timeLeftSec != null ? { timeLeftSec: opts.timeLeftSec } : {}),
             ...(opts.kills != null ? { kills: opts.kills } : {}),
           });
@@ -280,6 +288,8 @@ export function Gameplay({
         setAntidrone(frame.antidrone);
         setAttack(frame.attack);
         setTargetPractice(frame.targetPractice);
+        setEdgeWarn(frame.edgeWarn);
+        setObstacle(frame.obstacle.level);
         setClockHour(frame.hour);
         setClockPhase(frame.phase);
         {
@@ -309,6 +319,7 @@ export function Gameplay({
             }
           : null,
         rwrLevel: frame.rwr.level,
+        obstacle: isPaused || endedRef.current ? "none" : frame.obstacle.level,
         hear,
       });
 
@@ -328,7 +339,7 @@ export function Gameplay({
             mode: "checkpoint",
             won,
             timeLeftSec: frame.checkpoint.timeLeft,
-            unlockCp: frame.checkpoint.level + 1,
+            ...(metroCheckpoint ? {} : { unlockCp: frame.checkpoint.level + 1 }),
           });
           setReward(rewardDto);
         }
@@ -464,6 +475,8 @@ export function Gameplay({
         }
         clockHour={clockHour}
         clockPhase={clockPhase}
+        edgeWarn={edgeWarn}
+        obstacle={obstacle}
       />
       {paused && !reward ? (
         <PauseMenu
@@ -504,6 +517,7 @@ export function Gameplay({
           credits={progress.credits}
           nextLevel={
             reward.won &&
+            !metroCheckpoint &&
             ((reward.mode === "checkpoint" &&
               reward.level < CP_LEVEL_COUNT) ||
               (reward.mode === "targetpractice" &&
@@ -512,6 +526,7 @@ export function Gameplay({
               : null
           }
           {...(reward.won &&
+          !metroCheckpoint &&
           ((reward.mode === "checkpoint" &&
             reward.level < CP_LEVEL_COUNT) ||
             (reward.mode === "targetpractice" &&

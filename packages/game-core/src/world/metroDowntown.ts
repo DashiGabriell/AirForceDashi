@@ -21,7 +21,15 @@ export type MetroBuildingKind =
   | "column"
   | "pylon"
   | "cable"
-  | "arch";
+  | "arch"
+  | "office"
+  | "apartment"
+  | "house"
+  | "school"
+  | "factory"
+  | "silo"
+  | "chimney"
+  | "tank";
 type DowntownKind = "icon" | "tower" | "mid" | "low";
 
 export interface MetroBuilding {

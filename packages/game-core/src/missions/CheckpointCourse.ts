@@ -49,6 +49,8 @@ export class CheckpointCourse {
   private origin = { x: 0, y: 0, z: 0 };
   private heading = 0;
   private finished = false;
+  /** Authored course (Metropolitan) reused by restart. Null for procedural levels. */
+  private fixed: { gates: GatePoint[]; timeLimit: number } | null = null;
 
   start(
     level: number,
@@ -58,6 +60,7 @@ export class CheckpointCourse {
   ): void {
     const def = checkpointDef(level);
     const pts = buildCheckpointPoints(level, origin, heading, heightFn);
+    this.fixed = null;
     this.origin = { ...origin };
     this.heading = heading;
     this.finished = false;
@@ -75,7 +78,33 @@ export class CheckpointCourse {
     };
   }
 
+  /** Starts an authored course (fixed gates) with a time limit. Level is 1. */
+  startFixed(gates: readonly GatePoint[], timeLimit: number): void {
+    if (gates.length === 0) throw new Error("checkpoint: percurso sem portais");
+    const pts = gates.map((g) => ({ ...g }));
+    this.fixed = { gates: pts, timeLimit };
+    this.origin = { x: pts[0]!.x, y: pts[0]!.y, z: pts[0]!.z };
+    this.heading = 0;
+    this.finished = false;
+    this.state = {
+      active: true,
+      level: 1,
+      status: "RUN",
+      ringIndex: 0,
+      ringTotal: pts.length,
+      timeLeft: timeLimit,
+      timeLimit,
+      next: pts[0]!,
+      gates: pts.map((p) => ({ ...p, done: false })),
+      failReason: null,
+    };
+  }
+
   restart(heightFn?: (x: number, z: number) => number): void {
+    if (this.fixed) {
+      this.startFixed(this.fixed.gates, this.fixed.timeLimit);
+      return;
+    }
     this.start(this.state.level, this.origin, this.heading, heightFn);
   }
 

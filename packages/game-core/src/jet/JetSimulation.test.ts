@@ -161,4 +161,20 @@ describe("evaluateAltWarn", () => {
     expect(jet.basis.nose().z).toBeLessThan(0);
     expect(jet.basis.isFinite()).toBe(true);
   });
+
+  it("turns back inside the circular edge", () => {
+    const R = 29000;
+    const jet = new JetSimulation();
+    jet.resetPose(new Vec3(0, 2200, R - 80), Math.PI, 310);
+    const dt = 1 / 60;
+    let maxRadius = 0;
+    for (let i = 0; i < 360; i++) {
+      jet.integrate(dt);
+      jet.containCircle(R, 1800, dt);
+      maxRadius = Math.max(maxRadius, Math.hypot(jet.position.x, jet.position.z));
+    }
+    expect(maxRadius).toBeLessThanOrEqual(R + 1e-6);
+    expect(jet.basis.nose().z).toBeLessThan(0);
+    expect(jet.basis.isFinite()).toBe(true);
+  });
 });

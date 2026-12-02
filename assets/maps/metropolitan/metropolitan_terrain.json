@@ -14,10 +14,10 @@
   "circle_area_km2": 2642,
   "square_m": 40000,
   "square_area_km2": 1600,
-  "land_threshold_m": 4635,
-  "land_share_of_square": 0.793,
-  "land_area_km2": 1269,
-  "urban_share_of_square": 0.376,
+  "land_threshold_m": 4049.7,
+  "land_share_of_square": 0.612,
+  "land_area_km2": 1251,
+  "urban_share_of_square": 0.281,
   "transition_m": 200,
   "regions": [
     {
@@ -25,17 +25,17 @@
       "id": "downtown",
       "name": "Downtown",
       "plateau_m": 12,
-      "cells": 130181,
-      "area_km2": 104.4,
-      "share_of_square": 0.065
+      "cells": 130739,
+      "area_km2": 104.9,
+      "share_of_square": 0.066
     },
     {
       "code": 2,
       "id": "financial",
       "name": "Financial District",
       "plateau_m": 10,
-      "cells": 49045,
-      "area_km2": 39.3,
+      "cells": 49246,
+      "area_km2": 39.5,
       "share_of_square": 0.025
     },
     {
@@ -43,26 +43,26 @@
       "id": "airport",
       "name": "International Airport",
       "plateau_m": 9,
-      "cells": 221018,
-      "area_km2": 177.3,
-      "share_of_square": 0.111
+      "cells": 229715,
+      "area_km2": 184.2,
+      "share_of_square": 0.115
     },
     {
       "code": 4,
       "id": "industrial",
       "name": "Industrial Zone",
       "plateau_m": 7,
-      "cells": 208343,
-      "area_km2": 167.1,
-      "share_of_square": 0.104
+      "cells": 222200,
+      "area_km2": 178.2,
+      "share_of_square": 0.111
     },
     {
       "code": 6,
       "id": "harbor",
       "name": "Harbor",
       "plateau_m": 3,
-      "cells": 125309,
-      "area_km2": 100.5,
+      "cells": 124731,
+      "area_km2": 100,
       "share_of_square": 0.063
     },
     {
@@ -70,27 +70,27 @@
       "id": "residential",
       "name": "Residential District",
       "plateau_m": 14,
-      "cells": 221137,
-      "area_km2": 177.4,
-      "share_of_square": 0.111
+      "cells": 200197,
+      "area_km2": 160.6,
+      "share_of_square": 0.1
     },
     {
       "code": 7,
       "id": "coastal",
       "name": "Coastal District (com estádio)",
       "plateau_m": 6,
-      "cells": 349429,
-      "area_km2": 280.3,
-      "share_of_square": 0.175
+      "cells": 336801,
+      "area_km2": 270.1,
+      "share_of_square": 0.169
     },
     {
       "code": 8,
       "id": "green",
       "name": "Green Zone",
       "plateau_m": null,
-      "cells": 277918,
-      "area_km2": 222.9,
-      "share_of_square": 0.139
+      "cells": 266083,
+      "area_km2": 213.4,
+      "share_of_square": 0.133
     }
   ],
   "codes": {

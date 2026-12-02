@@ -42,6 +42,10 @@ export interface CloudFieldOptions {
   fixedDensity?: number;
   /** Shared wind heading in radians. Speed still varies per mass. */
   windAngle?: number;
+  /** Hard cap for this field. Defaults to the shared mesh cap. */
+  maxMasses?: number;
+  /** Absolute ring around the world origin instead of around the jet. */
+  ring?: { radius: number; band: number };
 }
 
 interface Mass {
@@ -140,7 +144,8 @@ export class CloudField {
   constructor(options: CloudFieldOptions = {}) {
     this.options = options;
     this.group.name = "CloudField";
-    const count = Math.min(options.clusters ?? MESH_CLOUDS, MESH_CLOUDS);
+    const cap = Math.max(1, options.maxMasses ?? MESH_CLOUDS);
+    const count = Math.min(options.clusters ?? cap, cap);
     const slots = [0, 0, 0];
     for (let i = 0; i < count; i++) {
       const variant = i % 3;
@@ -183,8 +188,13 @@ export class CloudField {
 
   /** Scatter a first ring so the sky is not empty at spawn. */
   seed(wx: number, wz: number): void {
+    const ring = this.options.ring;
     for (let i = 0; i < this.masses.length; i++) {
       const mass = this.masses[i]!;
+      if (ring) {
+        this.placeRing(mass, i * 19.7);
+        continue;
+      }
       const band = i % 5;
       if (band < 2) this.place(mass, wx, wz, i * 19.7, RING_NEAR_MIN, RING_NEAR_MAX);
       else if (band < 4) this.place(mass, wx, wz, i * 19.7, RING_MID_MIN, RING_MID_MAX);
@@ -223,17 +233,20 @@ export class CloudField {
     this.tint.lerp(this.dawn, Math.min(1, Math.max(0, opts?.dawnFactor ?? 0)) * 0.45);
     for (const mat of this.materials) mat.emissive.copy(this.tint);
 
+    const ring = this.options.ring;
     for (let i = 0; i < this.masses.length; i++) {
       const mass = this.masses[i]!;
-      mass.x += mass.vx * dt;
-      mass.z += mass.vz * dt;
-      const dx = mass.x - wx;
-      const dz = mass.z - wz;
-      if (dx * dx + dz * dz > RECYCLE * RECYCLE) {
-        const nearBias = hash(i * 13.1 + mass.x * 0.001);
-        if (nearBias < 0.55) this.place(mass, wx, wz, i * 13.1 + mass.x * 0.001, RING_NEAR_MIN, RING_NEAR_MAX);
-        else if (nearBias < 0.88) this.place(mass, wx, wz, i * 13.1 + mass.x * 0.001, RING_MID_MIN, RING_MID_MAX);
-        else this.place(mass, wx, wz, i * 13.1 + mass.x * 0.001, RING_FAR_MIN, RING_FAR_MAX);
+      if (!ring) {
+        mass.x += mass.vx * dt;
+        mass.z += mass.vz * dt;
+        const dx = mass.x - wx;
+        const dz = mass.z - wz;
+        if (dx * dx + dz * dz > RECYCLE * RECYCLE) {
+          const nearBias = hash(i * 13.1 + mass.x * 0.001);
+          if (nearBias < 0.55) this.place(mass, wx, wz, i * 13.1 + mass.x * 0.001, RING_NEAR_MIN, RING_NEAR_MAX);
+          else if (nearBias < 0.88) this.place(mass, wx, wz, i * 13.1 + mass.x * 0.001, RING_MID_MIN, RING_MID_MAX);
+          else this.place(mass, wx, wz, i * 13.1 + mass.x * 0.001, RING_FAR_MIN, RING_FAR_MAX);
+        }
       }
       const covered = mass.priority >= showFloor;
       const inside =
@@ -334,6 +347,29 @@ export class CloudField {
     const grow = 1 + t * t * 2.4;
     mass.span = base * grow;
     if (!deck) mass.y += (grow - 1) * 240;
+    this.fit(mass);
+  }
+
+  /** Fixed ring around the world origin, used to mark a circular edge. */
+  private placeRing(mass: Mass, salt: number): void {
+    const ring = this.options.ring!;
+    const ang = hash(salt + 1.3) * Math.PI * 2;
+    const band = Math.max(1, ring.band);
+    const dist = ring.radius - band + hash(salt + 4.7) * band;
+    mass.x = Math.cos(ang) * dist;
+    mass.z = Math.sin(ang) * dist;
+    const deck = this.options.deck;
+    mass.y = deck
+      ? deck.min + hash(salt + 8.2) * (deck.max - deck.min)
+      : altitudeFor(mass.layer, salt);
+    mass.vx = 0;
+    mass.vz = 0;
+    const base = deck ? 980 : 560;
+    const t = hash(salt + 9.1);
+    const grow = 1 + t * t * 2.4;
+    mass.span = base * grow;
+    if (!deck) mass.y += (grow - 1) * 240;
+    mass.yaw = hash(salt * 4.1) * Math.PI * 2;
     this.fit(mass);
   }
 

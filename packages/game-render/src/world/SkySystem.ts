@@ -45,6 +45,7 @@ uniform float dayFactor;
 uniform float duskFactor;
 uniform float dawnFactor;
 uniform float yaw;
+uniform float vivid;
 varying vec3 vDir;
 
 vec2 equirectUv(vec3 dir) {
@@ -72,6 +73,8 @@ void main() {
   float dawn = dawnFactor;
   col = mix(col, col * vec3(1.32, 0.58, 0.36), dusk * 0.55);
   col = mix(col, col * vec3(1.15, 0.72, 0.85), dawn * 0.35);
+  float luma = dot(col, vec3(0.299, 0.587, 0.114));
+  col = mix(vec3(luma), col, 1.0 + vivid);
   gl_FragColor = vec4(col, 1.0);
 }
 `;
@@ -105,13 +108,21 @@ export class SkySystem {
     duskFactor: Uniform<number>;
     dawnFactor: Uniform<number>;
     yaw: Uniform<number>;
+    vivid: Uniform<number>;
   };
   private dayMap: Texture;
   private nightMap: Texture;
   private loadedDay: Texture | null = null;
   private loadedNight: Texture | null = null;
 
-  constructor(private scene: Scene) {
+  constructor(
+    private scene: Scene,
+    opts: { dayHaze?: number; vivid?: number } = {},
+  ) {
+    if (opts.dayHaze !== undefined) {
+      this.dayHaze.setHex(opts.dayHaze);
+      this.haze.setHex(opts.dayHaze);
+    }
     this.sun = new DirectionalLight(0xffe6c8, 1.35);
     this.hemi = new HemisphereLight(0x9eb6d0, 0x3a4540, 0.55);
     scene.fog = null;
@@ -128,6 +139,7 @@ export class SkySystem {
       duskFactor: new Uniform(0),
       dawnFactor: new Uniform(0),
       yaw: new Uniform(0),
+      vivid: new Uniform(opts.vivid ?? 0),
     };
     this.material = new ShaderMaterial({
       uniforms: this.uniforms,

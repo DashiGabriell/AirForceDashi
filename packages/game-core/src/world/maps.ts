@@ -1,6 +1,6 @@
 import { PlayMode } from "@afd/shared-types";
 
-/** Playable maps. Metropolitan is the work-in-progress test (free flight only). */
+/** Playable maps. Metropolitan is the work-in-progress test (free flight + CheckPoint). */
 export const MapId = {
   PACIFIC: "pacific",
   ARENA: "arena",
@@ -49,8 +49,8 @@ export const MAPS: readonly MapInfo[] = [
   {
     id: MapId.METROPOLITAN,
     name: "Metropolitan (em construção)",
-    blurb: "Terreno real por áreas, Downtown, aeroporto, porto, orla com estádio, 3 pontes e o percurso de 12 portais em blockout. Só voo livre.",
-    modes: [PlayMode.FREE_FLIGHT],
+    blurb: "As 8 regiões em blockout: Downtown, Financial, Residential, Industrial, Green Zone, aeroporto, porto e orla com estádio, 3 pontes e o percurso de 12 portais. Voo livre e CheckPoint.",
+    modes: [PlayMode.FREE_FLIGHT, PlayMode.CHECKPOINT],
   },
 ];
 
