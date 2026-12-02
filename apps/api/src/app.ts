@@ -1,6 +1,17 @@
-import { EconomyError, EconomyService, isAircraftId } from "@afd/economy";
+import {
+  EconomyError,
+  EconomyService,
+  PASSWORD_MAX,
+  isAircraftId,
+  isValidEmail,
+  isValidPassword,
+  normalizeCallsign,
+  normalizeEmail,
+} from "@afd/economy";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { burnPasswordCheck, hashPassword, verifyPassword } from "./auth/password";
+import { FailureLimiter } from "./auth/rateLimit";
 import { createAfdSupabase } from "./supabase/client";
 import { SupabaseEconomyPersist } from "./supabase/persist";
 
@@ -9,6 +20,10 @@ export function createApiApp(
   options?: { persist?: SupabaseEconomyPersist | null },
 ) {
   const app = new Hono();
+  // Por instância: e-mail (8 falhas/15min), IP (40 falhas/15min), cadastros por IP (10/h).
+  const loginFailures = new FailureLimiter(8);
+  const ipFailures = new FailureLimiter(40);
+  const registerLimiter = new FailureLimiter(10, 60 * 60_000);
   const db = options?.persist === undefined ? createAfdSupabase() : null;
   const persist =
     options?.persist === undefined
@@ -78,10 +93,126 @@ export function createApiApp(
     return c.json(g);
   });
 
+  /**
+   * Cadastro e-mail + senha (sem confirmação de e-mail por enquanto).
+   * Se vier um token de guest válido, a conta guest é promovida e mantém
+   * wallet/progresso; senão nasce uma conta nova.
+   */
+  app.post("/auth/register", async (c) => {
+    try {
+      await ensureBoot();
+      const ip = clientIp(c.req.raw);
+      if (registerLimiter.isBlocked(ip)) throw new EconomyError("rate_limited", 429);
+
+      const body = (await c.req.json().catch(() => ({}))) as {
+        email?: unknown;
+        password?: unknown;
+        callsign?: unknown;
+      };
+      const email = normalizeEmail(body.email);
+      if (!isValidEmail(email)) throw new EconomyError("invalid_email", 400);
+      if (!isValidPassword(body.password)) throw new EconomyError("weak_password", 400);
+      registerLimiter.fail(ip);
+
+      // Instância fria: o e-mail pode já existir no banco.
+      if (persist) await persist.hydrateByEmail(eco.store, email);
+
+      let upgradePlayerId: string | null = null;
+      if (bearer(c.req.header("Authorization"))) {
+        upgradePlayerId = await resolvePlayer(c.req.header("Authorization")).catch(
+          () => null,
+        );
+      }
+
+      const passwordHash = await hashPassword(body.password);
+      const result = eco.registerAccount({
+        email,
+        passwordHash,
+        callsign: normalizeCallsign(body.callsign),
+        upgradePlayerId,
+      });
+
+      if (persist) {
+        try {
+          await persist.persistPlayer(eco.store, result.playerId);
+        } catch (e) {
+          // Sem persistir a conta sumiria no próximo cold start — desfaz e avisa.
+          eco.store.clearCredentials(result.playerId, { callsign: result.prevCallsign });
+          console.error("[afd-api] register persist failed", e);
+          throw new EconomyError("persist_failed", 503);
+        }
+        await afterWrite(result.playerId);
+      }
+
+      return c.json(
+        {
+          token: result.token,
+          playerId: result.playerId,
+          callsign: result.callsign,
+          email: result.email,
+          wallet: result.wallet,
+          upgraded: !result.created,
+        },
+        201,
+      );
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
+  app.post("/auth/login", async (c) => {
+    try {
+      await ensureBoot();
+      const ip = clientIp(c.req.raw);
+      const body = (await c.req.json().catch(() => ({}))) as {
+        email?: unknown;
+        password?: unknown;
+      };
+      const email = normalizeEmail(body.email);
+      const password = typeof body.password === "string" ? body.password : "";
+      if (!isValidEmail(email) || !password || password.length > PASSWORD_MAX) {
+        throw new EconomyError("invalid_credentials", 401);
+      }
+      if (loginFailures.isBlocked(email) || ipFailures.isBlocked(ip)) {
+        throw new EconomyError("rate_limited", 429);
+      }
+
+      let account = eco.accountByEmail(email);
+      if (!account && persist) {
+        await persist.hydrateByEmail(eco.store, email);
+        account = eco.accountByEmail(email);
+      }
+
+      let ok = false;
+      if (account?.passwordHash) {
+        ok = await verifyPassword(password, account.passwordHash);
+      } else {
+        await burnPasswordCheck(password);
+      }
+      if (!ok || !account) {
+        loginFailures.fail(email);
+        ipFailures.fail(ip);
+        throw new EconomyError("invalid_credentials", 401);
+      }
+
+      loginFailures.clear(email);
+      return c.json({
+        token: account.token,
+        playerId: account.playerId,
+        callsign: account.callsign,
+        email: account.email,
+        wallet: eco.store.getWallet(account.playerId),
+      });
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
   app.get("/me", async (c) => {
     try {
       const playerId = await resolvePlayer(c.req.header("Authorization"));
-      return c.json(eco.getSnapshot(playerId));
+      const email = eco.store.accounts.get(playerId)?.email ?? null;
+      return c.json({ ...eco.getSnapshot(playerId), email, registered: email !== null });
     } catch (e) {
       return err(c, e);
     }
@@ -348,6 +479,11 @@ function corsOriginAllow(origin: string): string | undefined {
   // Previews / produção Vercel (mesmo projeto ou branch deploys).
   if (/^https:\/\/[\w.-]+\.vercel\.app$/i.test(origin)) return origin;
   return undefined;
+}
+
+function clientIp(req: Request): string {
+  const fwd = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return fwd || req.headers.get("x-real-ip") || "local";
 }
 
 function bearer(header: string | undefined): string {

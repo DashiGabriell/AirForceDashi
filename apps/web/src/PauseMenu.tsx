@@ -13,11 +13,14 @@ import {
 } from "react";
 import {
   AIRBASE,
+  MapId,
+  METRO_CIRCLE_R,
   WORLD_SIZE,
   buildPlaces,
   nearestPlace,
   FLARE_MODE_LABEL,
   type FlareMode,
+  type MapId as MapIdValue,
   type PlayerSettings,
   type PlaceOfInterest,
 } from "@afd/game-core";
@@ -47,12 +50,57 @@ interface Props {
   /** Nav pin set from expanded tacmap (RMB). */
   navWaypoint?: NavWaypointMark | null;
   onNavWaypointChange?: (wp: NavWaypointMark | null) => void;
+  /** Map shown on the tacmap. Defaults to Pacific Islands. */
+  mapId?: MapIdValue | undefined;
+}
+
+/** Per-map tacmap setup: bitmap, world extent and overlays. */
+interface PauseMapView {
+  worldSize: number;
+  img: string;
+  title: string;
+  /** Grid labels on the expanded map, km from the center. */
+  tickKm: number[];
+  /** Range rings around the jet, km. */
+  ringsKm: [number, number];
+  /** Pacific airbase runway drawn over the bitmap. */
+  airbase: boolean;
+  places: () => PlaceOfInterest[];
+  nearRadius: number;
+  scaleSteps: number[];
+}
+
+const PAUSE_MAP_PACIFIC: PauseMapView = {
+  worldSize: WORLD_SIZE,
+  img: "/maps/pacific_islands/map.png?v=3",
+  title: "Pacific Islands",
+  tickKm: [-6, -4, -2, 0, 2, 4, 6],
+  ringsKm: [5, 10],
+  airbase: true,
+  places: buildPlaces,
+  nearRadius: 4500,
+  scaleSteps: [500, 1000, 2000, 5000],
+};
+
+const PAUSE_MAP_METROPOLITAN: PauseMapView = {
+  worldSize: METRO_CIRCLE_R * 2,
+  img: "/maps/metropolitan/map.png?v=1",
+  title: "Metropolitan",
+  tickKm: [-24, -16, -8, 0, 8, 16, 24],
+  ringsKm: [10, 20],
+  airbase: false,
+  places: () => [],
+  nearRadius: 4500,
+  scaleSteps: [1000, 2000, 5000, 10000],
+};
+
+function pauseMapView(mapId: MapIdValue | undefined): PauseMapView {
+  return mapId === MapId.METROPOLITAN ? PAUSE_MAP_METROPOLITAN : PAUSE_MAP_PACIFIC;
 }
 
 const ZOOM_MIN = 1;
 const ZOOM_MAX = 5;
 const ZOOM_STEP = 0.35;
-const WORLD_KM = WORLD_SIZE / 1000;
 /** Visual ocean skirt (must match `--map-ocean-pad` in CSS). */
 const OCEAN_PAD_INLINE = 0.22;
 const OCEAN_PAD_EXPANDED = 0.48;
@@ -71,10 +119,14 @@ function punch(el: HTMLElement): void {
   el.classList.add("is-punch");
 }
 
-function worldToMapPct(x: number, z: number): { left: number; top: number } {
-  const half = WORLD_SIZE * 0.5;
-  const u = (x + half) / WORLD_SIZE;
-  const v = (z + half) / WORLD_SIZE;
+function worldToMapPct(
+  x: number,
+  z: number,
+  ws: number,
+): { left: number; top: number } {
+  const half = ws * 0.5;
+  const u = (x + half) / ws;
+  const v = (z + half) / ws;
   return {
     left: Math.min(100, Math.max(0, u * 100)),
     top: Math.min(100, Math.max(0, v * 100)),
@@ -164,6 +216,7 @@ function screenToWorldOnMap(
   zoom: number,
   pan: { x: number; y: number },
   expanded: boolean,
+  ws: number,
 ): NavWaypointMark {
   const rect = frame.getBoundingClientRect();
   const cSide = contentSide(
@@ -176,17 +229,16 @@ function screenToWorldOnMap(
   const ly = (my - pan.y) / zoom;
   const u = clamp(0.5 + lx / cSide, 0, 1);
   const v = clamp(0.5 + ly / cSide, 0, 1);
-  const half = WORLD_SIZE * 0.5;
+  const half = ws * 0.5;
   return {
-    x: u * WORLD_SIZE - half,
-    z: v * WORLD_SIZE - half,
+    x: u * ws - half,
+    z: v * ws - half,
   };
 }
 
-const HALF = WORLD_SIZE * 0.5;
-
 /** Runway, taxi and aprons in world metres, drawn over the bitmap. */
 function ChartOverlay() {
+  const HALF = WORLD_SIZE * 0.5;
   const ax = AIRBASE.x;
   const az = AIRBASE.z;
   const rw = AIRBASE.runwayLength;
@@ -238,12 +290,19 @@ function ChartOverlay() {
   );
 }
 
-function GridTicks({ zoom }: { zoom: number }) {
-  const ticks = [-6, -4, -2, 0, 2, 4, 6];
+function GridTicks({
+  zoom,
+  ws,
+  ticks,
+}: {
+  zoom: number;
+  ws: number;
+  ticks: number[];
+}) {
   return (
     <div className="pause-map__ticks" aria-hidden>
       {ticks.map((km) => {
-        const pct = ((km * 1000 + HALF) / WORLD_SIZE) * 100;
+        const pct = ((km * 1000 + ws * 0.5) / ws) * 100;
         return (
           <span
             key={km}
@@ -266,13 +325,15 @@ function RangeRing({
   left,
   top,
   zoom,
+  ws,
 }: {
   km: number;
   left: number;
   top: number;
   zoom: number;
+  ws: number;
 }) {
-  const pct = ((km * 1000) / WORLD_SIZE) * 100;
+  const pct = ((km * 1000) / ws) * 100;
   return (
     <span
       className="pause-map__ring"
@@ -297,10 +358,14 @@ function ScaleBar({
   frameRef,
   zoom,
   expanded,
+  ws,
+  steps,
 }: {
   frameRef: RefObject<HTMLDivElement | null>;
   zoom: number;
   expanded: boolean;
+  ws: number;
+  steps: number[];
 }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
@@ -315,8 +380,7 @@ function ScaleBar({
 
   const side = expanded ? Math.max(box.w, box.h) : box.w;
   if (side <= 0) return null;
-  const mPerPx = WORLD_SIZE / (side * zoom);
-  const steps = [500, 1000, 2000, 5000];
+  const mPerPx = ws / (side * zoom);
   const barM = steps.reduce((best, m) =>
     Math.abs(m / mPerPx - 96) < Math.abs(best / mPerPx - 96) ? m : best,
   );
@@ -336,6 +400,7 @@ interface TacMapProps {
   layerRef: RefObject<HTMLDivElement | null>;
   zoom: number;
   pan: { x: number; y: number };
+  view: PauseMapView;
   places: PlaceOfInterest[];
   jet: PauseJetMark | null | undefined;
   jetPct: { left: number; top: number } | null;
@@ -360,6 +425,7 @@ function TacMap({
   layerRef,
   zoom,
   pan,
+  view,
   places,
   jet,
   jetPct,
@@ -379,7 +445,7 @@ function TacMap({
 }: TacMapProps) {
   const showPoiLabels = zoom >= 1.8 || expanded;
   const navPct = navWaypoint
-    ? worldToMapPct(navWaypoint.x, navWaypoint.z)
+    ? worldToMapPct(navWaypoint.x, navWaypoint.z, view.worldSize)
     : null;
 
   return (
@@ -392,7 +458,7 @@ function TacMap({
           <span className="pause-map__kicker">
             {expanded ? "TACMAP · EXPANDIDO" : "TACMAP"}
           </span>
-          <span className="pause-map__title">Pacific Islands</span>
+          <span className="pause-map__title">{view.title}</span>
         </div>
         <div className="pause-map__head-meta">
           <span className="pause-map__chip">
@@ -431,24 +497,38 @@ function TacMap({
           <div className="pause-map__content">
             <img
               className="pause-map__img"
-              src="/maps/pacific_islands/map.png?v=3"
-              alt="Mapa Pacific Islands"
+              src={view.img}
+              alt={`Mapa ${view.title}`}
               decoding="async"
               draggable={false}
             />
-            <ChartOverlay />
-            {expanded ? <GridTicks zoom={zoom} /> : null}
+            {view.airbase ? <ChartOverlay /> : null}
+            {expanded ? (
+              <GridTicks zoom={zoom} ws={view.worldSize} ticks={view.tickKm} />
+            ) : null}
             {jetPct ? (
               <>
-                <RangeRing km={5} left={jetPct.left} top={jetPct.top} zoom={zoom} />
+                <RangeRing
+                  km={view.ringsKm[0]}
+                  left={jetPct.left}
+                  top={jetPct.top}
+                  zoom={zoom}
+                  ws={view.worldSize}
+                />
                 {expanded || zoom >= 2 ? (
-                  <RangeRing km={10} left={jetPct.left} top={jetPct.top} zoom={zoom} />
+                  <RangeRing
+                    km={view.ringsKm[1]}
+                    left={jetPct.left}
+                    top={jetPct.top}
+                    zoom={zoom}
+                    ws={view.worldSize}
+                  />
                 ) : null}
               </>
             ) : null}
             <div className="pause-map__grid" aria-hidden />
             {places.map((p) => {
-              const pct = worldToMapPct(p.x, p.z);
+              const pct = worldToMapPct(p.x, p.z, view.worldSize);
               const kind = p.kind.toLowerCase();
               return (
                 <button
@@ -519,6 +599,8 @@ function TacMap({
           frameRef={frameRef}
           zoom={zoom}
           expanded={expanded}
+          ws={view.worldSize}
+          steps={view.scaleSteps}
         />
 
         <div
@@ -644,6 +726,7 @@ export const PauseMenu = memo(function PauseMenu({
   onSettingsChange,
   navWaypoint = null,
   onNavWaypointChange,
+  mapId,
 }: Props) {
   const [abandonOpen, setAbandonOpen] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
@@ -677,10 +760,13 @@ export const PauseMenu = memo(function PauseMenu({
     gain: number;
   } | null>(null);
 
-  const places = useMemo(() => buildPlaces(), []);
-  const jetPct = jet ? worldToMapPct(jet.x, jet.z) : null;
-  const near = jet ? nearestPlace(jet.x, jet.z, places, 4500) : null;
-  const visibleKm = WORLD_KM / zoom;
+  const view = pauseMapView(mapId);
+  const places = useMemo(() => view.places(), [view]);
+  const jetPct = jet ? worldToMapPct(jet.x, jet.z, view.worldSize) : null;
+  const near = jet
+    ? nearestPlace(jet.x, jet.z, places, view.nearRadius)
+    : null;
+  const visibleKm = view.worldSize / 1000 / zoom;
 
   const paintLayer = useCallback(
     (nextPan: { x: number; y: number }, nextZoom: number) => {
@@ -1033,11 +1119,12 @@ export const PauseMenu = memo(function PauseMenu({
         zoomRef.current,
         panRef.current,
         expandedRef.current,
+        view.worldSize,
       );
       onNavWaypointChange(wp);
       void gameAudio.armUi().then(() => gameAudio.playUi("confirm"));
     },
-    [onNavWaypointChange],
+    [onNavWaypointChange, view.worldSize],
   );
 
   const clearNav = useCallback(() => {
@@ -1049,6 +1136,7 @@ export const PauseMenu = memo(function PauseMenu({
     layerRef,
     zoom,
     pan,
+    view,
     places,
     jet,
     jetPct,

@@ -1,0 +1,352 @@
+/**
+ * Wire protocol shared by the web client and apps/game-server.
+ * No DOM, no Three, no Node: plain data + encode/decode.
+ *
+ * v1 is JSON text frames. Snapshots use positional arrays to stay small; the
+ * encode/decode functions are the only place that knows the layout, so the
+ * transport can move to binary later without touching callers.
+ * Plan: docs/multiplayer-tvt-v1.md.
+ */
+
+/** Bump on any breaking change; server refuses mismatched clients. */
+export const PROTOCOL_VERSION = 2;
+
+/** Fixed simulation rate shared by client prediction and the server loop. */
+export const SIM_HZ = 30;
+export const SIM_DT = 1 / SIM_HZ;
+/** Server → client snapshot rate (every Nth sim tick). */
+export const SNAPSHOT_EVERY = 1;
+/** Remote jets render this far in the past, to always have two snapshots to blend. */
+export const INTERP_DELAY_MS = 100;
+
+export const ROOM_CODE_LENGTH = 5;
+export const MAX_TEAM_SIZE = 4;
+
+export type TeamId = 0 | 1;
+export type TeamSize = 2 | 4;
+export type PlayerId = string;
+
+// ── Input ────────────────────────────────────────────────────────────────
+
+/** Button bits in {@link InputFrame.buttons}. */
+export const Btn = {
+  AFTERBURNER: 1 << 0,
+  AIRBRAKE: 1 << 1,
+  FIRE: 1 << 2,
+  FLARE: 1 << 3,
+  BARREL_ROLL: 1 << 4,
+} as const;
+
+/**
+ * One sim tick of player intent. `bank`/`pitch` are the resolved steer axes
+ * (keys + mouse already merged), clamped to -1..1.
+ */
+export interface InputFrame {
+  /** Client sequence number, increases by 1 per sim tick. */
+  seq: number;
+  bank: number;
+  pitch: number;
+  buttons: number;
+}
+
+// ── Players / jets ───────────────────────────────────────────────────────
+
+export interface PlayerInfo {
+  id: PlayerId;
+  callsign: string;
+  team: TeamId;
+  /** `Aircraft` enum value from @afd/shared-types. */
+  aircraft: number;
+  skinId: string;
+  ready: boolean;
+}
+
+/** Bits in {@link JetSnapshot.flags}. */
+export const JetFlag = {
+  AFTERBURNER: 1 << 0,
+  AIRBRAKE: 1 << 1,
+  DEAD: 1 << 2,
+  FLARES: 1 << 3,
+} as const;
+
+/** Replicated jet state. Orientation is a unit quaternion (x, y, z, w). */
+export interface JetSnapshot {
+  id: PlayerId;
+  px: number;
+  py: number;
+  pz: number;
+  qx: number;
+  qy: number;
+  qz: number;
+  qw: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  /** Scalar airspeed (differs from |v| under airbrake sink). */
+  speed: number;
+  /** Smoothed steer axes (bank, pitch) — needed for an exact rewind. */
+  sx: number;
+  sy: number;
+  /** Barrel-roll phase in rad, -1 when not rolling. */
+  roll: number;
+  /** 0..1 */
+  health: number;
+  flags: number;
+}
+
+// ── Messages ─────────────────────────────────────────────────────────────
+
+export type ClientMessage =
+  | {
+      t: "hello";
+      v: number;
+      /** Supabase access token (validated by the server). Null = guest in dev. */
+      token: string | null;
+      callsign: string;
+      aircraft: number;
+      skinId: string;
+      /** Loadout ids: the server needs them for the same handling the client flies. */
+      aaWeaponId: string;
+      agWeaponId: string;
+    }
+  | { t: "create"; teamSize: TeamSize }
+  | { t: "join"; code: string }
+  | { t: "leave" }
+  | { t: "ready"; ready: boolean }
+  | { t: "team"; team: TeamId }
+  | { t: "input"; frames: InputFrame[] }
+  | { t: "ping"; c: number };
+
+export type RoomPhase = "lobby" | "countdown" | "playing" | "ended";
+
+export interface RoomState {
+  code: string;
+  teamSize: TeamSize;
+  phase: RoomPhase;
+  hostId: PlayerId;
+  players: PlayerInfo[];
+}
+
+export interface MatchStart {
+  /** Seed for every seeded system (flares etc.). */
+  seed: number;
+  /** Server tick the match starts on. */
+  tick: number;
+  mapId: "arena";
+  spawns: Record<PlayerId, { x: number; y: number; z: number; heading: number }>;
+}
+
+export interface Snapshot {
+  tick: number;
+  /** Last input seq the server applied for the receiving player. */
+  ack: number;
+  jets: JetSnapshot[];
+}
+
+export type ErrorCode =
+  | "version"
+  | "auth"
+  | "room_not_found"
+  | "room_full"
+  | "bad_message"
+  | "not_in_room";
+
+export type ServerMessage =
+  | { t: "welcome"; id: PlayerId; simHz: number }
+  | { t: "room"; room: RoomState }
+  | { t: "left" }
+  | { t: "start"; match: MatchStart }
+  | { t: "snap"; snap: Snapshot }
+  | { t: "pong"; c: number; s: number }
+  | { t: "error"; code: ErrorCode; message?: string };
+
+// ── Encoding ─────────────────────────────────────────────────────────────
+
+/** Rounding keeps JSON short: cm for position, 1e-4 for quaternion. */
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const r4 = (n: number) => Math.round(n * 10000) / 10000;
+
+type PackedJet = [
+  string,
+  number, number, number,
+  number, number, number, number,
+  number, number, number,
+  number, number, number, number,
+  number,
+  number,
+];
+const PACKED_JET_LEN = 17;
+
+function packJet(j: JetSnapshot): PackedJet {
+  return [
+    j.id,
+    r2(j.px), r2(j.py), r2(j.pz),
+    r4(j.qx), r4(j.qy), r4(j.qz), r4(j.qw),
+    r2(j.vx), r2(j.vy), r2(j.vz),
+    r2(j.speed), r4(j.sx), r4(j.sy), r4(j.roll),
+    r4(j.health),
+    j.flags,
+  ];
+}
+
+function unpackJet(a: unknown): JetSnapshot | null {
+  if (!Array.isArray(a) || a.length !== PACKED_JET_LEN || typeof a[0] !== "string") return null;
+  for (let i = 1; i < PACKED_JET_LEN; i++) if (typeof a[i] !== "number") return null;
+  const n = a as PackedJet;
+  return {
+    id: n[0],
+    px: n[1], py: n[2], pz: n[3],
+    qx: n[4], qy: n[5], qz: n[6], qw: n[7],
+    vx: n[8], vy: n[9], vz: n[10],
+    speed: n[11], sx: n[12], sy: n[13], roll: n[14],
+    health: n[15],
+    flags: n[16],
+  };
+}
+
+/**
+ * The input exactly as the server will see it after encode → decode. The client
+ * must simulate this, not the raw stick, or prediction drifts from the server.
+ */
+export function quantizeInput(f: InputFrame): InputFrame {
+  const q = (v: number) => r4(Math.max(-1, Math.min(1, v)));
+  return { seq: Math.trunc(f.seq), bank: q(f.bank), pitch: q(f.pitch), buttons: f.buttons & 0xff };
+}
+
+type PackedInput = [number, number, number, number];
+
+const packInput = (f: InputFrame): PackedInput => [
+  f.seq,
+  r4(f.bank),
+  r4(f.pitch),
+  f.buttons,
+];
+
+function unpackInput(a: unknown): InputFrame | null {
+  if (!Array.isArray(a) || a.length !== 4) return null;
+  if (!a.every((v) => typeof v === "number" && Number.isFinite(v))) return null;
+  const [seq, bank, pitch, buttons] = a as PackedInput;
+  const clamp1 = (v: number) => Math.max(-1, Math.min(1, v));
+  return {
+    seq: Math.trunc(seq),
+    bank: clamp1(bank),
+    pitch: clamp1(pitch),
+    buttons: buttons & 0xff,
+  };
+}
+
+export function encodeClient(msg: ClientMessage): string {
+  if (msg.t === "input") {
+    return JSON.stringify({ t: "input", f: msg.frames.map(packInput) });
+  }
+  return JSON.stringify(msg);
+}
+
+export function encodeServer(msg: ServerMessage): string {
+  if (msg.t === "snap") {
+    const { tick, ack, jets } = msg.snap;
+    return JSON.stringify({ t: "snap", k: tick, a: ack, j: jets.map(packJet) });
+  }
+  return JSON.stringify(msg);
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+const MAX_FRAME_BYTES = 16 * 1024;
+
+/**
+ * Parse an untrusted client frame. Returns null for anything malformed;
+ * the server answers `bad_message` and may drop the socket.
+ */
+export function decodeClient(raw: string): ClientMessage | null {
+  if (raw.length > MAX_FRAME_BYTES) return null;
+  let m: unknown;
+  try {
+    m = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isObj(m) || typeof m.t !== "string") return null;
+  switch (m.t) {
+    case "hello":
+      if (typeof m.v !== "number") return null;
+      if (m.token !== null && typeof m.token !== "string") return null;
+      if (typeof m.callsign !== "string" || typeof m.skinId !== "string") return null;
+      if (typeof m.aircraft !== "number") return null;
+      if (typeof m.aaWeaponId !== "string" || typeof m.agWeaponId !== "string") return null;
+      return {
+        t: "hello",
+        v: m.v,
+        token: m.token,
+        callsign: m.callsign.slice(0, 16),
+        aircraft: Math.trunc(m.aircraft),
+        skinId: m.skinId.slice(0, 32),
+        aaWeaponId: m.aaWeaponId.slice(0, 48),
+        agWeaponId: m.agWeaponId.slice(0, 48),
+      };
+    case "create":
+      return m.teamSize === 2 || m.teamSize === 4
+        ? { t: "create", teamSize: m.teamSize }
+        : null;
+    case "join":
+      return typeof m.code === "string"
+        ? { t: "join", code: m.code.toUpperCase().slice(0, ROOM_CODE_LENGTH) }
+        : null;
+    case "leave":
+      return { t: "leave" };
+    case "ready":
+      return typeof m.ready === "boolean" ? { t: "ready", ready: m.ready } : null;
+    case "team":
+      return m.team === 0 || m.team === 1 ? { t: "team", team: m.team } : null;
+    case "input": {
+      if (!Array.isArray(m.f) || m.f.length > SIM_HZ) return null;
+      const frames: InputFrame[] = [];
+      for (const raw of m.f) {
+        const f = unpackInput(raw);
+        if (!f) return null;
+        frames.push(f);
+      }
+      return { t: "input", frames };
+    }
+    case "ping":
+      return typeof m.c === "number" ? { t: "ping", c: m.c } : null;
+    default:
+      return null;
+  }
+}
+
+/** Parse a server frame (trusted peer, light checks). */
+export function decodeServer(raw: string): ServerMessage | null {
+  let m: unknown;
+  try {
+    m = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isObj(m) || typeof m.t !== "string") return null;
+  if (m.t === "snap") {
+    if (typeof m.k !== "number" || typeof m.a !== "number" || !Array.isArray(m.j)) {
+      return null;
+    }
+    const jets: JetSnapshot[] = [];
+    for (const raw of m.j) {
+      const j = unpackJet(raw);
+      if (j) jets.push(j);
+    }
+    return { t: "snap", snap: { tick: m.k, ack: m.a, jets } };
+  }
+  return m as ServerMessage;
+}
+
+/** Random room code without look-alike characters (no 0/O, 1/I). */
+export function makeRoomCode(rand: () => number = Math.random): string {
+  const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let s = "";
+  for (let i = 0; i < ROOM_CODE_LENGTH; i++) {
+    s += abc[Math.floor(rand() * abc.length)];
+  }
+  return s;
+}
+
+export { SnapshotBuffer, type JetPose } from "./interp";

@@ -10,6 +10,7 @@ export default defineConfig({
       "@afd/game-core": path.resolve(__dirname, "../../packages/game-core/src"),
       "@afd/game-render": path.resolve(__dirname, "../../packages/game-render/src"),
       "@afd/economy": path.resolve(__dirname, "../../packages/economy/src"),
+      "@afd/net-protocol": path.resolve(__dirname, "../../packages/net-protocol/src"),
     },
   },
   server: {

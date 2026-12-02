@@ -1,5 +1,7 @@
 /** Flare dumps — arcade IR decoy against seekPlayer missiles. */
 
+import { Rng, timeSeed } from "../math/rng";
+
 export type FlareMode = "manual" | "auto" | "both";
 
 export const FLARE_MODE_LABEL: Record<FlareMode, string> = {
@@ -58,6 +60,8 @@ export class CountermeasureSystem {
   private cooldownLeft = 0;
   private windowLeft = 0;
   private rearmCd = 0;
+  /** Pellet scatter. Seed it from the match so every peer sees the same cloud. */
+  readonly rng: Rng;
   readonly pellets: FlarePellet[] = Array.from({ length: 24 }, () => ({
     active: false,
     x: 0,
@@ -68,6 +72,10 @@ export class CountermeasureSystem {
     vz: 0,
     life: 0,
   }));
+
+  constructor(seed: number = timeSeed()) {
+    this.rng = new Rng(seed);
+  }
 
   get state(): CountermeasureState {
     return {
@@ -150,20 +158,21 @@ export class CountermeasureSystem {
 
   private spawnPellets(origin: FlareDeployOrigin): void {
     let spawned = 0;
+    const r = () => this.rng.next();
     for (const p of this.pellets) {
       if (p.active) continue;
-      const side = (Math.random() - 0.5) * 18;
-      const aft = -8 - Math.random() * 14;
-      const up = (Math.random() - 0.35) * 10;
+      const side = (r() - 0.5) * 18;
+      const aft = -8 - r() * 14;
+      const up = (r() - 0.35) * 10;
       p.active = true;
       p.x = origin.x + side * 0.4;
       p.y = origin.y + up * 0.25 - 1.2;
       p.z = origin.z;
       // Drift mostly opposite jet velocity + scatter.
-      p.vx = origin.vx * 0.35 + (Math.random() - 0.5) * 22 + side * 0.8;
-      p.vy = origin.vy * 0.2 + 4 + Math.random() * 10 + up * 0.3;
-      p.vz = origin.vz * 0.35 + aft * 1.1 + (Math.random() - 0.5) * 16;
-      p.life = FLARE_PELLET_LIFE * (0.75 + Math.random() * 0.4);
+      p.vx = origin.vx * 0.35 + (r() - 0.5) * 22 + side * 0.8;
+      p.vy = origin.vy * 0.2 + 4 + r() * 10 + up * 0.3;
+      p.vz = origin.vz * 0.35 + aft * 1.1 + (r() - 0.5) * 16;
+      p.life = FLARE_PELLET_LIFE * (0.75 + r() * 0.4);
       spawned++;
       if (spawned >= 8) break;
     }

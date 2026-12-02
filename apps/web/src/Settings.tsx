@@ -15,6 +15,10 @@ interface Props {
   progress: LocalProgress;
   onProgress: (p: LocalProgress) => void;
   onNavigate: (hub: HubId) => void;
+  /** email null = convidado · online = API respondendo com sessão válida. */
+  account: { email: string | null; online: boolean };
+  onOpenAuth: (tab: "login" | "register") => void;
+  onLogout: () => void;
 }
 
 type Cat = "audio" | "controls" | "graphics" | "gameplay" | "account";
@@ -42,8 +46,17 @@ function Toggle({
   );
 }
 
-export function Settings({ progress, onProgress, onNavigate }: Props) {
+export function Settings({
+  progress,
+  onProgress,
+  onNavigate,
+  account,
+  onOpenAuth,
+  onLogout,
+}: Props) {
   const s = progress.settings;
+  const registered = account.email !== null;
+  const [confirmLogout, setConfirmLogout] = useState(false);
   const [cat, setCat] = useState<Cat>("audio");
   const [invertY, setInvertY] = useState(false);
   const [shadows, setShadows] = useState<"OFF" | "MED" | "HIGH">("MED");
@@ -596,13 +609,19 @@ export function Settings({ progress, onProgress, onNavigate }: Props) {
                   <p className="cfg-account__name">
                     {progress.callsign.toUpperCase()}
                   </p>
-                  <p className="cfg-account__meta">guest local · Capitão Lv 14</p>
+                  <p className="cfg-account__meta">
+                    {registered ? account.email : "convidado · sem login"}
+                  </p>
                 </div>
               </div>
               <ul className="hub__list">
                 <li>
+                  <span>Conta</span>
+                  <strong>{registered ? "registrada" : "convidado"}</strong>
+                </li>
+                <li>
                   <span>Save</span>
-                  <strong>online OK</strong>
+                  <strong>{account.online ? "online" : "offline"}</strong>
                 </li>
                 <li>
                   <span>Build</span>
@@ -618,9 +637,56 @@ export function Settings({ progress, onProgress, onNavigate }: Props) {
                 </li>
               </ul>
               <div className="row wrap" style={{ marginTop: 14, gap: 10 }}>
-                <button type="button" className="btn btn--ghost btn--sm" data-sfx="select">
-                  Vincular conta
-                </button>
+                {registered ? (
+                  confirmLogout ? (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn--danger btn--sm"
+                        data-sfx="confirm"
+                        onClick={onLogout}
+                      >
+                        Confirmar saída
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--sm"
+                        data-sfx="select"
+                        onClick={() => setConfirmLogout(false)}
+                      >
+                        Cancelar
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm"
+                      data-sfx="select"
+                      onClick={() => setConfirmLogout(true)}
+                    >
+                      Sair da conta
+                    </button>
+                  )
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn--primary btn--sm"
+                      data-sfx="confirm"
+                      onClick={() => onOpenAuth("register")}
+                    >
+                      Criar conta
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm"
+                      data-sfx="select"
+                      onClick={() => onOpenAuth("login")}
+                    >
+                      Entrar
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   className="btn btn--ghost btn--sm"

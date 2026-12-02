@@ -132,6 +132,10 @@ export interface PlayerAccount {
   token: string;
   callsign: string;
   createdAt: string;
+  /** Presente só em contas registradas (guest puro não tem). Sempre minúsculo. */
+  email?: string;
+  /** scrypt — nunca sai da API (ver apps/api/src/auth/password.ts). */
+  passwordHash?: string;
 }
 
 export type OperationKind = "daily" | "weekly";

@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@afd/game-core": "*",
+    "@afd/net-protocol": "*",
     "@afd/shared-types": "*",
     "three": "^0.182.0",
     "three.quarks": "^0.18.0"

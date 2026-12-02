@@ -15,6 +15,7 @@ import {
   PerfMonitor,
   createFlightScene,
   type AimHudState,
+  type FlightNetLink,
   type FlightSceneHandle,
   type JetPose,
   type RadarHudContact,
@@ -36,6 +37,10 @@ interface Props {
   aaWeaponId?: string;
   agWeaponId?: string;
   mapId?: MapIdValue;
+  /** Multiplayer link (net test screen). */
+  net?: FlightNetLink;
+  /** Overlay text drawn top-right while flying online. */
+  netLabel?: () => string;
 }
 
 export function FreeFlight({
@@ -49,6 +54,8 @@ export function FreeFlight({
   aaWeaponId = "aim-9-sidewinder",
   agWeaponId = "jdam",
   mapId = MapId.PACIFIC,
+  net,
+  netLabel,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<FlightSceneHandle | null>(null);
@@ -74,6 +81,9 @@ export function FreeFlight({
   const [clockPhase, setClockPhase] = useState<
     import("@afd/game-core").DayPhase
   >("morning");
+  const [netInfo, setNetInfo] = useState("");
+  const netLabelRef = useRef(netLabel);
+  netLabelRef.current = netLabel;
   const [navWaypoint, setNavWaypoint] = useState<{ x: number; z: number } | null>(
     null,
   );
@@ -134,6 +144,7 @@ export function FreeFlight({
         aaWeaponId,
         agWeaponId,
         onBootProgress: (p) => setBootProgress(p),
+        ...(net ? { net } : {}),
       });
       if (!alive) {
         created.dispose();
@@ -182,6 +193,13 @@ export function FreeFlight({
           setRwrLevel(frame.rwr.level);
           setClockHour(frame.hour);
           setClockPhase(frame.phase);
+          if (net) {
+            const ns = scene.netStats();
+            const head = netLabelRef.current?.() ?? "";
+            setNetInfo(
+              `${head} · pend ${ns.pendingInputs} · corr ${ns.corrections} · err ${ns.lastError.toFixed(2)} m`,
+            );
+          }
           {
             const base = monitor.snapshot(scene.renderer);
             const vfx = scene.vfxStats();
@@ -223,7 +241,7 @@ export function FreeFlight({
       scene?.dispose();
       gameAudio.setMode("menu");
     };
-  }, [aircraft, skinId, aaWeaponId, agWeaponId, settings.quality, mapId]);
+  }, [aircraft, skinId, aaWeaponId, agWeaponId, settings.quality, mapId, net]);
 
   useEffect(() => {
     gameAudio.applyPlayerSettings(settings);
@@ -252,6 +270,7 @@ export function FreeFlight({
       <canvas ref={canvasRef} className="boot-canvas flight-canvas" />
       {booting && <FlightBoot progress={bootProgress} />}
       <PerfHud snap={perf} />
+      {net ? <div className="net-hud">{netInfo}</div> : null}
       <FlightHud
         telemetry={telemetry}
         view={view}
@@ -276,6 +295,7 @@ export function FreeFlight({
       />
       {paused ? (
         <PauseMenu
+          mapId={mapId}
           jet={
             jetPose && telemetry
               ? {

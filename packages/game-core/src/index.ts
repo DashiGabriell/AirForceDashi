@@ -22,12 +22,23 @@ export {
 
 export { Vec3, clamp, lerp, wrap, radToDeg } from "./math/vec3";
 export { Basis } from "./math/basis";
+export { Rng, timeSeed } from "./math/rng";
+export { FixedStepper } from "./sim/fixedStep";
+export { basisToQuat, quatToBasis, type Quat } from "./math/quat";
 export {
   JetSimulation,
   evaluateAltWarn,
   type JetTelemetry,
+  type JetSimState,
+  type JetKinematics,
   type AltWarnLevel,
 } from "./jet/JetSimulation";
+export {
+  JetPredictor,
+  RECONCILE_POS_EPS,
+  type AuthoritativeJet,
+  type ReconcileResult,
+} from "./net/prediction";
 export {
   DEFAULT_HANDLING,
   handlingFor,

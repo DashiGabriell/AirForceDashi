@@ -1,5 +1,11 @@
 import { METRO_CHECKPOINT_TIME_LIMIT } from "@afd/shared-types";
 import { AIRCRAFT_CATALOG, ITEM_CATALOG, rewardFor } from "./catalog";
+import {
+  isValidCallsign,
+  isValidEmail,
+  normalizeCallsign,
+  normalizeEmail,
+} from "./credentials";
 import { defaultFlags } from "./flags";
 import {
   DC_PACKS,
@@ -63,6 +69,67 @@ export class EconomyService {
       callsign: account.callsign,
       wallet,
     };
+  }
+
+  /**
+   * Cadastro e-mail + senha (sem confirmação de e-mail por enquanto).
+   * Com `upgradePlayerId` promove o guest atual, preservando wallet/progresso.
+   * O hash da senha é calculado pela API (node:crypto) — aqui só se guarda.
+   */
+  registerAccount(input: {
+    email: string;
+    passwordHash: string;
+    callsign?: string;
+    upgradePlayerId?: string | null;
+  }): {
+    token: string;
+    playerId: string;
+    callsign: string;
+    email: string;
+    wallet: PlayerWallet;
+    created: boolean;
+    /** Callsign anterior — usado para desfazer se a persistência falhar. */
+    prevCallsign: string;
+  } {
+    const email = normalizeEmail(input.email);
+    if (!isValidEmail(email)) throw new EconomyError("invalid_email", 400);
+    if (this.store.accountByEmail(email)) throw new EconomyError("email_taken", 409);
+
+    const wanted = normalizeCallsign(input.callsign);
+    if (wanted && !isValidCallsign(wanted)) {
+      throw new EconomyError("invalid_callsign", 400);
+    }
+
+    const upgrade = input.upgradePlayerId
+      ? this.store.accounts.get(input.upgradePlayerId)
+      : undefined;
+    if (upgrade?.email) throw new EconomyError("already_registered", 409);
+    if (!upgrade && !wanted) throw new EconomyError("invalid_callsign", 400);
+
+    let account = upgrade;
+    const created = !account;
+    if (!account) account = this.store.createGuest(wanted).account;
+    const prevCallsign = account.callsign;
+    this.store.setCredentials(
+      account.playerId,
+      email,
+      input.passwordHash,
+      wanted || undefined,
+    );
+    const wallet = this.store.getWallet(account.playerId)!;
+    return {
+      token: account.token,
+      playerId: account.playerId,
+      callsign: account.callsign,
+      email,
+      wallet,
+      created,
+      prevCallsign,
+    };
+  }
+
+  accountByEmail(email: string) {
+    return this.store.accountByEmail(normalizeEmail(email));
   }
 
   requirePlayer(token: string): string {

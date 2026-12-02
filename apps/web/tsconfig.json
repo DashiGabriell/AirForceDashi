@@ -9,7 +9,8 @@
       "@afd/shared-types": ["../../packages/shared-types/src"],
       "@afd/game-core": ["../../packages/game-core/src"],
       "@afd/game-render": ["../../packages/game-render/src"],
-      "@afd/economy": ["../../packages/economy/src"]
+      "@afd/economy": ["../../packages/economy/src"],
+      "@afd/net-protocol": ["../../packages/net-protocol/src"]
     }
   },
   "include": ["src"]

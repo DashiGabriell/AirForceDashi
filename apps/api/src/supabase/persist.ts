@@ -24,17 +24,33 @@ export class SupabaseEconomyPersist {
   constructor(private readonly db: AfdSupabase) {}
 
   async hydrateByToken(store: EconomyStore, token: string): Promise<string | null> {
+    return this.hydrateAccount(store, "token", token);
+  }
+
+  /** `email` já normalizado (minúsculo). */
+  async hydrateByEmail(store: EconomyStore, email: string): Promise<string | null> {
+    return this.hydrateAccount(store, "email", email);
+  }
+
+  private async hydrateAccount(
+    store: EconomyStore,
+    column: "token" | "email",
+    value: string,
+  ): Promise<string | null> {
     const { data: account, error } = await this.db
       .from("afd_player_accounts")
       .select("*")
-      .eq("token", token)
+      .eq(column, value)
       .maybeSingle();
     if (error) throw new Error(`supabase_hydrate: ${error.message}`);
     if (!account) return null;
 
     const playerId = account.player_id as string;
+    const token = account.token as string;
+    const email = (account.email as string | null) ?? undefined;
     if (store.accounts.has(playerId)) {
       store.tokens.set(token, playerId);
+      if (email) store.emails.set(email, playerId);
       return playerId;
     }
 
@@ -71,8 +87,13 @@ export class SupabaseEconomyPersist {
       token: account.token as string,
       callsign: account.callsign as string,
       createdAt: (account.created_at as string) ?? now,
+      ...(email ? { email } : {}),
+      ...(account.password_hash
+        ? { passwordHash: account.password_hash as string }
+        : {}),
     });
-    store.tokens.set(account.token as string, playerId);
+    store.tokens.set(token, playerId);
+    if (email) store.emails.set(email, playerId);
 
     const w = walletRes.data;
     store.wallets.set(playerId, {
@@ -179,6 +200,11 @@ export class SupabaseEconomyPersist {
       token: account.token,
       callsign: account.callsign,
       created_at: account.createdAt,
+      // Só envia as colunas de login quando existem: guests continuam
+      // persistindo mesmo antes da migration de auth ser aplicada.
+      ...(account.email
+        ? { email: account.email, password_hash: account.passwordHash ?? null }
+        : {}),
     });
     if (accErr) throw new Error(`persist_account: ${accErr.message}`);
 

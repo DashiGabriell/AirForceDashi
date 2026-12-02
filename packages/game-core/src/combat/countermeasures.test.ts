@@ -3,6 +3,21 @@ import { CountermeasureSystem, FLARE_MAX } from "./countermeasures";
 import { MissileSystem } from "./MissilePool";
 
 describe("CountermeasureSystem", () => {
+  it("scatters the same pellet cloud for the same seed", () => {
+    const origin = { x: 10, y: 500, z: -30, vx: 40, vy: 0, vz: -250 };
+    const a = new CountermeasureSystem(1234);
+    const b = new CountermeasureSystem(1234);
+    a.tryDeploy(origin);
+    b.tryDeploy(origin);
+    a.tick(0.1);
+    b.tick(0.1);
+    expect(a.pellets).toEqual(b.pellets);
+    const c = new CountermeasureSystem(99);
+    c.tryDeploy(origin);
+    c.tick(0.1);
+    expect(c.pellets).not.toEqual(a.pellets);
+  });
+
   it("deploys pellets and opens an IR window", () => {
     const cm = new CountermeasureSystem();
     const ok = cm.tryDeploy({

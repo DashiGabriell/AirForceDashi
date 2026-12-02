@@ -22,6 +22,9 @@ const API_BASE =
 export interface ApiSnapshot {
   playerId: string;
   callsign: string;
+  /** null = conta guest (sem login). */
+  email?: string | null;
+  registered?: boolean;
   wallet: { credits: number; dashiCoins: number };
   progression: { xp: number; level: number; rank: string };
   aircraft: Array<{ aircraftId: FleetAircraftId }>;
@@ -134,6 +137,17 @@ export interface LeaderboardEntry {
   score: number;
 }
 
+/** Erro de API com o `code` do servidor (`unauthorized`, `email_taken`, `network`…). */
+export class ApiError extends Error {
+  constructor(
+    readonly code: string,
+    readonly status = 0,
+  ) {
+    super(code);
+    this.name = "ApiError";
+  }
+}
+
 async function req<T>(
   path: string,
   init: RequestInit = {},
@@ -142,10 +156,15 @@ async function req<T>(
   const headers = new Headers(init.headers);
   headers.set("content-type", "application/json");
   if (token) headers.set("authorization", `Bearer ${token}`);
-  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  } catch {
+    throw new ApiError("network");
+  }
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(body.error ?? `http_${res.status}`);
+    throw new ApiError(body.error ?? `http_${res.status}`, res.status);
   }
   return res.json() as Promise<T>;
 }
@@ -166,19 +185,41 @@ export function saveApiToken(token: string): void {
   }
 }
 
-export async function ensureSession(callsign: string): Promise<{
+export function clearApiToken(): void {
+  try {
+    globalThis.localStorage?.removeItem(TOKEN_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+export interface Session {
   token: string;
   snapshot: ApiSnapshot;
-}> {
-  let token = loadApiToken();
-  if (token) {
-    try {
-      const snapshot = await req<ApiSnapshot>("/me", {}, token);
-      return { token, snapshot };
-    } catch {
-      token = null;
+}
+
+/**
+ * Valida o token salvo. `null` = não há token OU o servidor o recusou (401) —
+ * nesse caso o token é descartado. Falha de rede/5xx propaga (o chamador decide
+ * se segue offline).
+ */
+export async function restoreSession(): Promise<Session | null> {
+  const token = loadApiToken();
+  if (!token) return null;
+  try {
+    const snapshot = await req<ApiSnapshot>("/me", {}, token);
+    return { token, snapshot };
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) {
+      clearApiToken();
+      return null;
     }
+    throw e;
   }
+}
+
+/** Conta guest nova (sem e-mail). */
+export async function startGuestSession(callsign: string): Promise<Session> {
   const g = await req<{ token: string }>("/auth/guest", {
     method: "POST",
     body: JSON.stringify({ callsign }),
@@ -186,6 +227,92 @@ export async function ensureSession(callsign: string): Promise<{
   saveApiToken(g.token);
   const snapshot = await req<ApiSnapshot>("/me", {}, g.token);
   return { token: g.token, snapshot };
+}
+
+/**
+ * Cadastro. Se `guestToken` for passado, a conta guest atual é promovida
+ * (mantém Credits, frota e progresso).
+ */
+export async function registerApi(
+  input: { email: string; password: string; callsign: string },
+  guestToken?: string | null,
+): Promise<Session> {
+  const r = await req<{ token: string }>(
+    "/auth/register",
+    { method: "POST", body: JSON.stringify(input) },
+    guestToken,
+  );
+  saveApiToken(r.token);
+  const snapshot = await req<ApiSnapshot>("/me", {}, r.token);
+  return { token: r.token, snapshot };
+}
+
+export async function loginApi(input: {
+  email: string;
+  password: string;
+}): Promise<Session> {
+  const r = await req<{ token: string }>("/auth/login", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  saveApiToken(r.token);
+  const snapshot = await req<ApiSnapshot>("/me", {}, r.token);
+  return { token: r.token, snapshot };
+}
+
+/** Mensagem PT-BR para o código de erro de auth. */
+export function authErrorMessage(e: unknown): string {
+  const code = e instanceof ApiError ? e.code : "";
+  switch (code) {
+    case "invalid_email":
+      return "E-mail inválido.";
+    case "weak_password":
+      return "A senha precisa ter de 8 a 128 caracteres.";
+    case "invalid_callsign":
+      return "Callsign: 3 a 16 caracteres (letras, números, _ ou -).";
+    case "email_taken":
+      return "Este e-mail já tem conta. Use “Entrar”.";
+    case "already_registered":
+      return "Esta conta já está registrada.";
+    case "invalid_credentials":
+      return "E-mail ou senha incorretos.";
+    case "rate_limited":
+      return "Muitas tentativas. Aguarde alguns minutos.";
+    case "persist_failed":
+      return "Não foi possível salvar a conta agora. Tente novamente.";
+    case "network":
+      return "Sem conexão com o servidor.";
+    default:
+      return "Algo deu errado. Tente novamente.";
+  }
+}
+
+const PROGRESS_KEY = "afd_progress_v1";
+
+/**
+ * Progresso local (desbloqueios de missão, cosméticos, loadouts) ainda não vive
+ * no servidor. Ao trocar de conta no mesmo aparelho guardamos uma cópia por
+ * jogador para um não herdar o progresso do outro.
+ */
+export function stashLocalProgress(playerId: string): void {
+  try {
+    const raw = globalThis.localStorage?.getItem(PROGRESS_KEY);
+    if (raw) globalThis.localStorage.setItem(`${PROGRESS_KEY}:${playerId}`, raw);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Restaura a cópia do jogador como progresso ativo. true = havia cópia. */
+export function restoreLocalProgress(playerId: string): boolean {
+  try {
+    const raw = globalThis.localStorage?.getItem(`${PROGRESS_KEY}:${playerId}`);
+    if (!raw) return false;
+    globalThis.localStorage.setItem(PROGRESS_KEY, raw);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function snapshotToProgress(

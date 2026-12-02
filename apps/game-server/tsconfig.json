@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "baseUrl": ".",
+    "paths": {
+      "@afd/shared-types": ["../../packages/shared-types/src"],
+      "@afd/game-core": ["../../packages/game-core/src"],
+      "@afd/net-protocol": ["../../packages/net-protocol/src"]
+    }
+  },
+  "include": ["src"]
+}

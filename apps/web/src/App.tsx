@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   currentLoadout,
+  DEFAULT_PROGRESS,
   loadProgress,
   MapId,
   PlayMode,
@@ -11,10 +12,15 @@ import {
   type PlayerSettings,
 } from "@afd/game-core";
 import {
-  ensureSession,
+  clearApiToken,
   fetchOperations,
   loadApiToken,
+  restoreLocalProgress,
+  restoreSession,
   snapshotToProgress,
+  startGuestSession,
+  stashLocalProgress,
+  type Session,
 } from "./api/economyClient";
 import { gameAudio } from "./audio/GameAudio";
 import { Career } from "./Career";
@@ -23,6 +29,7 @@ import { Gameplay } from "./Gameplay";
 import { Hangar } from "./Hangar";
 import type { HubId } from "./HubNav";
 import { Lobby } from "./Lobby";
+import { Login } from "./Login";
 import { MainMenu } from "./MainMenu";
 import { PreMission, type MissionLaunch } from "./PreMission";
 import { Profile } from "./Profile";
@@ -30,6 +37,7 @@ import { Settings } from "./Settings";
 import { Shop } from "./Shop";
 import { HubFx } from "./HubFx";
 import { TitleBgCycle } from "./TitleBgCycle";
+import { NetTest } from "./NetTest";
 
 type Screen =
   | "menu"
@@ -41,10 +49,25 @@ type Screen =
   | "shop"
   | "profile"
   | "settings"
-  | "lobby";
+  | "lobby"
+  /** Login/cadastro aberto de dentro do jogo (Config → Conta). */
+  | "login";
+
+/** checking = validando o token salvo · login = sem sessão · ready = no jogo. */
+type AuthStage = "checking" | "login" | "ready";
 
 export function App() {
   const [screen, setScreen] = useState<Screen>("menu");
+  const [authStage, setAuthStage] = useState<AuthStage>("checking");
+  const [authTab, setAuthTab] = useState<"login" | "register">("login");
+  const [guestBusy, setGuestBusy] = useState(false);
+  const [playerId, setPlayerId] = useState<string | null>(null);
+  /** null = convidado (ou offline). */
+  const [accountEmail, setAccountEmail] = useState<string | null>(null);
+  /** `?mp` opens the multiplayer test bench (docs/multiplayer-tvt-v1.md, Fase 2). */
+  const [netTest, setNetTest] = useState(() =>
+    new URLSearchParams(location.search).has("mp"),
+  );
   const [careerTab, setCareerTab] = useState<"ops" | "season" | "rank" | "board">(
     "ops",
   );
@@ -95,34 +118,6 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen]);
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const local = loadProgress();
-        const { token, snapshot } = await ensureSession(local.callsign);
-        if (cancelled) return;
-        setApiToken(token);
-        setApiOnline(true);
-        setRank(snapshot.progression.rank);
-        setLevel(snapshot.progression.level);
-        setDashiCoins(snapshot.wallet.dashiCoins);
-        updateProgress(snapshotToProgress(snapshot, local));
-        try {
-          const ops = await fetchOperations(token);
-          if (!cancelled) setOpsReady(ops.claimable);
-        } catch {
-          if (!cancelled) setOpsReady(0);
-        }
-      } catch {
-        if (!cancelled) setApiOnline(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [updateProgress]);
-
   const refreshOpsBadge = useCallback(async (token: string | null) => {
     if (!token) {
       setOpsReady(0);
@@ -135,6 +130,105 @@ export function App() {
       setOpsReady(0);
     }
   }, []);
+
+  /** Aplica a sessão da API (login, cadastro, convidado ou token restaurado). */
+  const applySession = useCallback(
+    (session: Session, base: LocalProgress) => {
+      const { token, snapshot } = session;
+      setApiToken(token);
+      setPlayerId(snapshot.playerId);
+      setAccountEmail(snapshot.email ?? null);
+      setApiOnline(true);
+      setRank(snapshot.progression.rank);
+      setLevel(snapshot.progression.level);
+      setDashiCoins(snapshot.wallet.dashiCoins);
+      updateProgress(snapshotToProgress(snapshot, base));
+      void refreshOpsBadge(token);
+    },
+    [updateProgress, refreshOpsBadge],
+  );
+
+  // Boot: token salvo válido → direto ao menu; sem token/expirado → tela de login.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const session = await Promise.race([
+          restoreSession(),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error("boot_timeout")), 6000),
+          ),
+        ]);
+        if (cancelled) return;
+        if (session) {
+          applySession(session, loadProgress());
+          setAuthStage("ready");
+        } else {
+          setAuthStage("login");
+        }
+      } catch {
+        // API fora do ar: segue offline com o progresso local.
+        if (cancelled) return;
+        setApiOnline(false);
+        setAuthStage("ready");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [applySession]);
+
+  const freshProgress = (): LocalProgress => ({
+    ...(JSON.parse(JSON.stringify(DEFAULT_PROGRESS)) as LocalProgress),
+    settings: progress.settings,
+  });
+
+  const handleAuthenticated = (session: Session) => {
+    const target = session.snapshot.playerId;
+    const switching = playerId !== null && target !== playerId;
+    let base: LocalProgress;
+    if (playerId === null || switching) {
+      // Cada conta enxerga o próprio progresso local (desbloqueios, cosméticos…).
+      if (playerId) stashLocalProgress(playerId);
+      const restored = restoreLocalProgress(target);
+      base = restored ? loadProgress() : switching ? freshProgress() : loadProgress();
+    } else {
+      base = progress; // cadastro de guest → mesma conta, mantém tudo
+    }
+    applySession(session, base);
+    setAuthStage("ready");
+    setScreen("menu");
+  };
+
+  const handleGuest = async () => {
+    setGuestBusy(true);
+    try {
+      applySession(await startGuestSession(progress.callsign), loadProgress());
+    } catch {
+      setApiOnline(false); // sem API: joga offline com o progresso local
+    }
+    setGuestBusy(false);
+    setAuthStage("ready");
+    setScreen("menu");
+  };
+
+  const handleLogout = () => {
+    if (playerId) stashLocalProgress(playerId);
+    clearApiToken();
+    const fresh = freshProgress();
+    saveProgress(fresh);
+    setProgress(fresh);
+    setApiToken(null);
+    setPlayerId(null);
+    setAccountEmail(null);
+    setApiOnline(false);
+    setRank("Cadete");
+    setLevel(1);
+    setDashiCoins(0);
+    setOpsReady(0);
+    setScreen("menu");
+    setAuthStage("login");
+  };
 
   const goHub = (hub: HubId) => {
     if (hub === "menu") void refreshOpsBadge(apiToken);
@@ -155,6 +249,58 @@ export function App() {
       <HubFx screenKey={screen}>{body}</HubFx>
     </div>
   );
+
+  if (authStage === "checking") {
+    return (
+      <div className="shell shell--ui tela tela--auth" aria-busy="true">
+        <div className="tela__bg" aria-hidden>
+          <div className="tela__bg-veil tela__bg-veil--menu" />
+        </div>
+        <p className="auth-boot">Conectando…</p>
+      </div>
+    );
+  }
+
+  if (authStage === "login" || screen === "login") {
+    const inGame = authStage === "ready";
+    return hubShell(
+      <Login
+        key={inGame ? `in-${authTab}` : "boot"}
+        guestToken={inGame && !accountEmail ? apiToken : null}
+        defaultCallsign={progress.callsign}
+        initialTab={inGame ? authTab : "login"}
+        inSession={inGame}
+        onAuthenticated={handleAuthenticated}
+        {...(inGame
+          ? { onBack: () => setScreen("settings") }
+          : { onGuest: () => void handleGuest(), guestBusy })}
+      />,
+      { veil: "tela__bg-veil--menu", mod: "tela--auth" },
+    );
+  }
+
+  if (netTest) {
+    return (
+      <NetTest
+        apiToken={apiToken}
+        callsign={progress.callsign}
+        aircraft={progress.aircraft}
+        skinId={progress.skinId}
+        aaWeaponId={currentLoadout(progress).aaWeaponId}
+        agWeaponId={currentLoadout(progress).agWeaponId}
+        settings={progress.settings}
+        onSettingsChange={(partial: Partial<PlayerSettings>) => {
+          setProgress((prev) => {
+            const next = updateSettings(prev, partial);
+            saveProgress(next);
+            gameAudio.applyPlayerSettings(next.settings);
+            return next;
+          });
+        }}
+        onExit={() => setNetTest(false)}
+      />
+    );
+  }
 
   if (screen === "free") {
     return (
@@ -314,6 +460,12 @@ export function App() {
         progress={progress}
         onProgress={updateProgress}
         onNavigate={goHub}
+        account={{ email: accountEmail, online: apiOnline && apiToken !== null }}
+        onOpenAuth={(tab) => {
+          setAuthTab(tab);
+          setScreen("login");
+        }}
+        onLogout={handleLogout}
       />,
       { veil: "tela__bg-veil--config", mod: "tela--hub tela--config" },
     );

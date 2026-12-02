@@ -26,7 +26,11 @@ import {
   cycleCamera,
   DLZ_RAERO,
   DLZ_RMIN,
+  FixedStepper,
+  JetPredictor,
   emptyRwr,
+  emptyInput,
+  quatToBasis,
   evaluateRwr,
   internalHeightForQuality,
   resolveLoadoutPerformance,
@@ -55,14 +59,17 @@ import {
   METRO_CHECKPOINT_TIME_LIMIT,
   type QualityProfile,
 } from "@afd/shared-types";
+import { Btn, SIM_DT, quantizeInput, type InputFrame } from "@afd/net-protocol";
 import {
   Color,
   Group,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   NearestFilter,
   OrthographicCamera,
   PlaneGeometry,
+  Quaternion,
   Scene,
   Vector3,
   WebGLRenderTarget,
@@ -90,6 +97,7 @@ import {
   MetropolitanWorld,
 } from "./world/MetropolitanWorld";
 import { WorldSystem } from "./world/WorldSystem";
+import { RemoteJets, type FlightNetLink } from "./net/RemoteJets";
 
 /** Pose do jato para radar / cues em heading-up (eixos = Basis local). */
 export interface JetPose {
@@ -206,6 +214,8 @@ export interface FlightSceneOptions {
   flareMode?: FlareMode;
   /** 0..1 while the approach corridor is made resident. */
   onBootProgress?: (progress: number) => void;
+  /** Multiplayer: server-assigned spawn, prediction and remote jets. */
+  net?: FlightNetLink;
 }
 
 export interface FlightVfxStats {
@@ -229,6 +239,8 @@ export interface FlightSceneHandle {
   vfxStats: () => FlightVfxStats;
   /** Current adaptive internal-resolution scale (0.6–1). */
   adaptiveScale: () => number;
+  /** Multiplayer prediction stats (zeros offline). */
+  netStats: () => { corrections: number; lastError: number; pendingInputs: number };
 }
 
 export async function createFlightScene(
@@ -297,6 +309,14 @@ export async function createFlightScene(
     } else if (session.playMode === PlayMode.ATTACK) {
       spawnY = groundY + 360;
     }
+  }
+
+  const net = options.net ?? null;
+  if (net) {
+    spawnX = net.spawn.x;
+    spawnY = net.spawn.y;
+    spawnZ = net.spawn.z;
+    heading = net.spawn.heading;
   }
 
   const aircraft = session.aircraft ?? Aircraft.F22_RAPTOR;
@@ -424,6 +444,169 @@ export async function createFlightScene(
     heading,
     jet.getHandling().baseSpeed,
   );
+  /**
+   * Flight sim runs at a fixed SIM_HZ (same step as the match server). Between
+   * steps the jet is shown at a pose blended from the last two sim states; the
+   * blended "view pose" is written into `jet` for the rest of the frame (camera,
+   * aim, missile bay all agree with what is drawn) and the exact sim state is put
+   * back before the next step. Missiles / FX still use the frame dt (Fase 3).
+   */
+  // Online the client must not drop time (the server does not): catch up to 1 s
+  // of steps after a hitch. Offline keep the small cap that avoids a spiral.
+  const stepper = new FixedStepper(SIM_DT, options.net ? Math.round(1 / SIM_DT) : 5);
+  const simPos = jet.position.clone();
+  const simVel = jet.velocity.clone();
+  const simBasis = jet.basis.clone();
+  const prevPos = jet.position.clone();
+  const prevVel = jet.velocity.clone();
+  const prevQ = new Quaternion();
+  const curQ = new Quaternion();
+  const poseM = new Matrix4();
+  const ax = new Vector3();
+  const ay = new Vector3();
+  const az = new Vector3();
+  let viewPoseActive = false;
+  let pendingRoll = false;
+  const basisToQuat = (b: typeof jet.basis, out: Quaternion) => {
+    poseM.makeBasis(
+      ax.set(b.x.x, b.x.y, b.x.z),
+      ay.set(b.y.x, b.y.y, b.y.z),
+      az.set(b.z.x, b.z.y, b.z.z),
+    );
+    return out.setFromRotationMatrix(poseM);
+  };
+  /** Put the exact sim state back into `jet` (undo last frame's view pose). */
+  const restoreSimPose = () => {
+    if (!viewPoseActive) return;
+    jet.position.copy(simPos);
+    jet.velocity.copy(simVel);
+    jet.basis.copy(simBasis);
+    viewPoseActive = false;
+  };
+  const capturePrevPose = () => {
+    prevPos.copy(jet.position);
+    prevVel.copy(jet.velocity);
+    basisToQuat(jet.basis, prevQ);
+  };
+  /** Save sim state, then show `jet` at prev→sim blended by `alpha`. */
+  const applyViewPose = (alpha: number) => {
+    simPos.copy(jet.position);
+    simVel.copy(jet.velocity);
+    simBasis.copy(jet.basis);
+    basisToQuat(jet.basis, curQ).slerp(prevQ, 1 - alpha);
+    poseM.makeRotationFromQuaternion(curQ).extractBasis(ax, ay, az);
+    jet.basis.x.set(ax.x, ax.y, ax.z);
+    jet.basis.y.set(ay.x, ay.y, ay.z);
+    jet.basis.z.set(az.x, az.y, az.z);
+    jet.position.copy(prevPos).lerp(simPos, alpha).add(netSmooth);
+    jet.velocity.copy(prevVel).lerp(simVel, alpha);
+    viewPoseActive = true;
+  };
+  capturePrevPose();
+
+  /** One fixed flight step: the exact sequence the match server runs (room.ts). */
+  const stepJet = (f: InputFrame, live: boolean) => {
+    jet.updateInput(
+      SIM_DT,
+      f.bank,
+      f.pitch,
+      (f.buttons & Btn.AFTERBURNER) !== 0,
+      (f.buttons & Btn.AIRBRAKE) !== 0,
+    );
+    if (f.buttons & Btn.BARREL_ROLL) {
+      jet.triggerBarrelRoll();
+      if (live) frameSfx.push("roll");
+    }
+    const prevX = jet.position.x;
+    const prevY = jet.position.y;
+    const prevZ = jet.position.z;
+    jet.integrate(SIM_DT);
+    const noseReach = 11;
+    const noseNow = jet.basis.nose();
+    const hull = world.constructions.segment(
+      prevX,
+      prevY,
+      prevZ,
+      jet.position.x + noseNow.x * noseReach,
+      jet.position.y + noseNow.y * noseReach,
+      jet.position.z + noseNow.z * noseReach,
+    );
+    if (hull) jet.resolveSurface(hull, noseReach);
+    else {
+      const deck = world.constructions.segment(
+        jet.position.x,
+        jet.position.y,
+        jet.position.z,
+        jet.position.x,
+        jet.position.y - 10,
+        jet.position.z,
+      );
+      if (deck && deck.ny > 0.5) jet.resolveSurface(deck, noseReach);
+    }
+    const bound = runtime.boundary;
+    if (bound.kind === "box") jet.containBox(bound.half, bound.margin, SIM_DT);
+    else if (bound.kind === "circle") jet.containCircle(bound.radius, bound.margin, SIM_DT);
+    telemetry = jet.tickTelemetry(SIM_DT);
+  };
+
+  // --- Multiplayer: local prediction + remote jets ---
+  /** Drawn-only offset that hides prediction corrections (decays to zero). */
+  const netSmooth = new Vec3();
+  /** Corrections bigger than this snap instead of gliding (respawn, long stall). */
+  const NET_SNAP_M = 50;
+  const NET_SMOOTH_TAU = 0.12;
+  const predictor = net ? new JetPredictor<InputFrame>() : null;
+  const remotes = net ? new RemoteJets(net) : null;
+  remotes?.addTo(scene);
+  let inputSeq = 0;
+  const outbox: InputFrame[] = [];
+  const authPos = new Vec3();
+  const authVel = new Vec3();
+  const authBasis = jet.basis.clone();
+  const reconcileNet = () => {
+    if (!net || !predictor) return;
+    const st = net.takeSelfState();
+    if (!st) return;
+    const beforeX = jet.position.x;
+    const beforeY = jet.position.y;
+    const beforeZ = jet.position.z;
+    const j = st.jet;
+    authPos.set(j.px, j.py, j.pz);
+    authVel.set(j.vx, j.vy, j.vz);
+    quatToBasis({ x: j.qx, y: j.qy, z: j.qz, w: j.qw }, authBasis);
+    const r = predictor.reconcile(
+      jet,
+      st.ack,
+      {
+        position: authPos,
+        basis: authBasis,
+        velocity: authVel,
+        kinematics: { speed: j.speed, steerX: j.sx, steerY: j.sy, rollAnim: j.roll },
+      },
+      (f) => stepJet(f, false),
+    );
+    if (r.corrected) {
+      netStats.corrections++;
+      // Shift the render blend into the corrected timeline and keep the drawn
+      // jet where it was; netSmooth then bleeds the gap away over ~120 ms.
+      const dx = jet.position.x - beforeX;
+      const dy = jet.position.y - beforeY;
+      const dz = jet.position.z - beforeZ;
+      if (Math.hypot(dx, dy, dz) > NET_SNAP_M) {
+        netSmooth.set(0, 0, 0);
+      } else {
+        netSmooth.x -= dx;
+        netSmooth.y -= dy;
+        netSmooth.z -= dz;
+      }
+      prevPos.x += dx;
+      prevPos.y += dy;
+      prevPos.z += dz;
+    }
+    netStats.lastError = r.error;
+  };
+  const netStats = { corrections: 0, lastError: 0 };
+
   const targetLock = new TargetLockTracker();
   targetLock.setProfile(sensorFor(aircraft));
   await world.warm(
@@ -600,8 +783,12 @@ export async function createFlightScene(
   const tick = (dt: number, input: FlightInput): FlightFrameState => {
     frameSfx = [];
     if (input.pause) session.paused = !session.paused;
+    if (net && session.paused) {
+      // Multiplayer never freezes: the server keeps flying, so neither do we.
+      input = { ...emptyInput(), pause: false };
+    }
 
-    if (session.paused) {
+    if (session.paused && !net) {
       flightCam.setInspect(false);
       renderFrame();
       return frameState();
@@ -626,48 +813,47 @@ export async function createFlightScene(
       (attack && attack.state.status !== "RUN" && attack.state.status !== "IDLE") ||
       (practice && practice.state.status !== "RUN" && practice.state.status !== "IDLE");
 
+    const netHold = net !== null && !net.live();
     if (
-      !missionOver ||
+      !netHold &&
+      (!missionOver ||
       checkpoint?.state.status === "RUN" ||
       antidrone?.state.status === "RUN" ||
       attack?.state.status === "RUN" ||
-      practice?.state.status === "RUN"
+      practice?.state.status === "RUN")
     ) {
-      jet.updateInput(dt, input.bank, input.pitch, input.afterburner, input.airbrake);
-      if (input.barrelRoll && !wantInspect) {
-        jet.triggerBarrelRoll();
-        frameSfx.push("roll");
+      // Pulse inputs survive frames that run no sim step.
+      if (input.barrelRoll && !wantInspect) pendingRoll = true;
+      restoreSimPose();
+      reconcileNet();
+      if (net) netSmooth.scale(Math.exp(-dt / NET_SMOOTH_TAU));
+      const steps = stepper.advance(dt);
+      for (let i = 0; i < steps; i++) {
+        capturePrevPose();
+        let buttons = 0;
+        if (input.afterburner) buttons |= Btn.AFTERBURNER;
+        if (input.airbrake) buttons |= Btn.AIRBRAKE;
+        if (pendingRoll) {
+          pendingRoll = false;
+          buttons |= Btn.BARREL_ROLL;
+        }
+        // Quantized like the wire format, so prediction == server.
+        const frame = quantizeInput({
+          seq: ++inputSeq,
+          bank: input.bank,
+          pitch: input.pitch,
+          buttons,
+        });
+        stepJet(frame, true);
+        if (predictor) {
+          predictor.record(jet, frame);
+          outbox.push(frame);
+        }
       }
-      const prevX = jet.position.x;
-      const prevY = jet.position.y;
-      const prevZ = jet.position.z;
-      jet.integrate(dt);
-      const noseReach = 11;
-      const noseNow = jet.basis.nose();
-      const hull = world.constructions.segment(
-        prevX,
-        prevY,
-        prevZ,
-        jet.position.x + noseNow.x * noseReach,
-        jet.position.y + noseNow.y * noseReach,
-        jet.position.z + noseNow.z * noseReach,
-      );
-      if (hull) jet.resolveSurface(hull, noseReach);
-      else {
-        const deck = world.constructions.segment(
-          jet.position.x,
-          jet.position.y,
-          jet.position.z,
-          jet.position.x,
-          jet.position.y - 10,
-          jet.position.z,
-        );
-        if (deck && deck.ny > 0.5) jet.resolveSurface(deck, noseReach);
+      if (net && outbox.length) {
+        net.sendInputs(outbox.splice(0));
       }
-      const bound = runtime.boundary;
-      if (bound.kind === "box") jet.containBox(bound.half, bound.margin, dt);
-      else if (bound.kind === "circle") jet.containCircle(bound.radius, bound.margin, dt);
-      telemetry = jet.tickTelemetry(dt);
+      applyViewPose(stepper.alpha);
       const liveTarget = {
         position: jet.position,
         basis: jet.basis,
@@ -687,6 +873,10 @@ export async function createFlightScene(
           : undefined,
       );
     } else {
+      // Sortie over: jet frozen at its exact sim pose.
+      restoreSimPose();
+      stepper.reset();
+      capturePrevPose();
       flightCam.setInspect(wantInspect, camTarget);
       flightCam.update(
         dt,
@@ -1195,6 +1385,15 @@ export async function createFlightScene(
     hour = worldInfo.hour;
     phase = worldInfo.phase;
     radarContacts = worldInfo.radarContacts;
+    if (remotes) {
+      const others = remotes.update(dt, performance.now());
+      if (others.length) {
+        radarContacts = [
+          ...radarContacts,
+          ...others.map((o) => ({ x: o.px, y: o.py, z: o.pz })),
+        ];
+      }
+    }
     navBeacon.update(dt, jet.position.x, jet.position.z, world.sampleFloor);
 
     if (adaptive.tick(dt, dt * 1000)) {
@@ -1355,6 +1554,7 @@ export async function createFlightScene(
   };
 
   const dispose = () => {
+    remotes?.dispose();
     flightJet.dispose();
     rt?.dispose();
     exhaust.dispose();
@@ -1398,5 +1598,6 @@ export async function createFlightScene(
     renderer,
     vfxStats,
     adaptiveScale: () => adaptive.scale,
+    netStats: () => ({ ...netStats, pendingInputs: predictor?.pending ?? 0 }),
   };
 }

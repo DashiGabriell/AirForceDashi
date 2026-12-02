@@ -480,6 +480,7 @@ export function Gameplay({
       />
       {paused && !reward ? (
         <PauseMenu
+          mapId={sessionSeed.mapId}
           meta={`${String(sessionSeed.playMode ?? "mission").toUpperCase()} · Lv ${
             sessionSeed.missionLevel ?? 1
           } · tempo congelado`}

@@ -40,3 +40,6 @@ supabase/.temp
 
 .vercel
 .env*
+
+# game-server bundle (built by npm run build -w @afd/game-server)
+apps/game-server/deploy/server.mjs

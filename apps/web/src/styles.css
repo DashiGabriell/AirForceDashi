@@ -2174,3 +2174,40 @@ button {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Multiplayer test bench (?mp) — Fase 2 only, replaced by the Lobby in Fase 4. */
+.net-test {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  padding: 32px;
+  background: #0d1218;
+  color: #d8e2ec;
+  font: 14px/1.5 ui-monospace, Consolas, monospace;
+}
+.net-test h1 { font-size: 20px; margin: 0 0 16px; }
+.net-test__row { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+.net-test input, .net-test button {
+  font: inherit;
+  padding: 6px 10px;
+  background: #18212b;
+  color: inherit;
+  border: 1px solid #33414f;
+}
+.net-test button { cursor: pointer; }
+.net-test button:hover { border-color: #6f8aa3; }
+.net-test__code { font-size: 22px; letter-spacing: 3px; color: #ffd166; }
+.net-test__teams { display: flex; gap: 48px; }
+.net-test__teams ul { list-style: none; padding: 0; min-width: 200px; }
+.net-test__msg { color: #8fa3b5; }
+.net-hud {
+  position: fixed;
+  top: 8px;
+  right: 120px;
+  z-index: 30;
+  padding: 2px 8px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #9fffb0;
+  font: 11px/1.4 ui-monospace, Consolas, monospace;
+  pointer-events: none;
+}

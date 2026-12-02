@@ -21,6 +21,7 @@ export const CURRENT_SEASON_ID = "s1_lake_dusk";
 export class EconomyStore {
   accounts = new Map<string, PlayerAccount>();
   tokens = new Map<string, string>(); // token → playerId
+  emails = new Map<string, string>(); // email (minúsculo) → playerId
   wallets = new Map<string, PlayerWallet>();
   txs: WalletTransaction[] = [];
   progression = new Map<string, PlayerProgression>();
@@ -118,6 +119,36 @@ export class EconomyStore {
 
   playerIdFromToken(token: string): string | null {
     return this.tokens.get(token) ?? null;
+  }
+
+  accountByEmail(email: string): PlayerAccount | null {
+    const id = this.emails.get(email);
+    return id ? (this.accounts.get(id) ?? null) : null;
+  }
+
+  /** Liga e-mail + hash a uma conta existente (guest → conta registrada). */
+  setCredentials(
+    playerId: string,
+    email: string,
+    passwordHash: string,
+    callsign?: string,
+  ): PlayerAccount {
+    const account = this.accounts.get(playerId);
+    if (!account) throw new Error("account_missing");
+    account.email = email;
+    account.passwordHash = passwordHash;
+    if (callsign) account.callsign = callsign.slice(0, 16);
+    this.emails.set(email, playerId);
+    return account;
+  }
+
+  clearCredentials(playerId: string, prev: { callsign: string }): void {
+    const account = this.accounts.get(playerId);
+    if (!account) return;
+    if (account.email) this.emails.delete(account.email);
+    delete account.email;
+    delete account.passwordHash;
+    account.callsign = prev.callsign;
   }
 
   getWallet(playerId: string): PlayerWallet | null {

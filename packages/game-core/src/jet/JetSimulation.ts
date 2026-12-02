@@ -47,6 +47,44 @@ export function evaluateAltWarn(
   return "none";
 }
 
+/** Scalar motion state that integrate() reads besides pose and velocity. */
+export interface JetKinematics {
+  speed: number;
+  steerX: number;
+  steerY: number;
+  /** Barrel-roll phase (rad), or -1 when not rolling. */
+  rollAnim: number;
+}
+
+/** Snapshot of every mutable field of {@link JetSimulation} (rewind / replay). */
+export interface JetSimState {
+  position: Vec3;
+  basis: Basis;
+  velocity: Vec3;
+  steer: Vec3;
+  prevVel: Vec3;
+  speed: number;
+  yaw: number;
+  pitch: number;
+  roll: number;
+  targetRoll: number;
+  afterburner: boolean;
+  airbrake: boolean;
+  engaged: boolean;
+  sTurnT: number;
+  rollAnim: number;
+  rolling: boolean;
+  holdAb: boolean;
+  holdBrake: boolean;
+  usingKeys: boolean;
+  gForce: number;
+  warnTerrain: boolean;
+  warnLowAlt: boolean;
+  altWarn: AltWarnLevel;
+  desiredSteerX: number;
+  desiredSteerY: number;
+}
+
 export interface JetTelemetry {
   airspeed: number;
   altitude: number;
@@ -144,6 +182,129 @@ export class JetSimulation {
     this.velocity.copy(nose).scale(this.speed);
     this.prevVel.copy(this.velocity);
     this.engaged = true;
+  }
+
+  /**
+   * Full mutable sim state (everything integrate/updateInput/tickTelemetry read
+   * or write). Netcode keeps one per predicted tick to rewind and replay.
+   */
+  saveState(out?: JetSimState): JetSimState {
+    const s = out ?? {
+      position: new Vec3(),
+      basis: new Basis(),
+      velocity: new Vec3(),
+      steer: new Vec3(),
+      prevVel: new Vec3(),
+      speed: 0,
+      yaw: 0,
+      pitch: 0,
+      roll: 0,
+      targetRoll: 0,
+      afterburner: false,
+      airbrake: false,
+      engaged: false,
+      sTurnT: 0,
+      rollAnim: 0,
+      rolling: false,
+      holdAb: false,
+      holdBrake: false,
+      usingKeys: false,
+      gForce: 1,
+      warnTerrain: false,
+      warnLowAlt: false,
+      altWarn: "none" as AltWarnLevel,
+      desiredSteerX: 0,
+      desiredSteerY: 0,
+    };
+    s.position.copy(this.position);
+    s.basis.copy(this.basis);
+    s.velocity.copy(this.velocity);
+    s.steer.copy(this.steer);
+    s.prevVel.copy(this.prevVel);
+    s.speed = this.speed;
+    s.yaw = this.yaw;
+    s.pitch = this.pitch;
+    s.roll = this.roll;
+    s.targetRoll = this.targetRoll;
+    s.afterburner = this.afterburner;
+    s.airbrake = this.airbrake;
+    s.engaged = this.engaged;
+    s.sTurnT = this.sTurnT;
+    s.rollAnim = this.rollAnim;
+    s.rolling = this.rolling;
+    s.holdAb = this.holdAb;
+    s.holdBrake = this.holdBrake;
+    s.usingKeys = this.usingKeys;
+    s.gForce = this.gForce;
+    s.warnTerrain = this.warnTerrain;
+    s.warnLowAlt = this.warnLowAlt;
+    s.altWarn = this.altWarn;
+    s.desiredSteerX = this._desiredSteer.x;
+    s.desiredSteerY = this._desiredSteer.y;
+    return s;
+  }
+
+  loadState(s: JetSimState): void {
+    this.position.copy(s.position);
+    this.basis.copy(s.basis);
+    this.velocity.copy(s.velocity);
+    this.steer.copy(s.steer);
+    this.prevVel.copy(s.prevVel);
+    this.speed = s.speed;
+    this.yaw = s.yaw;
+    this.pitch = s.pitch;
+    this.roll = s.roll;
+    this.targetRoll = s.targetRoll;
+    this.afterburner = s.afterburner;
+    this.airbrake = s.airbrake;
+    this.engaged = s.engaged;
+    this.sTurnT = s.sTurnT;
+    this.rollAnim = s.rollAnim;
+    this.rolling = s.rolling;
+    this.holdAb = s.holdAb;
+    this.holdBrake = s.holdBrake;
+    this.usingKeys = s.usingKeys;
+    this.gForce = s.gForce;
+    this.warnTerrain = s.warnTerrain;
+    this.warnLowAlt = s.warnLowAlt;
+    this.altWarn = s.altWarn;
+    this._desiredSteer = { x: s.desiredSteerX, y: s.desiredSteerY };
+  }
+
+  /**
+   * Snap the kinematic state to the server's (position, orientation, velocity),
+   * keeping the rest (steer smoothing, roll anim…) from the local prediction.
+   */
+  applyAuthoritative(
+    position: Vec3,
+    basis: Basis,
+    velocity: Vec3,
+    k?: JetKinematics,
+  ): void {
+    this.position.copy(position);
+    this.basis.copy(basis);
+    this.basis.orthonormalize();
+    this.syncAngles(this.basis);
+    this.velocity.copy(velocity);
+    if (k) {
+      this.speed = k.speed;
+      this.steer.x = k.steerX;
+      this.steer.y = k.steerY;
+      this.rolling = k.rollAnim >= 0;
+      this.rollAnim = Math.max(0, k.rollAnim);
+    } else {
+      this.speed = velocity.length();
+    }
+  }
+
+  /** Motion state beyond pose/velocity, replicated so a rewind lands exactly. */
+  getKinematics(): JetKinematics {
+    return {
+      speed: this.speed,
+      steerX: this.steer.x,
+      steerY: this.steer.y,
+      rollAnim: this.rolling ? this.rollAnim : -1,
+    };
   }
 
   /**

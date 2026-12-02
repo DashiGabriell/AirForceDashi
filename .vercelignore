@@ -20,3 +20,7 @@ apps/web/dist/
 .gitattributes
 .cursor/
 agent-transcripts/
+
+# Secrets (Supabase keys etc.) — never upload
+.env*
+!.env.example
