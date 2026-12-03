@@ -2394,6 +2394,61 @@ button {
 .fhud__radar-jet { stroke: rgba(0, 0, 0, 0.6); stroke-width: 1; }
 .fhud__radar-jet--ally { fill: #6fb6ff; }
 .fhud__radar-jet--enemy { fill: #ff5a4f; }
+.fhud__radar-jetg--far { opacity: 0.55; }
+.fhud__radar-altcue--enemy { fill: #ff5a4f; }
+.fhud__radar-altcue--ally { fill: #6fb6ff; }
+.fhud__radar-alttext {
+  fill: #ffb0a8;
+  font-size: 9px;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: rgba(0, 0, 0, 0.75);
+  stroke-width: 2.5px;
+}
+
+/* —— TvT target boxes and edge arrows —— */
+.tgt-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 3;
+}
+.tgt__label {
+  font-size: 11px;
+  font-weight: 700;
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: rgba(0, 0, 0, 0.8);
+  stroke-width: 3px;
+}
+.tgt--enemy .tgt__label { fill: #ffb0a8; }
+.tgt--enemy .tgt__label--alt { fill: #ffd93d; }
+.tgt__label--name { font-size: 10px; opacity: 0.85; }
+.tgt--ally .tgt__label { fill: #a9d4ff; font-size: 10px; }
+.tgt__bracket {
+  fill: none;
+  stroke: #ff5a4f;
+  stroke-width: 1.6;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8));
+}
+.tgt--primary .tgt__bracket { stroke-width: 2.4; }
+.tgt--locked .tgt__bracket { stroke: #ff2d20; }
+.tgt__ally-box {
+  fill: none;
+  stroke: #6fb6ff;
+  stroke-width: 1.4;
+  opacity: 0.85;
+}
+.tgt__arrow {
+  fill: rgba(255, 90, 79, 0.75);
+  stroke: rgba(0, 0, 0, 0.6);
+  stroke-width: 1;
+}
+.tgt--edge:not(.tgt--primary) .tgt__arrow { fill: rgba(255, 90, 79, 0.5); }
+.tgt--edge.tgt--primary .tgt__arrow { fill: #ff5a4f; }
 
 /* Lobby (Fase 4): status line above the dock, last result as an overlay. */
 .lobby-msg {

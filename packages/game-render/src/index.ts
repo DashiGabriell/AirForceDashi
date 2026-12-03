@@ -1,6 +1,7 @@
 export { createBootScene, type BootSceneHandle } from "./BootScene";
 export { PerfMonitor } from "./PerfMonitor";
 export { RemoteJets, type FlightNetLink } from "./net/RemoteJets";
+export { placeOnScreen, type TargetMarker } from "./net/targetMarkers";
 export {
   NetCombatTracker,
   type NetCombatHud,

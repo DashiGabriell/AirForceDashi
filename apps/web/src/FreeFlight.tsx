@@ -21,6 +21,7 @@ import {
   type FlightSceneHandle,
   type JetPose,
   type RadarHudContact,
+  type TargetMarker,
 } from "@afd/game-render";
 import { gameAudio, hearFromJet } from "./audio/GameAudio";
 import { FlightBoot } from "./FlightBoot";
@@ -78,6 +79,7 @@ export function FreeFlight({
   const [aimHud, setAimHud] = useState<AimHudState | null>(null);
   const [weapon, setWeapon] = useState<WeaponHudState | null>(null);
   const [radarContacts, setRadarContacts] = useState<RadarHudContact[]>([]);
+  const [targets, setTargets] = useState<TargetMarker[] | null>(null);
   const [radarCoast, setRadarCoast] = useState<RadarPoly[] | null>(null);
   const [missilesReady, setMissilesReady] = useState(4);
   const [flaresReady, setFlaresReady] = useState(0);
@@ -195,6 +197,7 @@ export function FreeFlight({
           setAimHud(frame.aimHud);
           setWeapon(frame.weapon);
           setRadarContacts(frame.radarContacts);
+          setTargets(frame.targets);
           setRadarCoast((prev) => (prev === frame.radarCoast ? prev : frame.radarCoast));
           setMissilesReady(frame.missilesReady);
           setFlaresReady(frame.flaresReady);
@@ -302,6 +305,7 @@ export function FreeFlight({
         aimHud={aimHud}
         weapon={weapon}
         radarContacts={radarContacts}
+        targets={targets}
         radarCoast={radarCoast}
         navWaypoint={navWaypoint}
         clockHour={clockHour}

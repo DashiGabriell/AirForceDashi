@@ -28,9 +28,11 @@ import type {
   AimHudState,
   JetPose,
   RadarHudContact,
+  TargetMarker,
   WeaponHudState,
 } from "@afd/game-render";
 import { CockpitOverlay } from "./CockpitOverlay";
+import { TargetMarkers } from "./net/TargetMarkers";
 
 const ALT_WARN_LABEL: Record<Exclude<AltWarnLevel, "none">, string> = {
   caution: "ALT BAIXA",
@@ -62,6 +64,8 @@ interface Props {
   weapon?: WeaponHudState | null;
   /** Free-flight radar contacts (POIs + traffic). */
   radarContacts?: RadarHudContact[] | null;
+  /** TvT target boxes and edge arrows (null offline). */
+  targets?: TargetMarker[] | null;
   /** Map-specific coast outlines for the free-flight radar; null = Pacific defaults. */
   radarCoast?: RadarPoly[] | null;
   /** Pause-map nav pin — green steer line on radar. */
@@ -605,12 +609,7 @@ function MissionRadar({
             return (
               <g key={i}>
                 {t.side ? (
-                  <circle
-                    cx={cx}
-                    cy={cy}
-                    r={4}
-                    className={`fhud__radar-jet fhud__radar-jet--${t.side}`}
-                  />
+                  <RadarJet cx={cx} cy={cy} side={t.side} dAlt={t.y - jet.y} />
                 ) : showTerrain ? (
                   <circle cx={cx} cy={cy} r={2.2} className="fhud__radar-traffic" />
                 ) : (
@@ -653,6 +652,54 @@ function MissionRadar({
         </span>
       </div>
     </div>
+  );
+}
+
+/** Above/below this many metres a radar jet gets a ▲/▼ cue. */
+const RADAR_ALT_CUE_M = 150;
+/** Further than this above/below, the blip dims (not engageable right now). */
+const RADAR_ALT_FAR_M = 600;
+
+/** "+1,2k", "−400": short relative altitude for the radar. */
+export function radarAltLabel(dAlt: number): string {
+  const sign = dAlt > 0 ? "+" : "−";
+  const a = Math.abs(dAlt);
+  if (a >= 1000) return `${sign}${(a / 1000).toFixed(1).replace(".", ",")}k`;
+  return `${sign}${Math.round(a / 50) * 50}`;
+}
+
+function RadarJet({
+  cx,
+  cy,
+  side,
+  dAlt,
+}: {
+  cx: number;
+  cy: number;
+  side: "ally" | "enemy";
+  dAlt: number;
+}) {
+  const cue = Math.abs(dAlt) >= RADAR_ALT_CUE_M ? (dAlt > 0 ? 1 : -1) : 0;
+  const far = Math.abs(dAlt) > RADAR_ALT_FAR_M;
+  return (
+    <g className={`fhud__radar-jetg${far ? " fhud__radar-jetg--far" : ""}`}>
+      <circle cx={cx} cy={cy} r={4} className={`fhud__radar-jet fhud__radar-jet--${side}`} />
+      {cue !== 0 ? (
+        <polygon
+          points={
+            cue > 0
+              ? `${cx},${cy - 11} ${cx - 3.5},${cy - 6} ${cx + 3.5},${cy - 6}`
+              : `${cx},${cy + 11} ${cx - 3.5},${cy + 6} ${cx + 3.5},${cy + 6}`
+          }
+          className={`fhud__radar-altcue fhud__radar-altcue--${side}`}
+        />
+      ) : null}
+      {side === "enemy" && cue !== 0 ? (
+        <text x={cx + 7} y={cy + 3} className="fhud__radar-alttext">
+          {radarAltLabel(dAlt)}
+        </text>
+      ) : null}
+    </g>
   );
 }
 
@@ -1274,6 +1321,7 @@ export function FlightHud({
   aimHud = null,
   weapon = null,
   radarContacts = null,
+  targets = null,
   radarCoast = null,
   navWaypoint = null,
   checkpoint = null,
@@ -1364,6 +1412,7 @@ export function FlightHud({
       ) : null}
 
       <div className="fhud__waterline" />
+      {targets ? <TargetMarkers targets={targets} /> : null}
       {aimHud ? (
         <AimOverlay
           aim={aimHud}

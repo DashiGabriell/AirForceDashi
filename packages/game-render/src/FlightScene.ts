@@ -118,6 +118,7 @@ import {
 import { WorldSystem } from "./world/WorldSystem";
 import { RemoteJets, type FlightNetLink } from "./net/RemoteJets";
 import { NetCombatTracker, type NetCombatHud } from "./net/NetCombat";
+import { placeOnScreen, type TargetMarker } from "./net/targetMarkers";
 
 /** Pose do jato para radar / cues em heading-up (eixos = Basis local). */
 export interface JetPose {
@@ -265,6 +266,8 @@ export interface FlightFrameState {
   targetPractice: TargetPracticeState | null;
   /** TvT match HUD (health, score, clock, kill feed). Null outside multiplayer. */
   net: NetCombatHud | null;
+  /** TvT: box on each jet in view, edge arrow for enemies out of view. Null offline. */
+  targets: TargetMarker[] | null;
 }
 
 export interface FlightSceneOptions {
@@ -691,6 +694,7 @@ export async function createFlightScene(
   let netWasDead = false;
   /** Latest drawn remote poses (lock box follows the drawn jet, not the raw snapshot). */
   let remotePoses: NetJetPose[] = [];
+  let targetMarkers: TargetMarker[] | null = net ? [] : null;
   /** Visual-only flare dumps of other players, one magazine each. */
   const remoteFlares = new Map<string, CountermeasureSystem>();
   const remoteFlareFx = net ? new FlareField() : null;
@@ -855,6 +859,52 @@ export async function createFlightScene(
       y: (-projectTmp.y * 0.5 + 0.5) * cssH,
       on: on && projectTmp.x >= -1 && projectTmp.x <= 1 && projectTmp.y >= -1 && projectTmp.y <= 1,
     };
+  };
+
+  /** Edge arrows stay this far (CSS px) inside the screen border. */
+  const MARKER_MARGIN = 56;
+  const buildTargetMarkers = (flying: NetJetPose[]): TargetMarker[] => {
+    if (!net) return [];
+    const cam = flightCam.camera;
+    cam.updateMatrixWorld();
+    const pe = cam.projectionMatrix.elements;
+    const myTeam = net.playerInfo(net.selfId)?.team;
+    const lockId = net.combat()?.self?.lockId ?? "";
+    const out: TargetMarker[] = [];
+    let nearest: TargetMarker | null = null;
+    for (const o of flying) {
+      const info = net.playerInfo(o.id);
+      const side = info?.team === myTeam ? "ally" : "enemy";
+      projectTmp.set(o.px, o.py, o.pz).applyMatrix4(cam.matrixWorldInverse);
+      const sp = placeOnScreen(
+        projectTmp.x,
+        projectTmp.y,
+        projectTmp.z,
+        pe[0]!,
+        pe[5]!,
+        cssW,
+        cssH,
+        MARKER_MARGIN,
+      );
+      const m: TargetMarker = {
+        id: o.id,
+        callsign: info?.callsign ?? "",
+        side,
+        x: sp.x,
+        y: sp.y,
+        on: sp.on,
+        angle: sp.angle,
+        dist: Math.hypot(o.px - jet.position.x, o.py - jet.position.y, o.pz - jet.position.z),
+        dAlt: o.py - jet.position.y,
+        locked: lockId !== "" && o.id === lockId,
+        primary: false,
+      };
+      if (side === "enemy" && (!nearest || m.dist < nearest.dist)) nearest = m;
+      out.push(m);
+    }
+    const primary = out.find((m) => m.locked && m.side === "enemy") ?? nearest;
+    if (primary) primary.primary = true;
+    return out;
   };
 
   const rebuildRt = (w: number, h: number) => {
@@ -1847,6 +1897,7 @@ export async function createFlightScene(
           })),
         ];
       }
+      targetMarkers = buildTargetMarkers(flying);
     }
 
     // --- Gun visuals (per render frame, never in 30 Hz steps) ---
@@ -2015,6 +2066,7 @@ export async function createFlightScene(
       flaresReady: net ? (net.combat()?.self?.flares ?? 0) : flaresEnabled ? flares.ready : 0,
       flaresMax: flaresEnabled ? flares.state.maxReady : 0,
       net: netHud,
+      targets: targetMarkers,
       rwr,
       aim,
       aimHud,
