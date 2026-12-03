@@ -20,6 +20,7 @@ import {
 import { FreeFlight } from "./FreeFlight";
 import { PTT_PROX_LABEL, PTT_TEAM_LABEL, VoiceChat, useVoice } from "./net/VoiceChat";
 import { VoiceHud } from "./net/VoiceHud";
+import { MatchResultModal } from "./net/MatchResultModal";
 
 interface Props {
   apiToken: string | null;
@@ -63,6 +64,14 @@ export function Lobby({
   // Voice lives as long as the connection (a hangar trip keeps it).
   const voice = useMemo(() => (client ? VoiceChat.for(client) : null), [client]);
   const voiceState = useVoice(voice);
+  // Result screen portraits: ours from the profile, others from the room roster.
+  const avatarOf = (id: string) =>
+    avatarPublicPath(
+      id === client?.selfId
+        ? progress.avatarId
+        : (room?.players.find((p) => p.id === id)?.avatarId ?? 0),
+    );
+  const closeResult = useMemo(() => () => setResult(null), []);
   const isTalking = (id: string) =>
     id === client?.selfId
       ? voiceState.transmitting || voiceState.transmittingProx
@@ -275,12 +284,13 @@ export function Lobby({
           </div>
         ) : null}
         {result ? (
-          <div
-            className="match-hud__down"
-            style={{ background: "rgba(4,10,18,0.95)", padding: "2rem" }}
-          >
-            <MatchResultView result={result} selfId={client.selfId} reward={reward} />
-          </div>
+          <MatchResultModal
+            result={result}
+            selfId={client.selfId}
+            reward={reward}
+            avatarOf={avatarOf}
+            mode="flight"
+          />
         ) : null}
       </>
     );
@@ -527,23 +537,14 @@ export function Lobby({
         )}
 
         {result && client && !flying ? (
-          <section
-            className="match-result match-result--lobby"
-            role="dialog"
-            aria-label="Resultado"
-          >
-            <MatchResultView result={result} selfId={client.selfId} reward={reward} lobby />
-            <p style={{ textAlign: "center", marginTop: "1rem" }}>
-              <button
-                type="button"
-                className="btn btn--ghost"
-                data-sfx="select"
-                onClick={() => setResult(null)}
-              >
-                Fechar
-              </button>
-            </p>
-          </section>
+          <MatchResultModal
+            result={result}
+            selfId={client.selfId}
+            reward={reward}
+            avatarOf={avatarOf}
+            mode="lobby"
+            onClose={closeResult}
+          />
         ) : null}
 
         {msg ? (
@@ -667,104 +668,5 @@ export function Lobby({
         </div>
       </footer>
     </>
-  );
-}
-
-const REASON: Record<MatchResult["reason"], string> = {
-  kills: "limite de abates",
-  time: "tempo esgotado",
-  forfeit: "time adversário saiu",
-};
-
-function MatchResultView({
-  result,
-  selfId,
-  reward,
-  lobby = false,
-}: {
-  result: MatchResult;
-  selfId: string;
-  /** What the economy paid; shown once it arrives for this match. */
-  reward: MatchReward | null;
-  /** Shown back in the lobby (last match), not over the frozen flight. */
-  lobby?: boolean;
-}) {
-  const myTeam = result.players.find((p) => p.id === selfId)?.team;
-  const title =
-    result.winner === null
-      ? "EMPATE"
-      : result.winner === myTeam
-        ? "VITÓRIA"
-        : "DERROTA";
-
-  const teamName = (t: number) => (t === 0 ? "BLUE" : "RED");
-
-  return (
-    <div style={{ textAlign: "center" }}>
-      <h2 style={{ fontSize: "3rem", margin: "0 0 1rem 0" }}>{title}</h2>
-      <p style={{ fontSize: "1.5rem", marginBottom: "2rem" }}>
-        {teamName(0)} {result.score[0]} × {result.score[1]} {teamName(1)}
-      </p>
-      {reward && reward.matchId === result.matchId ? (
-        <p className="match-result__reward" data-match-reward>
-          {reward.penalty > 0
-            ? `Abandono: −${reward.penalty} CR`
-            : `+${reward.credits} CR · +${reward.xp} XP`}
-        </p>
-      ) : null}
-      <p style={{ opacity: 0.7, marginBottom: "2rem" }}>
-        {REASON[result.reason]} · {Math.floor(result.durationSec / 60)}:
-        {String(result.durationSec % 60).padStart(2, "0")}
-      </p>
-      <table
-        style={{
-          margin: "0 auto",
-          borderCollapse: "collapse",
-          minWidth: "400px",
-        }}
-      >
-        <thead>
-          <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.2)" }}>
-            <th style={{ padding: "0.5rem", textAlign: "left" }}>Piloto</th>
-            <th style={{ padding: "0.5rem" }}>Time</th>
-            <th style={{ padding: "0.5rem" }}>K</th>
-            <th style={{ padding: "0.5rem" }}>D</th>
-          </tr>
-        </thead>
-        <tbody>
-          {[...result.players]
-            .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths)
-            .map((p) => (
-              <tr
-                key={p.id}
-                style={{
-                  opacity: p.id === selfId ? 1 : 0.8,
-                  fontWeight: p.id === selfId ? "bold" : "normal",
-                }}
-              >
-                <td style={{ padding: "0.5rem", textAlign: "left" }}>
-                  {p.callsign}
-                  {p.abandoned ? " (saiu)" : ""}
-                </td>
-                <td
-                  style={{
-                    padding: "0.5rem",
-                    color: p.team === 0 ? "#4fc3f7" : "#f44336",
-                  }}
-                >
-                  {teamName(p.team)}
-                </td>
-                <td style={{ padding: "0.5rem" }}>{p.kills}</td>
-                <td style={{ padding: "0.5rem" }}>{p.deaths}</td>
-              </tr>
-            ))}
-        </tbody>
-      </table>
-      {lobby ? null : (
-        <p style={{ marginTop: "2rem", opacity: 0.6 }}>
-          Retornando ao lobby em instantes...
-        </p>
-      )}
-    </div>
   );
 }
