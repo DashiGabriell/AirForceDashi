@@ -231,7 +231,7 @@ function CrIcon() {
 }
 
 /** Rank insignia drawn by tier: chevrons → bars → stars → winged star. */
-function Insignia({ index, className = "" }: { index: number; className?: string }) {
+export function Insignia({ index, className = "" }: { index: number; className?: string }) {
   const chevron = (y: number) => (
     <path key={y} d={`M8 ${y}l16 9 16-9v6l-16 9-16-9z`} />
   );

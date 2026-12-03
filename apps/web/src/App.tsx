@@ -23,6 +23,7 @@ import {
   snapshotToProgress,
   startGuestSession,
   stashLocalProgress,
+  type OperationRow,
   type Session,
 } from "./api/economyClient";
 import { gameAudio } from "./audio/GameAudio";
@@ -77,9 +78,10 @@ export function App() {
   const [rank, setRank] = useState("Cadete");
   const [level, setLevel] = useState(1);
   const [opsReady, setOpsReady] = useState(0);
+  /** Operações diárias para o cartão do menu (null = sem conta/API). */
+  const [dailyOps, setDailyOps] = useState<OperationRow[] | null>(null);
   const [launch, setLaunch] = useState<MissionLaunch | null>(null);
   const [runId, setRunId] = useState(0);
-  const [preMode, setPreMode] = useState<"cp" | "free">("cp");
   const [freeMap, setFreeMap] = useState<MapIdValue>(MapId.PACIFIC);
 
   const updateProgress = useCallback((p: LocalProgress) => {
@@ -148,13 +150,16 @@ export function App() {
   const refreshOpsBadge = useCallback(async (token: string | null) => {
     if (!token) {
       setOpsReady(0);
+      setDailyOps(null);
       return;
     }
     try {
       const ops = await fetchOperations(token);
       setOpsReady(ops.claimable);
+      setDailyOps(ops.operations.filter((o) => o.kind === "daily"));
     } catch {
       setOpsReady(0);
+      setDailyOps(null);
     }
   }, []);
 
@@ -257,6 +262,7 @@ export function App() {
     setLevel(1);
     setDashiCoins(0);
     setOpsReady(0);
+    setDailyOps(null);
     setScreen("menu");
     setAuthStage("login");
   };
@@ -368,7 +374,6 @@ export function App() {
         dashiCoins={dashiCoins}
         rank={rank}
         pilotLevel={level}
-        initialMode={preMode}
         onBack={() => setScreen("menu")}
         onNavigate={goHub}
         onLaunch={(m) => {
@@ -495,18 +500,12 @@ export function App() {
       credits={progress.credits}
       dashiCoins={dashiCoins}
       opsReady={opsReady}
+      dailyOps={dailyOps}
       callsign={progress.callsign}
       rank={rank}
       level={level}
       avatarId={progress.avatarId}
-      onPlay={() => {
-        setPreMode("cp");
-        setScreen("pre");
-      }}
-      onFreeFlight={() => {
-        setPreMode("free");
-        setScreen("pre");
-      }}
+      onPlay={() => setScreen("pre")}
       onNavigate={goHub}
     />,
     { veil: "tela__bg-veil--menu", mod: "tela--menu" },
