@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AIRCRAFT_ROLE_LABEL,
   FLEET,
@@ -31,6 +31,13 @@ import {
   JET_EMBLEMS,
 } from "@afd/game-core";
 import {
+  MASTERY_MAX_LEVEL,
+  MASTERY_THRESHOLDS,
+  masteryLevelFromXp,
+  masteryRewardsFor,
+  type AircraftId,
+} from "@afd/economy";
+import {
   createJetHangarPreview,
   type JetHangarPreviewHandle,
 } from "@afd/game-render";
@@ -43,6 +50,7 @@ import { lobbySession } from "./net/lobbySession";
 import { StatRadar, type StatRadarPoint } from "./StatRadar";
 
 type Tab = "fleet" | "equip" | "mastery";
+type FleetFilter = "all" | "owned" | "locked";
 
 const JET_RADAR_AXIS = [
   "speed",
@@ -53,6 +61,15 @@ const JET_RADAR_AXIS = [
   "rcs",
 ] as const;
 
+const AXIS_LABEL: Record<(typeof JET_RADAR_AXIS)[number], string> = {
+  speed: "Veloc.",
+  acceleration: "Acel.",
+  maneuver: "Manobra",
+  energy: "Energia",
+  payload: "Carga",
+  rcs: "Furtiv.",
+};
+
 function jetRadarPoints(
   perf: ReturnType<typeof resolveLoadoutPerformance>,
   deltas: number[],
@@ -62,23 +79,7 @@ function jetRadarPoints(
     const raw = s?.value ?? 50;
     const value = Math.round(id === "rcs" ? 100 - raw : raw);
     const delta = deltas[i] ?? 0;
-    const point: StatRadarPoint = {
-      label:
-        id === "rcs"
-          ? "Furtiv."
-          : id === "acceleration"
-            ? "Acel."
-            : id === "maneuver"
-              ? "Manobra"
-              : id === "payload"
-                ? "Carga"
-                : id === "speed"
-                  ? "Veloc."
-                  : id === "energy"
-                    ? "Energia"
-                    : (s?.label ?? id),
-      value,
-    };
+    const point: StatRadarPoint = { label: AXIS_LABEL[id] ?? s?.label ?? id, value };
     if (delta !== 0) point.delta = delta;
     return point;
   });
@@ -93,10 +94,285 @@ interface Props {
 }
 
 const SKIN_CHIPS = [
-  { id: "factory" as const, label: "Default" },
-  { id: "ghost" as const, label: "Lake Dusk" },
-  { id: "night" as const, label: "Night Ops" },
+  { id: "factory" as const, label: "Default", swatch: "linear-gradient(135deg,#7d848c,#3d4248)" },
+  { id: "ghost" as const, label: "Lake Dusk", swatch: "linear-gradient(135deg,#9fb4c8,#4a5f73)" },
+  { id: "night" as const, label: "Night Ops", swatch: "linear-gradient(135deg,#2b2f36,#0c0d10)" },
 ];
+
+const fmt = (n: number) => n.toLocaleString("pt-BR");
+
+/* ------------------------------------------------------------------ */
+/* Ícones                                                              */
+/* ------------------------------------------------------------------ */
+
+function Ico({ d, className }: { d: string; className?: string }) {
+  return (
+    <svg className={`hg-ico${className ? ` ${className}` : ""}`} viewBox="0 0 24 24" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  );
+}
+const ICO = {
+  aa: "M3 11.2h13l5 .8-5 .8H3zM3 11.2 1 8h3l2.4 3.2zM3 12.8 1 16h3l2.4-3.2zM12 11.2l1.6-2.2h2l-1 2.2zM12 12.8l1.6 2.2h2l-1-2.2z",
+  ag: "M8 4h8l2 4v6l-6 6-6-6V8zm2 2-1 2.5V13l3 3 3-3V8.5L14 6z",
+  gun: "M2 9h7l1.5 1.5v3L9 15H2zM10.5 10.2h11v1.2h-11zM10.5 12.6h11v1.2h-11z",
+  skin: "M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2zM6.5 12a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z",
+  emblem: "M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5zm0 4 1.6 3.3 3.6.5-2.6 2.5.6 3.6L12 14.2l-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z",
+  fx: "M13 2 4 14h6l-1 8 9-12h-6z",
+  lock: "M7 10V7a5 5 0 0 1 10 0v3h1.5v11h-13V10zm2 0h6V7a3 3 0 0 0-6 0z",
+  check: "m9.5 16.2-4.2-4.2-1.4 1.4 5.6 5.6 11-11-1.4-1.4z",
+  info: "M11 10h2v8h-2zm0-4h2v2h-2z",
+  star: "m12 2 2.9 6.6 7.1.6-5.4 4.7 1.6 7.1L12 17.3 5.8 21l1.6-7.1L2 9.2l7.1-.6z",
+  rotate: "M12 5V2L8 6l4 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z",
+  back: "M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z",
+};
+
+function CrIcon() {
+  return <img className="car-cr" src="/ui/currency/icon_cr.png" alt="" />;
+}
+
+/* ------------------------------------------------------------------ */
+/* Peças                                                               */
+/* ------------------------------------------------------------------ */
+
+function SectionHead({
+  kicker,
+  title,
+  aside,
+}: {
+  kicker: string;
+  title: string;
+  aside?: ReactNode;
+}) {
+  return (
+    <header className="car-head">
+      <div>
+        <p className="car-head__kicker">{kicker}</p>
+        <h2 className="car-head__title">{title}</h2>
+      </div>
+      {aside ? <div className="car-head__aside">{aside}</div> : null}
+    </header>
+  );
+}
+
+function MiniStat({ label, value }: { label: string; value: number }) {
+  return (
+    <span className="hg-mini">
+      <span className="hg-mini__label">{label}</span>
+      <span className="hg-mini__bar">
+        <span style={{ width: `${Math.max(4, Math.min(100, value))}%` }} />
+      </span>
+    </span>
+  );
+}
+
+/** Ranhura do loadout: rótulo com ícone, item atual e opções. */
+function Slot({
+  icon,
+  label,
+  current,
+  children,
+  delay,
+}: {
+  icon: string;
+  label: string;
+  current: string;
+  children: ReactNode;
+  delay: number;
+}) {
+  return (
+    <section className="hg-slot" style={{ animationDelay: `${delay}ms` }}>
+      <header className="hg-slot__head">
+        <span className="hg-slot__icon">
+          <Ico d={icon} />
+        </span>
+        <span className="hg-slot__label">{label}</span>
+        <span className="hg-slot__current">{current}</span>
+      </header>
+      {children}
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Mastery                                                             */
+/* ------------------------------------------------------------------ */
+
+interface MasteryView {
+  aircraftId: string;
+  xp: number;
+  level: number;
+}
+
+/** Exemplo determinístico por aeronave (quando a API não responde). */
+function demoMastery(owned: Aircraft[]): MasteryView[] {
+  return owned.map((a, i) => {
+    const id = aircraftIdOf(a);
+    const xp = [1240, 460, 2730, 180, 820, 3550][i % 6]!;
+    return { aircraftId: id, xp, level: masteryLevelFromXp(xp) };
+  });
+}
+
+function masteryProgress(xp: number, level: number) {
+  if (level >= MASTERY_MAX_LEVEL) return { into: 1, need: 1, pct: 100, maxed: true };
+  const from = MASTERY_THRESHOLDS[level - 1] ?? 0;
+  const to = MASTERY_THRESHOLDS[level] ?? from + 1;
+  const into = Math.max(0, xp - from);
+  const need = Math.max(1, to - from);
+  return { into, need, pct: Math.min(100, (into / need) * 100), maxed: false };
+}
+
+function rewardIcon(kind: string): string {
+  if (kind === "credits") return "";
+  if (kind === "title") return ICO.star;
+  return ICO.emblem;
+}
+
+function MasteryTab({
+  rows,
+  demo,
+  activeId,
+  ownedAircraft,
+}: {
+  rows: MasteryView[];
+  demo: boolean;
+  activeId: string;
+  ownedAircraft: Aircraft[];
+}) {
+  const ownedIds = new Set(ownedAircraft.map((a) => aircraftIdOf(a)));
+  const byId = new Map(rows.map((r) => [r.aircraftId, r]));
+  const [sel, setSel] = useState(activeId);
+  useEffect(() => setSel(activeId), [activeId]);
+
+  const selEntry = FLEET.find((e) => e.id === sel) ?? fleetEntry(FLEET[0]!.aircraft);
+  const row = byId.get(sel) ?? { aircraftId: sel, xp: 0, level: 1 };
+  const prog = masteryProgress(row.xp, row.level);
+  const rewards = masteryRewardsFor(sel as AircraftId);
+  const title = rewards.find((r) => r.kind === "title");
+  const next = rewards.find((r) => r.level > row.level) ?? null;
+
+  const list = FLEET.filter((e) => ownedIds.has(e.id))
+    .map((e) => ({ entry: e, m: byId.get(e.id) ?? { aircraftId: e.id, xp: 0, level: 1 } }))
+    .sort((a, b) => b.m.xp - a.m.xp);
+
+  return (
+    <div className="car-main">
+      <SectionHead
+        kicker="Hangar · Maestria"
+        title="Mastery"
+        aside={
+          <>
+            {demo ? <span className="car-demo">Dados de exemplo</span> : null}
+            <span className="hg-pill">
+              <Ico d={ICO.info} /> Somente cosmético · sem vantagem em combate
+            </span>
+          </>
+        }
+      />
+
+      <article className="hg-mhero car-card">
+        <div className="hg-mhero__thumb">
+          <FleetCardThumb aircraft={selEntry.aircraft} label={selEntry.label} active />
+          <span className="hg-mhero__lv">
+            <small>Nível</small>
+            {row.level}
+            <small>/ {MASTERY_MAX_LEVEL}</small>
+          </span>
+        </div>
+        <div className="hg-mhero__body">
+          <p className="hg-mhero__kicker">{AIRCRAFT_ROLE_LABEL[aircraftProfile(selEntry.aircraft).role]}</p>
+          <h3 className="hg-mhero__name">{selEntry.label}</h3>
+          <p className="hg-mhero__title">
+            <Ico d={ICO.star} />
+            {row.level >= (title?.level ?? 99) ? title?.label : `Título «${title?.label ?? "Ace"}» no nível ${title?.level ?? 5}`}
+          </p>
+          <div className="hg-mhero__xp">
+            <div className="car-xpbar">
+              <span style={{ width: `${prog.pct}%` }} />
+            </div>
+            <p className="hg-mhero__xpline">
+              {prog.maxed ? (
+                <strong>Maestria completa</strong>
+              ) : (
+                <>
+                  <strong>{fmt(prog.into)}</strong> / {fmt(prog.need)} XP
+                  <span>· faltam {fmt(prog.need - prog.into)} para o nível {row.level + 1}</span>
+                </>
+              )}
+            </p>
+          </div>
+          {next ? (
+            <p className="hg-mhero__next">
+              Próxima recompensa <strong>Nv {next.level} · {next.label}</strong>
+            </p>
+          ) : null}
+        </div>
+      </article>
+
+      <p className="car-sub">Trilha de recompensas</p>
+      <ol className="hg-track">
+        {Array.from({ length: MASTERY_MAX_LEVEL }, (_, i) => i + 1).map((lv, i) => {
+          const r = rewards.find((x) => x.level === lv);
+          const state = lv <= row.level ? "done" : lv === row.level + 1 ? "next" : "locked";
+          return (
+            <li
+              key={lv}
+              className={`hg-track__node is-${state}`}
+              style={{ animationDelay: `${120 + i * 45}ms` }}
+            >
+              <span className="hg-track__lv">{lv}</span>
+              <span className="hg-track__gem">
+                {r?.kind === "credits" ? (
+                  <img src="/ui/currency/icon_cr.png" alt="" />
+                ) : r ? (
+                  <Ico d={rewardIcon(r.kind)} />
+                ) : (
+                  <Ico d={ICO.check} />
+                )}
+              </span>
+              <span className="hg-track__label">{r?.label ?? "Início"}</span>
+            </li>
+          );
+        })}
+      </ol>
+
+      <p className="car-sub">Suas aeronaves</p>
+      {list.length === 0 ? (
+        <p className="car-empty">Nenhuma aeronave no hangar.</p>
+      ) : (
+        <ul className="hg-mlist">
+          {list.map(({ entry, m }, i) => {
+            const p = masteryProgress(m.xp, m.level);
+            return (
+              <li key={entry.id} style={{ animationDelay: `${200 + i * 40}ms` }}>
+                <button
+                  type="button"
+                  className={`hg-mrow${entry.id === sel ? " is-on" : ""}`}
+                  data-sfx="select"
+                  onClick={() => setSel(entry.id)}
+                >
+                  <span className="hg-mrow__lv">{m.level}</span>
+                  <span className="hg-mrow__name">
+                    {entry.label}
+                    {entry.id === activeId ? <em>Em uso</em> : null}
+                  </span>
+                  <span className="hg-mrow__bar">
+                    <span style={{ width: `${p.pct}%` }} />
+                  </span>
+                  <span className="hg-mrow__xp">{fmt(m.xp)} XP</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Hangar                                                              */
+/* ------------------------------------------------------------------ */
 
 export function Hangar({
   progress,
@@ -106,12 +382,14 @@ export function Hangar({
   onNavigate,
 }: Props) {
   const [tab, setTab] = useState<Tab>("fleet");
+  const [filter, setFilter] = useState<FleetFilter>("all");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [onboardOpen, setOnboardOpen] = useState(false);
   /** Ficha da Frota (país / ano / radar do loadout padrão). */
   const [infoAircraft, setInfoAircraft] = useState<Aircraft | null>(null);
-  const [mastery, setMastery] = useState<MasteryRow[]>([]);
+  const [mastery, setMastery] = useState<MasteryRow[] | null>(null);
+  const [masteryFailed, setMasteryFailed] = useState(false);
   /** Preview focado no GLB do míssil (scroll + inspeção). */
   const [focusWeaponId, setFocusWeaponId] = useState<string | null>(null);
   /** Deltas do radar do jato vs loadout anterior (+ verde / − vermelho). */
@@ -128,10 +406,13 @@ export function Hangar({
     let cancelled = false;
     fetchMastery(apiToken)
       .then((rows) => {
-        if (!cancelled) setMastery(rows);
+        if (!cancelled) {
+          setMastery(rows);
+          setMasteryFailed(false);
+        }
       })
       .catch(() => {
-        if (!cancelled) setErr("Mastery indisponível");
+        if (!cancelled) setMasteryFailed(true);
       });
     return () => {
       cancelled = true;
@@ -143,14 +424,22 @@ export function Hangar({
   }, [tab]);
 
   useEffect(() => {
+    if (!err) return;
+    const t = window.setTimeout(() => setErr(null), 4200);
+    return () => window.clearTimeout(t);
+  }, [err]);
+
+  useEffect(() => {
     // F-22 = Aircraft enum 0 — nunca usar truthiness em Aircraft.
-    if (infoAircraft == null) return;
+    if (infoAircraft == null && !onboardOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.code === "Escape") setInfoAircraft(null);
+      if (e.code !== "Escape") return;
+      setInfoAircraft(null);
+      setOnboardOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [infoAircraft]);
+  }, [infoAircraft, onboardOpen]);
 
   useEffect(() => {
     if (tab !== "equip") {
@@ -236,6 +525,18 @@ export function Hangar({
     loadout.agWeaponId,
   ]);
 
+  /** Três barras por card (loadout padrão): velocidade, manobra, furtividade. */
+  const cardStats = useMemo(() => {
+    const m = new Map<Aircraft, StatRadarPoint[]>();
+    for (const e of FLEET) {
+      m.set(
+        e.aircraft,
+        jetRadarPoints(resolveLoadoutPerformance(e.aircraft, defaultLoadoutFor(e.aircraft)), []),
+      );
+    }
+    return m;
+  }, []);
+
   const dossierStats = jetRadarPoints(loadoutPerf, jetStatDeltas);
   // F-22 = 0 — `infoAircraft ?` / `&&` quebram a ficha.
   const infoProfile =
@@ -283,7 +584,7 @@ export function Hangar({
         if (!res.ok)
           setErr(
             res.reason === "funds"
-              ? "Credits insuficientes"
+              ? "Créditos insuficientes"
               : res.reason === "already"
                 ? "Já possuída"
                 : "Indisponível",
@@ -306,14 +607,21 @@ export function Hangar({
     setOnboardOpen(false);
   };
 
-  const activeMastery =
-    mastery.find((m) => m.aircraftId === aircraftIdOf(progress.aircraft)) ?? null;
-  const masteryLv = activeMastery?.level ?? 4;
-  const masteryXp = activeMastery?.xp ?? 1240;
-  const masteryNext = 3000;
   // Came from a multiplayer room (Loadout): back returns there, still connected.
   const backToRoom = !!lobbySession()?.room;
-  const masteryPct = Math.min(100, Math.round((masteryXp / masteryNext) * 100));
+
+  const masteryDemo = !apiToken || masteryFailed || mastery === null;
+  const masteryRows: MasteryView[] = masteryDemo
+    ? demoMastery(progress.ownedAircraft)
+    : (mastery ?? []).map((m) => ({ aircraftId: m.aircraftId, xp: m.xp, level: m.level }));
+
+  const ownedCount = FLEET.filter((e) => progress.ownedAircraft.includes(e.aircraft)).length;
+
+  const TABS: { id: Tab; label: string; hint: string }[] = [
+    { id: "fleet", label: "Frota", hint: `${ownedCount}/${FLEET.length}` },
+    { id: "equip", label: "Equipar", hint: activeEntry.shortLabel },
+    { id: "mastery", label: "Mastery", hint: "" },
+  ];
 
   return (
     <>
@@ -329,404 +637,540 @@ export function Hangar({
         onNavigate={onNavigate}
       />
 
-      <main className="hub-shell">
+      <main className="hub-shell hangar">
         <nav className="hub-side" aria-label="Hangar">
-          <button
-            type="button"
-            className={`hub-side__item${tab === "fleet" ? " is-on" : ""}`}
-            data-sfx="select"
-            onClick={() => setTab("fleet")}
-          >
-            Frota
-          </button>
-          <button
-            type="button"
-            className={`hub-side__item${tab === "equip" ? " is-on" : ""}`}
-            data-sfx="select"
-            onClick={() => setTab("equip")}
-          >
-            Equipar
-          </button>
-          <button
-            type="button"
-            className={`hub-side__item${tab === "mastery" ? " is-on" : ""}`}
-            data-sfx="select"
-            onClick={() => setTab("mastery")}
-          >
-            Mastery
-          </button>
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={`hub-side__item${tab === t.id ? " is-on" : ""}`}
+              data-sfx="select"
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+              {t.hint ? <span className="hg-side-hint">{t.hint}</span> : null}
+            </button>
+          ))}
         </nav>
 
         <section className="hub-main">
+          {/* ============================ FROTA ============================ */}
           <div
             className={`hub-panel${tab === "fleet" ? " is-on" : ""}`}
             hidden={tab !== "fleet"}
           >
-            <p className="pre-col__label glitch-el">Aeronaves</p>
-            <div className="hangar-fleet-sections">
-              {fleetByGeneration().map((gen) => (
-                <section key={gen.id} className="hangar-gen">
-                  <header className="hangar-gen__head">
-                    <h3 className="hangar-gen__title">{gen.label}</h3>
-                    <span className="hangar-gen__count">
-                      {gen.entries.length}
-                    </span>
-                  </header>
-                  <div className="shop__grid hangar-fleet">
-                    {gen.entries.map((entry) => {
-                      const owned = progress.ownedAircraft.includes(
-                        entry.aircraft,
-                      );
-                      const active = progress.aircraft === entry.aircraft;
-                      return (
-                        <div
-                          key={entry.id}
-                          className={`hangar__card glitch-el${
-                            active ? " hangar__card--on" : ""
-                          }${owned ? "" : " hangar__card--locked"}`}
+            <div className="car-main">
+              <SectionHead
+                kicker="Hangar · Frota"
+                title="Aeronaves"
+                aside={
+                  <>
+                    <div className="hg-filter" role="tablist" aria-label="Filtrar frota">
+                      {(
+                        [
+                          ["all", "Todas"],
+                          ["owned", "No hangar"],
+                          ["locked", "Bloqueadas"],
+                        ] as const
+                      ).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          role="tab"
+                          aria-selected={filter === id}
+                          className={`hg-filter__btn${filter === id ? " is-on" : ""}`}
+                          data-sfx="toggle"
+                          onClick={() => setFilter(id)}
                         >
-                          <button
-                            type="button"
-                            className="hangar__card-main"
-                            disabled={busy}
-                            data-sfx={owned ? "select" : "confirm"}
-                            onClick={() =>
-                              owned
-                                ? equip(entry.aircraft)
-                                : void buyAircraft(entry.aircraft)
-                            }
-                          >
-                            <FleetCardThumb
-                              aircraft={entry.aircraft}
-                              label={entry.label}
-                              active={tab === "fleet"}
-                            />
-                            <span className="hangar__name">{entry.label}</span>
-                            <span className="hangar__meta">
-                              {owned
-                                ? `${AIRCRAFT_ROLE_LABEL[aircraftProfile(entry.aircraft).role]} · ${
-                                    entry.unlockCost <= 0 ? "starter" : "owned"
-                                  }`
-                                : `${entry.tierLabel} · ${entry.unlockCost.toLocaleString("pt-BR")} CR`}
-                            </span>
-                            <span
-                              className={`tag ${owned ? "tag--ok" : "tag--warn"}`}
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      className="hg-ghost"
+                      data-sfx="select"
+                      onClick={() => setOnboardOpen(true)}
+                    >
+                      Guia de início
+                    </button>
+                  </>
+                }
+              />
+
+              <div className="hg-gens">
+                {fleetByGeneration().map((gen) => {
+                  const entries = gen.entries.filter((e) => {
+                    const owned = progress.ownedAircraft.includes(e.aircraft);
+                    return filter === "all" || (filter === "owned" ? owned : !owned);
+                  });
+                  if (entries.length === 0) return null;
+                  const genOwned = gen.entries.filter((e) =>
+                    progress.ownedAircraft.includes(e.aircraft),
+                  ).length;
+                  return (
+                    <section key={gen.id} className="hg-gen">
+                      <header className="hg-gen__head">
+                        <h3 className="hg-gen__title">{gen.label}</h3>
+                        <span className="hg-gen__line" aria-hidden />
+                        <span className="hg-gen__count">
+                          <strong>{genOwned}</strong>/{gen.entries.length}
+                        </span>
+                      </header>
+                      <div className="hg-grid">
+                        {entries.map((entry, i) => {
+                          const owned = progress.ownedAircraft.includes(entry.aircraft);
+                          const active = progress.aircraft === entry.aircraft;
+                          const afford = progress.credits >= entry.unlockCost;
+                          const stats = cardStats.get(entry.aircraft) ?? [];
+                          const pick = (label: string) =>
+                            stats.find((s) => s.label === label)?.value ?? 0;
+                          const state = active ? "active" : owned ? "owned" : "locked";
+                          return (
+                            <article
+                              key={entry.id}
+                              className={`hg-card is-${state}`}
+                              style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}
                             >
-                              {owned
-                                ? active
-                                  ? "ACTIVE"
-                                  : "OWNED"
-                                : "LOCKED"}
-                            </span>
-                          </button>
-                          <button
-                            type="button"
-                            className="hangar__info-btn"
-                            data-sfx="select"
-                            aria-label={`Informações de ${entry.label}`}
-                            title="Informações"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              setInfoAircraft(entry.aircraft);
-                            }}
-                          >
-                            i
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </section>
-              ))}
+                              <button
+                                type="button"
+                                className="hg-card__main"
+                                disabled={busy || active}
+                                data-sfx={owned ? "select" : "confirm"}
+                                aria-label={
+                                  active
+                                    ? `${entry.label} em uso`
+                                    : owned
+                                      ? `Selecionar ${entry.label}`
+                                      : `Comprar ${entry.label} por ${fmt(entry.unlockCost)} créditos`
+                                }
+                                onClick={() =>
+                                  owned ? equip(entry.aircraft) : void buyAircraft(entry.aircraft)
+                                }
+                              >
+                                <span className="hg-card__stage">
+                                  <FleetCardThumb
+                                    aircraft={entry.aircraft}
+                                    label={entry.label}
+                                    active={tab === "fleet"}
+                                  />
+                                  <span className="hg-card__tier">{entry.tierLabel}</span>
+                                  <span className={`hg-card__state hg-card__state--${state}`}>
+                                    {state === "locked" ? <Ico d={ICO.lock} /> : null}
+                                    {state === "active" ? <Ico d={ICO.check} /> : null}
+                                    {state === "active" ? "Em uso" : state === "owned" ? "No hangar" : "Bloqueada"}
+                                  </span>
+                                </span>
+                                <span className="hg-card__body">
+                                  <span className="hg-card__name">{entry.label}</span>
+                                  <span className="hg-card__role">
+                                    {AIRCRAFT_ROLE_LABEL[aircraftProfile(entry.aircraft).role]}
+                                  </span>
+                                  <span className="hg-card__stats">
+                                    <MiniStat label="VEL" value={pick("Veloc.")} />
+                                    <MiniStat label="MAN" value={pick("Manobra")} />
+                                    <MiniStat label="FUR" value={pick("Furtiv.")} />
+                                  </span>
+                                </span>
+                                <span className="hg-card__foot">
+                                  {state === "active" ? (
+                                    <span className="hg-card__cta hg-card__cta--on">Equipada</span>
+                                  ) : state === "owned" ? (
+                                    <span className="hg-card__cta">Selecionar</span>
+                                  ) : entry.unlockCost <= 0 ? (
+                                    <span className="hg-card__cta">Desbloquear grátis</span>
+                                  ) : (
+                                    <span className={`hg-card__price${afford ? "" : " is-short"}`}>
+                                      <CrIcon />
+                                      {fmt(entry.unlockCost)}
+                                      {!afford ? <small>faltam {fmt(entry.unlockCost - progress.credits)}</small> : null}
+                                    </span>
+                                  )}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                className="hg-card__info"
+                                data-sfx="select"
+                                aria-label={`Ficha técnica de ${entry.label}`}
+                                title="Ficha técnica"
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setInfoAircraft(entry.aircraft);
+                                }}
+                              >
+                                <Ico d={ICO.info} />
+                              </button>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
             </div>
-            <div className="row wrap" style={{ marginTop: 16 }}>
-              <button
-                type="button"
-                className="btn btn--ghost btn--sm"
-                data-sfx="select"
-                onClick={() => setOnboardOpen(true)}
-              >
-                Onboarding 1ª vez
-              </button>
-            </div>
-            {err ? <p className="hub__empty">{err}</p> : null}
           </div>
 
+          {/* ============================ EQUIPAR ============================ */}
           <div
             className={`hub-panel${tab === "equip" ? " is-on" : ""}`}
             hidden={tab !== "equip"}
           >
-            <div className="equip-grid">
-              <div className="equip-preview panel panel--pad">
-                <div className="header-bar">
-                  <span>
-                    {focusedWeapon ? focusedWeapon.label : activeEntry.label}
-                  </span>
-                  {focusedWeapon ? (
-                    <button
-                      type="button"
-                      className="chip chip--on"
-                      data-sfx="select"
-                      onClick={showAircraftPreview}
-                    >
-                      Aeronave
-                    </button>
-                  ) : null}
-                </div>
-                <div className="equip-stage">
+            <div className="hg-equip car-main">
+              <div className="hg-show">
+                <div className="hg-stage">
                   <canvas
                     ref={stageRef}
                     className="equip-stage__canvas"
                     aria-label={`Preview 3D ${focusedWeapon?.label ?? activeEntry.label}`}
                   />
+                  <span className="hg-stage__corner hg-stage__corner--tl" aria-hidden />
+                  <span className="hg-stage__corner hg-stage__corner--tr" aria-hidden />
+                  <span className="hg-stage__corner hg-stage__corner--bl" aria-hidden />
+                  <span className="hg-stage__corner hg-stage__corner--br" aria-hidden />
+                  <div className="hg-stage__title">
+                    <p className="hg-stage__kicker">
+                      {focusedWeapon
+                        ? WEAPON_CATEGORY_LABEL[focusedWeapon.category]
+                        : loadoutPerf.roleLabel}
+                    </p>
+                    <h2 className="hg-stage__name">
+                      {focusedWeapon ? focusedWeapon.label : activeEntry.label}
+                    </h2>
+                  </div>
+                  {focusedWeapon ? (
+                    <button
+                      type="button"
+                      className="hg-stage__back"
+                      data-sfx="select"
+                      onClick={showAircraftPreview}
+                    >
+                      <Ico d={ICO.back} /> Aeronave
+                    </button>
+                  ) : null}
+                  <p className="hg-stage__hint">
+                    <Ico d={ICO.rotate} />
+                    Arraste para girar · scroll para zoom
+                  </p>
                 </div>
-                <p className="meta">
-                  {focusedWeapon
-                    ? "Scroll para zoom · arraste para girar"
-                    : `Loadout · ${loadoutPerf.loadoutSummary} · scroll = zoom`}
-                </p>
-                <div className="loadout-dossier" aria-live="polite">
-                  <p className="loadout-dossier__kicker">
-                    {focusedWeapon
-                      ? WEAPON_CATEGORY_LABEL[focusedWeapon.category]
-                      : loadoutPerf.roleLabel}
-                  </p>
-                  <p className="loadout-dossier__blurb">
-                    {focusedWeapon
-                      ? focusedWeapon.blurb
-                      : loadoutPerf.aircraftBlurb}
-                  </p>
-                  <p className="loadout-dossier__trade">
-                    {focusedWeapon
-                      ? focusedWeapon.tradeoff
-                      : `${loadoutPerf.strengths} · ${loadoutPerf.limitations}`}
-                  </p>
-                  <StatRadar stats={dossierStats} className="loadout-dossier__radar" />
+
+                <div className="hg-dossier" aria-live="polite">
+                  <div className="hg-dossier__copy">
+                    <p className="hg-dossier__kicker">
+                      {focusedWeapon ? "Ficha do armamento" : "Ficha da aeronave"}
+                    </p>
+                    <p className="hg-dossier__blurb">
+                      {focusedWeapon ? focusedWeapon.blurb : loadoutPerf.aircraftBlurb}
+                    </p>
+                    {focusedWeapon ? (
+                      <p className="hg-dossier__trade">{focusedWeapon.tradeoff}</p>
+                    ) : (
+                      <>
+                        <p className="hg-tag hg-tag--ok">{loadoutPerf.strengths}</p>
+                        <p className="hg-tag hg-tag--warn">{loadoutPerf.limitations}</p>
+                      </>
+                    )}
+                    <p className="hg-dossier__summary">
+                      <span>Loadout</span> {loadoutPerf.loadoutSummary}
+                    </p>
+                  </div>
+                  <StatRadar stats={dossierStats} size={210} className="hg-dossier__radar" />
                 </div>
               </div>
-              <div>
-                <p className="settings__label">Armamento AA</p>
-                <div className="row wrap" style={{ marginBottom: 12 }}>
+
+              <div className="hg-loadout">
+                <p className="hg-group">Armamento</p>
+                <Slot
+                  icon={ICO.aa}
+                  label="Ar-ar"
+                  current={aaOptions.find((w) => w.id === loadout.aaWeaponId)?.shortLabel ?? "—"}
+                  delay={60}
+                >
                   {aaOptions.length === 0 ? (
-                    <p className="meta">Nenhum AA compatível nesta aeronave</p>
+                    <p className="hg-slot__none">Nenhum AA compatível nesta aeronave</p>
                   ) : (
-                    aaOptions.map((w) => (
-                      <button
-                        key={w.id}
-                        type="button"
-                        className={
-                          loadout.aaWeaponId === w.id || focusWeaponId === w.id
-                            ? "chip chip--on"
-                            : "chip"
-                        }
-                        data-sfx="toggle"
-                        title={`Equipar e ver ${w.label}`}
-                        onClick={() => {
-                          onProgress(setAaWeapon(progress, w.id));
-                          setFocusWeaponId(w.id);
-                        }}
-                      >
-                        {w.shortLabel}
-                      </button>
-                    ))
-                  )}
-                </div>
-                <p className="settings__label">Armamento AG</p>
-                <div className="row wrap" style={{ marginBottom: 12 }}>
-                  {agOptions.length === 0 ? (
-                    <p className="meta">Nenhum AG compatível nesta aeronave</p>
-                  ) : (
-                    agOptions.map((w) => (
-                      <button
-                        key={w.id}
-                        type="button"
-                        className={
-                          loadout.agWeaponId === w.id || focusWeaponId === w.id
-                            ? "chip chip--on"
-                            : "chip"
-                        }
-                        data-sfx="toggle"
-                        title={`Equipar e ver ${w.label}`}
-                        onClick={() => {
-                          onProgress(setAgWeapon(progress, w.id));
-                          setFocusWeaponId(w.id);
-                        }}
-                      >
-                        {w.shortLabel}
-                      </button>
-                    ))
-                  )}
-                </div>
-                <p className="settings__label">Canhão</p>
-                {gunDef && gunMount ? (
-                  <>
-                    <p className="meta" style={{ marginBottom: 6 }}>
-                      {gunDef.label} · {gunDef.caliberMm} mm ·{" "}
-                      {Math.round(gunRoundsPerSecond(gunDef) * 60).toLocaleString("pt-BR")}{" "}
-                      tiros/min · {gunMount.rounds} tiros (
-                      {gunMagazineSeconds(progress.aircraft).toFixed(1).replace(".", ",")} s de fogo)
-                    </p>
-                    <div className="row wrap" style={{ marginBottom: 6 }}>
-                      {gunAmmoOptions.map((a) => (
+                    <div className="hg-opts">
+                      {aaOptions.map((w) => (
                         <button
-                          key={a.id}
+                          key={w.id}
                           type="button"
-                          className={gunAmmoSel === a.id ? "chip chip--on" : "chip"}
+                          className={`hg-opt${loadout.aaWeaponId === w.id ? " is-on" : ""}${
+                            focusWeaponId === w.id ? " is-focus" : ""
+                          }`}
                           data-sfx="toggle"
-                          title={`${gunAmmoName(gunDef, a.id)} · ${a.upside} · ${a.downside}`}
-                          onClick={() => onProgress(setGunAmmo(progress, a.id))}
+                          title={`Equipar e ver ${w.label}`}
+                          onClick={() => {
+                            onProgress(setAaWeapon(progress, w.id));
+                            setFocusWeaponId(w.id);
+                          }}
                         >
-                          {a.shortLabel}
+                          <span className="hg-opt__name">{w.shortLabel}</span>
+                          <span className="hg-opt__sub">{WEAPON_CATEGORY_LABEL[w.category]}</span>
                         </button>
                       ))}
                     </div>
-                    {gunAmmoDef ? (
-                      <p className="meta" style={{ marginBottom: 12 }}>
-                        {gunAmmoName(gunDef, gunAmmoDef.id)} · {gunAmmoDef.upside} ·{" "}
-                        {gunAmmoDef.downside}
-                      </p>
-                    ) : null}
-                  </>
-                ) : (
-                  <p className="meta" style={{ marginBottom: 12 }}>
-                    Sem canhão interno nesta aeronave
-                  </p>
-                )}
-                <p className="settings__label">Skin</p>
-                <div className="row wrap" style={{ marginBottom: 12 }}>
-                  {SKIN_CHIPS.map((skin) => (
-                    <button
-                      key={skin.id}
-                      type="button"
-                      className={
-                        progress.skinId === skin.id ? "chip chip--on" : "chip"
-                      }
-                      data-sfx="toggle"
-                      onClick={() => {
-                        showAircraftPreview();
-                        onProgress(setSkin(progress, skin.id));
-                      }}
-                    >
-                      {skin.label}
-                    </button>
-                  ))}
-                </div>
-                <p className="settings__label">Emblema</p>
-                <div className="row wrap" style={{ marginBottom: 12 }}>
-                  {JET_EMBLEMS.map((e) => (
-                    <button
-                      key={e.id}
-                      type="button"
-                      className={
-                        progress.emblemId === e.id ? "chip chip--on" : "chip"
-                      }
-                      data-sfx="toggle"
-                      onClick={() => {
-                        showAircraftPreview();
-                        onProgress(setEmblem(progress, e.id));
-                      }}
-                    >
-                      {e.label}
-                    </button>
-                  ))}
-                </div>
-                <p className="settings__label">Efeito</p>
-                <div className="row wrap">
-                  {JET_EFFECTS.map((e) => (
-                    <button
-                      key={e.id}
-                      type="button"
-                      className={
-                        progress.effectId === e.id ? "chip chip--on" : "chip"
-                      }
-                      data-sfx="toggle"
-                      onClick={() => {
-                        showAircraftPreview();
-                        onProgress(setEffect(progress, e.id));
-                      }}
-                    >
-                      {e.label}
-                    </button>
-                  ))}
+                  )}
+                </Slot>
+
+                <Slot
+                  icon={ICO.ag}
+                  label="Ar-solo"
+                  current={agOptions.find((w) => w.id === loadout.agWeaponId)?.shortLabel ?? "—"}
+                  delay={110}
+                >
+                  {agOptions.length === 0 ? (
+                    <p className="hg-slot__none">Nenhum AG compatível nesta aeronave</p>
+                  ) : (
+                    <div className="hg-opts">
+                      {agOptions.map((w) => (
+                        <button
+                          key={w.id}
+                          type="button"
+                          className={`hg-opt${loadout.agWeaponId === w.id ? " is-on" : ""}${
+                            focusWeaponId === w.id ? " is-focus" : ""
+                          }`}
+                          data-sfx="toggle"
+                          title={`Equipar e ver ${w.label}`}
+                          onClick={() => {
+                            onProgress(setAgWeapon(progress, w.id));
+                            setFocusWeaponId(w.id);
+                          }}
+                        >
+                          <span className="hg-opt__name">{w.shortLabel}</span>
+                          <span className="hg-opt__sub">{WEAPON_CATEGORY_LABEL[w.category]}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </Slot>
+
+                <Slot
+                  icon={ICO.gun}
+                  label="Canhão"
+                  current={gunDef && gunAmmoDef ? gunAmmoDef.shortLabel : "—"}
+                  delay={160}
+                >
+                  {gunDef && gunMount ? (
+                    <>
+                      <dl className="hg-spec">
+                        <div>
+                          <dt>Arma</dt>
+                          <dd>{gunDef.label}</dd>
+                        </div>
+                        <div>
+                          <dt>Calibre</dt>
+                          <dd>{gunDef.caliberMm} mm</dd>
+                        </div>
+                        <div>
+                          <dt>Cadência</dt>
+                          <dd>{fmt(Math.round(gunRoundsPerSecond(gunDef) * 60))}/min</dd>
+                        </div>
+                        <div>
+                          <dt>Carga</dt>
+                          <dd>
+                            {gunMount.rounds} · {gunMagazineSeconds(progress.aircraft).toFixed(1).replace(".", ",")} s
+                          </dd>
+                        </div>
+                      </dl>
+                      <div className="hg-opts">
+                        {gunAmmoOptions.map((a) => (
+                          <button
+                            key={a.id}
+                            type="button"
+                            className={`hg-opt${gunAmmoSel === a.id ? " is-on" : ""}`}
+                            data-sfx="toggle"
+                            title={`${gunAmmoName(gunDef, a.id)} · ${a.upside} · ${a.downside}`}
+                            onClick={() => onProgress(setGunAmmo(progress, a.id))}
+                          >
+                            <span className="hg-opt__name">{a.shortLabel}</span>
+                          </button>
+                        ))}
+                      </div>
+                      {gunAmmoDef ? (
+                        <p className="hg-ammo">
+                          <strong>{gunAmmoName(gunDef, gunAmmoDef.id)}</strong>
+                          <span className="hg-ammo__up">+ {gunAmmoDef.upside}</span>
+                          <span className="hg-ammo__down">− {gunAmmoDef.downside}</span>
+                        </p>
+                      ) : null}
+                    </>
+                  ) : (
+                    <p className="hg-slot__none">Sem canhão interno nesta aeronave</p>
+                  )}
+                </Slot>
+
+                <p className="hg-group">Visual</p>
+                <Slot
+                  icon={ICO.skin}
+                  label="Pintura"
+                  current={SKIN_CHIPS.find((s) => s.id === progress.skinId)?.label ?? "—"}
+                  delay={210}
+                >
+                  <div className="hg-opts">
+                    {SKIN_CHIPS.map((skin) => (
+                      <button
+                        key={skin.id}
+                        type="button"
+                        className={`hg-opt hg-opt--swatch${progress.skinId === skin.id ? " is-on" : ""}`}
+                        data-sfx="toggle"
+                        onClick={() => {
+                          showAircraftPreview();
+                          onProgress(setSkin(progress, skin.id));
+                        }}
+                      >
+                        <span className="hg-opt__swatch" style={{ background: skin.swatch }} />
+                        <span className="hg-opt__name">{skin.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </Slot>
+
+                <div className="hg-slot-pair">
+                  <Slot
+                    icon={ICO.emblem}
+                    label="Emblema"
+                    current={JET_EMBLEMS.find((e) => e.id === progress.emblemId)?.label ?? "—"}
+                    delay={260}
+                  >
+                    <div className="hg-opts">
+                      {JET_EMBLEMS.map((e) => (
+                        <button
+                          key={e.id}
+                          type="button"
+                          className={`hg-opt${progress.emblemId === e.id ? " is-on" : ""}`}
+                          data-sfx="toggle"
+                          onClick={() => {
+                            showAircraftPreview();
+                            onProgress(setEmblem(progress, e.id));
+                          }}
+                        >
+                          <span className="hg-opt__name">{e.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </Slot>
+                  <Slot
+                    icon={ICO.fx}
+                    label="Efeito"
+                    current={JET_EFFECTS.find((e) => e.id === progress.effectId)?.label ?? "—"}
+                    delay={300}
+                  >
+                    <div className="hg-opts">
+                      {JET_EFFECTS.map((e) => (
+                        <button
+                          key={e.id}
+                          type="button"
+                          className={`hg-opt${progress.effectId === e.id ? " is-on" : ""}`}
+                          data-sfx="toggle"
+                          onClick={() => {
+                            showAircraftPreview();
+                            onProgress(setEffect(progress, e.id));
+                          }}
+                        >
+                          <span className="hg-opt__name">{e.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </Slot>
                 </div>
               </div>
             </div>
           </div>
 
+          {/* ============================ MASTERY ============================ */}
           <div
             className={`hub-panel${tab === "mastery" ? " is-on" : ""}`}
             hidden={tab !== "mastery"}
           >
-            <div className="panel panel--pad">
-              <p className="title">
-                MASTERY · {activeEntry.shortLabel}
-              </p>
-              <div className="meter meter--solid" style={{ margin: "12px 0" }}>
-                <div className="meter__fill" style={{ width: `${masteryPct}%` }} />
-              </div>
-              <p className="meta">
-                Lv {masteryLv} · {masteryXp.toLocaleString("pt-BR")} /{" "}
-                {masteryNext.toLocaleString("pt-BR")} XP · só cosmético
-              </p>
-              <ul className="hub__list" style={{ marginTop: 12 }}>
-                <li>
-                  <span>Trail Ember</span>
-                  <strong>Lv 5</strong>
-                </li>
-                <li>
-                  <span>Emblem Spec</span>
-                  <strong>Lv 8</strong>
-                </li>
-              </ul>
-            </div>
+            {tab === "mastery" ? (
+              <MasteryTab
+                rows={masteryRows}
+                demo={masteryDemo}
+                activeId={aircraftIdOf(progress.aircraft)}
+                ownedAircraft={progress.ownedAircraft}
+              />
+            ) : null}
           </div>
         </section>
       </main>
 
-      <div className="modal" id="onboard-modal" hidden={!onboardOpen}>
+      {err ? (
+        <div className="hg-toast" role="alert">
+          <Ico d={ICO.info} />
+          {err}
+        </div>
+      ) : null}
+
+      {/* ============================ GUIA DE INÍCIO ============================ */}
+      <div className="modal hg-modal" id="onboard-modal" hidden={!onboardOpen}>
         <div
           className="modal__backdrop"
           onClick={() => setOnboardOpen(false)}
           aria-hidden
         />
         <div
-          className="modal__panel panel panel--pad"
+          className="hg-dialog hg-dialog--onboard"
           role="dialog"
+          aria-modal="true"
           aria-labelledby="onboard-title"
         >
-          <h3 id="onboard-title" className="hub__title">
-            ESCOLHA SUA AERONAVE
-          </h3>
-          <div className="pre__accent" />
-          <p className="hub__sub">Uma gratuita agora · as outras no Hangar</p>
-          <div className="shop__grid">
-            {FLEET.filter((e) => e.unlockCost === 0 || e.aircraft === Aircraft.F15_EAGLE).map(
-              (entry) => (
-                <button
-                  key={entry.id}
-                  type="button"
-                  className={`hangar__card hangar__card--plain${
-                    progress.aircraft === entry.aircraft ? " hangar__card--on" : ""
-                  }`}
-                  data-sfx="select"
-                  onClick={() => pickStarter(entry.aircraft)}
-                >
-                  <span className="hangar__name">{entry.label}</span>
-                  <span className="hangar__meta">
-                    {entry.unlockCost <= 0
-                      ? "GRÁTIS · starter"
-                      : `${entry.unlockCost.toLocaleString("pt-BR")} CR · starter`}
-                  </span>
-                </button>
-              ),
-            )}
+          <header className="hg-dialog__head">
+            <div>
+              <p className="car-head__kicker">Guia de início</p>
+              <h3 id="onboard-title" className="hg-dialog__title">
+                Escolha sua aeronave
+              </h3>
+              <p className="hg-dialog__sub">Uma gratuita agora · as outras ficam no Hangar</p>
+            </div>
+            <button
+              type="button"
+              className="hg-x"
+              data-sfx="select"
+              aria-label="Fechar"
+              onClick={() => setOnboardOpen(false)}
+            >
+              ×
+            </button>
+          </header>
+          <div className="hg-starters">
+            {onboardOpen
+              ? FLEET.filter(
+                  (e) => e.unlockCost === 0 || e.aircraft === Aircraft.F15_EAGLE,
+                ).map((entry) => (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    className={`hg-starter${progress.aircraft === entry.aircraft ? " is-on" : ""}`}
+                    data-sfx="select"
+                    onClick={() => pickStarter(entry.aircraft)}
+                  >
+                    <FleetCardThumb aircraft={entry.aircraft} label={entry.label} active />
+                    <span className="hg-starter__name">{entry.label}</span>
+                    <span className="hg-starter__role">
+                      {AIRCRAFT_ROLE_LABEL[aircraftProfile(entry.aircraft).role]}
+                    </span>
+                    <span className="hg-starter__price">
+                      {entry.unlockCost <= 0 ? (
+                        "Grátis"
+                      ) : (
+                        <>
+                          <CrIcon />
+                          {fmt(entry.unlockCost)}
+                        </>
+                      )}
+                    </span>
+                  </button>
+                ))
+              : null}
           </div>
         </div>
       </div>
 
+      {/* ============================ FICHA TÉCNICA ============================ */}
       <div
-        className="modal"
+        className="modal hg-modal"
         id="fleet-info-modal"
         hidden={infoAircraft == null}
       >
@@ -736,94 +1180,87 @@ export function Hangar({
           aria-hidden
         />
         <div
-          className="modal__panel modal__panel--fleet-info panel"
+          className="hg-dialog hg-dialog--info"
           role="dialog"
           aria-modal="true"
           aria-labelledby="fleet-info-title"
         >
           {infoAircraft != null && infoProfile && infoPerf && infoEntry ? (
-            <div className="fleet-info">
-              <header className="fleet-info__head">
-                <span className="fleet-info__flag" aria-hidden>
+            <>
+              <div className="hg-info__hero">
+                <FleetCardThumb aircraft={infoAircraft} label={infoEntry.label} active />
+                <span className="hg-info__flag" aria-hidden>
                   {infoProfile.origin.flag}
                 </span>
-                <div className="fleet-info__titles">
-                  <h3 id="fleet-info-title" className="fleet-info__title">
-                    {infoEntry.label}
-                  </h3>
-                  <p className="fleet-info__meta">
-                    <span>{infoProfile.origin.label}</span>
-                    <span aria-hidden>·</span>
-                    <span>{infoProfile.origin.year}</span>
-                    <span aria-hidden>·</span>
-                    <span>{infoPerf.roleLabel}</span>
-                  </p>
-                </div>
                 <button
                   type="button"
-                  className="fleet-info__x"
+                  className="hg-x"
                   data-sfx="select"
                   aria-label="Fechar"
                   onClick={() => setInfoAircraft(null)}
                 >
                   ×
                 </button>
-              </header>
-
-              <div className="fleet-info__body">
-                <div className="fleet-info__copy">
-                  <p className="fleet-info__blurb">{infoPerf.aircraftBlurb}</p>
-                  {infoProfile.origin.note ? (
-                    <p className="fleet-info__note">{infoProfile.origin.note}</p>
-                  ) : null}
-                  <p className="fleet-info__chip fleet-info__chip--ok">
-                    {infoPerf.strengths}
-                  </p>
-                  <p className="fleet-info__chip fleet-info__chip--warn">
-                    {infoPerf.limitations}
-                  </p>
-                  <p className="fleet-info__loadout">
-                    Padrão · {infoPerf.loadoutSummary}
-                  </p>
-                  <div className="fleet-info__actions">
-                    {infoOwned ? (
-                      <button
-                        type="button"
-                        className="btn btn--sm"
-                        data-sfx="confirm"
-                        onClick={() => {
-                          equip(infoAircraft);
-                          setInfoAircraft(null);
-                          setTab("equip");
-                        }}
-                      >
-                        Equipar
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn btn--sm"
-                        data-sfx="confirm"
-                        disabled={busy}
-                        onClick={() => {
-                          void buyAircraft(infoAircraft);
-                          setInfoAircraft(null);
-                        }}
-                      >
-                        {infoEntry.unlockCost <= 0
-                          ? "Desbloquear"
-                          : `Comprar · ${infoEntry.unlockCost.toLocaleString("pt-BR")} CR`}
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <StatRadar
-                  stats={infoRadar}
-                  size={236}
-                  className="fleet-info__radar"
-                />
               </div>
-            </div>
+              <div className="hg-info__body">
+                <div className="hg-info__copy">
+                  <p className="car-head__kicker">Ficha técnica · {infoEntry.tierLabel}</p>
+                  <h3 id="fleet-info-title" className="hg-dialog__title">
+                    {infoEntry.label}
+                  </h3>
+                  <p className="hg-info__meta">
+                    <span>{infoProfile.origin.label}</span>
+                    <span>{infoProfile.origin.year}</span>
+                    <span>{infoPerf.roleLabel}</span>
+                  </p>
+                  <p className="hg-info__blurb">{infoPerf.aircraftBlurb}</p>
+                  {infoProfile.origin.note ? (
+                    <p className="hg-info__note">{infoProfile.origin.note}</p>
+                  ) : null}
+                  <p className="hg-tag hg-tag--ok">{infoPerf.strengths}</p>
+                  <p className="hg-tag hg-tag--warn">{infoPerf.limitations}</p>
+                  <p className="hg-dossier__summary">
+                    <span>Padrão</span> {infoPerf.loadoutSummary}
+                  </p>
+                </div>
+                <StatRadar stats={infoRadar} size={236} className="hg-info__radar" />
+              </div>
+              <footer className="hg-info__foot">
+                {infoOwned ? (
+                  <button
+                    type="button"
+                    className="hg-cta"
+                    data-sfx="confirm"
+                    onClick={() => {
+                      equip(infoAircraft);
+                      setInfoAircraft(null);
+                      setTab("equip");
+                    }}
+                  >
+                    Equipar aeronave
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="hg-cta"
+                    data-sfx="confirm"
+                    disabled={busy}
+                    onClick={() => {
+                      void buyAircraft(infoAircraft);
+                      setInfoAircraft(null);
+                    }}
+                  >
+                    {infoEntry.unlockCost <= 0 ? (
+                      "Desbloquear"
+                    ) : (
+                      <>
+                        Comprar <CrIcon /> {fmt(infoEntry.unlockCost)}
+                      </>
+                    )}
+                  </button>
+                )}
+              </footer>
+            </>
           ) : null}
         </div>
       </div>
