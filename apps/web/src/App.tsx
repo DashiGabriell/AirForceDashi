@@ -406,6 +406,7 @@ export function App() {
         rank={rank}
         dashiCoins={dashiCoins}
         apiToken={apiToken}
+        playerId={playerId}
         initialTab={careerTab}
         onProgress={updateProgress}
         onDashiCoins={setDashiCoins}
