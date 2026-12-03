@@ -19,7 +19,7 @@ export const EXHAUST_NOZZLES: Record<Aircraft, NozzleLayout> = {
   [Aircraft.RAFALE]: { twin: true, x: 0.5, z: 4.1, y: 0 },
   [Aircraft.SU35]: { twin: true, x: 0.65, z: 4.2, y: 0 },
   [Aircraft.F35_LIGHTNING]: { twin: false, x: 0, z: 4.1, y: 0 },
-  [Aircraft.F14_TOMCAT]: { twin: true, x: 0.55, z: 4.2, y: 0 },
+  [Aircraft.F14_TOMCAT]: { twin: true, x: 0.6, z: 4.2, y: -0.4 },
   [Aircraft.GRIPEN]: { twin: false, x: 0, z: 4.05, y: 0 },
   [Aircraft.MIRAGE_2000]: { twin: false, x: 0, z: 4.05, y: 0 },
   [Aircraft.F2]: { twin: false, x: 0, z: 4.05, y: 0 },
@@ -29,9 +29,9 @@ export const EXHAUST_NOZZLES: Record<Aircraft, NozzleLayout> = {
   [Aircraft.YF23]: { twin: true, x: 0.45, z: 4.1, y: 0 },
   [Aircraft.F4_PHANTOM]: { twin: true, x: 0.5, z: 4.15, y: 0 },
   [Aircraft.SU34]: { twin: true, x: 0.6, z: 4.2, y: 0 },
-  [Aircraft.A10]: { twin: true, x: 0.7, z: 4.0, y: 0.15 },
-  [Aircraft.B2]: { twin: true, x: 0.8, z: 3.6, y: 0 },
-  [Aircraft.U2]: { twin: false, x: 0, z: 4.2, y: 0 },
+  [Aircraft.A10]: { twin: true, x: 0.8, z: 2.9, y: 0.05 },
+  [Aircraft.B2]: { twin: true, x: 0.9, z: 3.0, y: -0.1 },
+  [Aircraft.U2]: { twin: false, x: 0, z: 4.2, y: -0.5 },
 };
 
 interface EnginePlume {

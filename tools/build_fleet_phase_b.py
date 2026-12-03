@@ -29,6 +29,9 @@ LENGTH = 9.0
 FLEET = [
     {
         "id": "f14",
+        # Wings spread: span 19.5 > length 19.1. Longest axis is the span, so pin the fuselage axis
+        # (Blender X after glTF import).
+        "length_axis": 0,
         "src": "F-14 Tomcat.glb",
         "keep": ("f14a-airframe",),
     },
@@ -160,7 +163,12 @@ def vertex_bounds(obj: bpy.types.Object) -> tuple[list[float], list[float]]:
     return mn, mx
 
 
-def game_placement(obj: bpy.types.Object, jet_id: str) -> mathutils.Matrix:
+def game_placement(
+    obj: bpy.types.Object,
+    jet_id: str,
+    length_axis: int | None = None,
+    nose_at_min: bool | None = None,
+) -> mathutils.Matrix:
     pts = [obj.matrix_world @ v.co for v in obj.data.vertices]
 
     def extents(samples: list[mathutils.Vector]) -> tuple[list[float], list[float]]:
@@ -170,10 +178,16 @@ def game_placement(obj: bpy.types.Object, jet_id: str) -> mathutils.Matrix:
 
     mn, mx = extents(pts)
     size = [mx[i] - mn[i] for i in range(3)]
-    axis = max(range(3), key=lambda i: size[i])
+    # Longest extent is the fuselage only when length > span. Jets whose span
+    # wins (A-10, F-14, B-2, U-2) set `length_axis` in FLEET, or they bake
+    # sideways with the span scaled to LENGTH.
+    axis = length_axis if length_axis is not None else max(range(3), key=lambda i: size[i])
     mid = (mn[axis] + mx[axis]) * 0.5
     low = sum(1 for p in pts if p[axis] < mid)
-    nose_at_min = low < (len(pts) - low)
+    # Nose half usually has fewer vertices; detailed noses (A-10 GAU-8) set
+    # `nose_at_min` in FLEET instead.
+    if nose_at_min is None:
+        nose_at_min = low < (len(pts) - low)
 
     if axis == 1:
         rot = (
@@ -442,7 +456,7 @@ def bake_one(entry: dict) -> None:
     low.name = "Airframe"
     bpy.context.scene.collection.objects.link(low)
 
-    placed = game_placement(high, jet_id)
+    placed = game_placement(high, jet_id, entry.get("length_axis"), entry.get("nose_at_min"))
     apply_mesh_matrix(high, placed)
     apply_mesh_matrix(low, placed)
     outward_normals(high)
@@ -484,7 +498,11 @@ def bake_one(entry: dict) -> None:
 
 
 def main() -> None:
+    # FLEET_ONLY=a10,u2 bakes just those ids.
+    only = {s.strip() for s in os.environ.get("FLEET_ONLY", "").split(",") if s.strip()}
     for entry in FLEET:
+        if only and entry["id"] not in only:
+            continue
         bake_one(entry)
     print("[phase-b] done", flush=True)
 

@@ -63,7 +63,8 @@ const MODEL_URL: Record<Aircraft, string> = {
   [Aircraft.U2]: U2_MODEL_URL,
 };
 
-type NozzleLayout = { twin: boolean; x: number; z: number };
+/** Exhaust centre in the GLB frame; `y` defaults to the bbox centre line. */
+type NozzleLayout = { twin: boolean; x: number; z: number; y?: number };
 
 const NOZZLES: Record<Aircraft, NozzleLayout> = {
   [Aircraft.F22_RAPTOR]: { twin: true, x: 0.42, z: 4.15 },
@@ -74,7 +75,8 @@ const NOZZLES: Record<Aircraft, NozzleLayout> = {
   [Aircraft.RAFALE]: { twin: true, x: 0.5, z: 4.1 },
   [Aircraft.SU35]: { twin: true, x: 0.65, z: 4.2 },
   [Aircraft.F35_LIGHTNING]: { twin: false, x: 0, z: 4.1 },
-  [Aircraft.F14_TOMCAT]: { twin: true, x: 0.55, z: 4.2 },
+  // Under the fins, between the tail booms.
+  [Aircraft.F14_TOMCAT]: { twin: true, x: 0.6, y: -0.4, z: 4.2 },
   [Aircraft.GRIPEN]: { twin: false, x: 0, z: 4.05 },
   [Aircraft.MIRAGE_2000]: { twin: false, x: 0, z: 4.05 },
   [Aircraft.F2]: { twin: false, x: 0, z: 4.05 },
@@ -84,9 +86,11 @@ const NOZZLES: Record<Aircraft, NozzleLayout> = {
   [Aircraft.YF23]: { twin: true, x: 0.45, z: 4.1 },
   [Aircraft.F4_PHANTOM]: { twin: true, x: 0.5, z: 4.15 },
   [Aircraft.SU34]: { twin: true, x: 0.6, z: 4.2 },
-  [Aircraft.A10]: { twin: true, x: 0.7, z: 4.0 },
-  [Aircraft.B2]: { twin: true, x: 0.8, z: 3.6 },
-  [Aircraft.U2]: { twin: false, x: 0, z: 4.2 },
+  // Podded engines end ahead of the twin tail.
+  [Aircraft.A10]: { twin: true, x: 0.8, y: 0.05, z: 2.9 },
+  // On the trailing edge, beside the beaver tail.
+  [Aircraft.B2]: { twin: true, x: 0.9, y: -0.1, z: 3.0 },
+  [Aircraft.U2]: { twin: false, x: 0, y: -0.5, z: 4.2 },
 };
 
 // Gun muzzles live in game-core (the match server needs them too).
@@ -159,8 +163,9 @@ function alignAirframe(model: Object3D): void {
   model.updateMatrixWorld(true);
   _box.setFromObject(model);
   _box.getSize(_size);
-  if (_size.x >= _size.y && _size.x >= _size.z) model.rotateY(Math.PI / 2);
-  else if (_size.y >= _size.x && _size.y >= _size.z) model.rotateX(-Math.PI / 2);
+  // The bake puts the fuselage on Z. X may still be the widest axis: span beats
+  // length on the A-10, F-14, B-2 and U-2, so never swap X and Z here.
+  if (_size.y >= _size.x && _size.y >= _size.z) model.rotateX(-Math.PI / 2);
   model.updateMatrixWorld(true);
 
   let z = 0;
@@ -207,7 +212,7 @@ function addNozzles(root: Group, aircraft: Aircraft): void {
       }),
     );
     mesh.name = name;
-    mesh.position.set(x, 0, layout.z);
+    mesh.position.set(x, layout.y ?? 0, layout.z);
     return mesh;
   };
   if (layout.twin) {
