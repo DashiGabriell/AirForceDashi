@@ -5,6 +5,7 @@ import {
   encodeClient,
   type ClientMessage,
   type ErrorCode,
+  type IceServerInfo,
   type InputFrame,
   type JetPose,
   type JetSnapshot,
@@ -12,7 +13,10 @@ import {
   type MatchResult,
   type MatchReward,
   type MatchStart,
+  type PlayerId,
   type RoomState,
+  type RtcKind,
+  type VoiceLink,
   type ServerMessage,
   type TeamId,
   type TeamSize,
@@ -48,6 +52,10 @@ export interface NetClientEvents {
   /** Back online after a drop; `inRoom` false when the slot was already gone. */
   resumed: (inRoom: boolean) => void;
   close: (code: number, reason: string) => void;
+  /** Voice connections the server allows now (full list). */
+  voiceLinks: (links: VoiceLink[]) => void;
+  /** WebRTC signaling from another player. */
+  rtc: (from: PlayerId, kind: RtcKind, data: string) => void;
 }
 
 /** Local dev server; production goes through Caddy on the VPS (docs/multiplayer-tvt-v1.md). */
@@ -86,6 +94,8 @@ export class NetClient implements FlightNetLink {
   reward: MatchReward | null = null;
   /** True while getting back after a drop mid-match (the jet is held). */
   reconnecting = false;
+  /** STUN/TURN from the server (TURN credentials are short-lived); null = none sent. */
+  iceServers: IceServerInfo[] | null = null;
   private view: NetCombatView | null = null;
   private kills: KillEvent[] = [];
   private hits: { target: string; dmg: number }[] = [];
@@ -100,7 +110,11 @@ export class NetClient implements FlightNetLink {
     reconnecting: [],
     resumed: [],
     close: [],
+    voiceLinks: [],
+    rtc: [],
   };
+  /** Voice opt-ins, sent again after a reconnection. */
+  private voicePrefs = { team: false, prox: false };
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   /** close() was called: never reconnect. */
@@ -223,6 +237,9 @@ export class NetClient implements FlightNetLink {
             this.room = null;
             this.match = null;
           }
+          if (this.voicePrefs.team || this.voicePrefs.prox) {
+            this.send({ t: "voice", ...this.voicePrefs });
+          }
           for (const h of this.handlers.resumed) h(!!welcome.resumed);
         },
         fail: (c) => {
@@ -272,6 +289,15 @@ export class NetClient implements FlightNetLink {
     // A reconnection says hello with the current loadout.
     this.hello = { ...this.hello, ...loadout };
     this.send({ t: "loadout", ...loadout });
+  }
+  /** Voice opt-ins (the server decides who may talk to whom from these). */
+  setVoice(team: boolean, prox: boolean): void {
+    this.voicePrefs = { team, prox };
+    this.send({ t: "voice", team, prox });
+  }
+  /** WebRTC signaling for `to` (dropped by the server if no link allows it). */
+  sendRtc(to: PlayerId, kind: RtcKind, data: string): void {
+    this.send({ t: "rtc", to, kind, data });
   }
   /** False once the connection is gone for good (true while reconnecting). */
   get open(): boolean {
@@ -395,6 +421,15 @@ export class NetClient implements FlightNetLink {
       }
       case "error":
         for (const h of this.handlers.error) h(msg.code, msg.message);
+        return;
+      case "ice":
+        this.iceServers = msg.servers;
+        return;
+      case "voice_links":
+        for (const h of this.handlers.voiceLinks) h(msg.links);
+        return;
+      case "rtc":
+        for (const h of this.handlers.rtc) h(msg.from, msg.kind, msg.data);
         return;
       default:
         return;

@@ -24,6 +24,26 @@ services:
     networks:
       - caddy
 
+  # TURN para a voz (WebRTC). Rede do host: o relay usa uma faixa de portas
+  # UDP e precisa do IP público direto. Portas a liberar no firewall da VPS:
+  # 3478/udp, 3478/tcp e 49160-49360/udp. TURN_SECRET vem do .env (o mesmo
+  # que o afd-game usa para assinar as credenciais).
+  coturn:
+    image: coturn/coturn:4.6
+    container_name: afd-coturn
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./turnserver.conf:/etc/coturn/turnserver.conf:ro
+    command: ["-c", "/etc/coturn/turnserver.conf", "--static-auth-secret=${TURN_SECRET:?TURN_SECRET no .env}"]
+    cpus: "0.5"
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
 networks:
   caddy:
     external: true

@@ -111,6 +111,29 @@ describe("game server", () => {
     await ok.next("welcome");
   });
 
+  it("hands out TURN credentials after welcome when TURN is set up", async () => {
+    await boot(devAuthenticator(), 2, {
+      turn: { secret: "x".repeat(32), urls: ["turn:h:3478?transport=udp"], ttlSec: 600 },
+    });
+    const c = await connect();
+    c.send(hello("tok-turn"));
+    const w = await c.next("welcome");
+    const ice = await c.next("ice");
+    const turn = ice.servers.find((s) => s.username);
+    expect(turn?.urls).toEqual(["turn:h:3478?transport=udp"]);
+    const [expiry, who] = (turn?.username ?? "").split(":");
+    expect(who).toBe(w.id);
+    expect(Number(expiry)).toBeGreaterThan(Date.now() / 1000);
+  });
+
+  it("sends no ice message without TURN", async () => {
+    await boot();
+    const c = await connect();
+    c.send(hello());
+    await c.next("welcome");
+    await expect(c.next("ice", 300)).rejects.toThrow(/timeout/);
+  });
+
   it("refuses an old protocol version", async () => {
     await boot();
     const c = await connect();

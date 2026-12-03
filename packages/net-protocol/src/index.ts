@@ -170,6 +170,44 @@ export interface MatchResult {
   players: MatchPlayerResult[];
 }
 
+// ── Voice ────────────────────────────────────────────────────────────────
+
+/**
+ * Voice is WebRTC peer to peer; the game server only relays the signaling and
+ * decides who may talk to whom (team radio, or enemies close enough).
+ */
+export type VoiceChannel = "team" | "prox";
+
+/** What the WebRTC signaling message carries. */
+export type RtcKind = "offer" | "answer" | "ice";
+
+/** A STUN/TURN server for RTCPeerConnection (same shape as RTCIceServer). */
+export interface IceServerInfo {
+  urls: string[];
+  username?: string;
+  credential?: string;
+}
+
+/** Largest `data` of an `rtc` message (an SDP offer is ~3–6 KB). */
+export const MAX_RTC_DATA = 12 * 1024;
+
+/** Enemies hear each other inside this distance (metres)… */
+export const VOICE_PROX_OPEN_M = 3000;
+/** …and stay connected until they are this far apart (no flapping at the edge). */
+export const VOICE_PROX_CLOSE_M = 3600;
+
+/**
+ * One allowed voice connection, as one of its two ends sees it. The peer with
+ * `initiator` sends the offer. `gen` grows when either end reconnects: a new
+ * `gen` means drop the old connection and negotiate again.
+ */
+export interface VoiceLink {
+  id: PlayerId;
+  ch: VoiceChannel;
+  initiator: boolean;
+  gen: number;
+}
+
 // ── Messages ─────────────────────────────────────────────────────────────
 
 export type ClientMessage =
@@ -205,7 +243,11 @@ export type ClientMessage =
   | { t: "ready"; ready: boolean }
   | { t: "team"; team: TeamId }
   | { t: "input"; frames: InputFrame[] }
-  | { t: "ping"; c: number };
+  | { t: "ping"; c: number }
+  /** Voice opt-ins. Both default to off; kept while the socket lives. */
+  | { t: "voice"; team: boolean; prox: boolean }
+  /** WebRTC signaling for `to` (relayed only while a voice link allows it). */
+  | { t: "rtc"; to: PlayerId; kind: RtcKind; data: string };
 
 export type RoomPhase = "lobby" | "countdown" | "playing" | "ended";
 
@@ -289,7 +331,17 @@ export type ServerMessage =
   | { t: "end"; result: MatchResult }
   | { t: "reward"; reward: MatchReward }
   /** Your cannon hit `target` for `dmg` health (shooter only, throttled). */
-  | { t: "hit"; target: PlayerId; dmg: number };
+  | { t: "hit"; target: PlayerId; dmg: number }
+  /**
+   * STUN/TURN servers for voice, with short-lived TURN credentials (sent after
+   * `welcome` when the server has TURN set up). Clients that get a TURN server
+   * route proximity voice only through it, so enemies never see their IP.
+   */
+  | { t: "ice"; servers: IceServerInfo[] }
+  /** Every voice connection this player may have now (full list, sent on change). */
+  | { t: "voice_links"; links: VoiceLink[] }
+  /** WebRTC signaling from `from`. */
+  | { t: "rtc"; from: PlayerId; kind: RtcKind; data: string };
 
 // ── Encoding ─────────────────────────────────────────────────────────────
 
@@ -509,6 +561,15 @@ export function decodeClient(raw: string): ClientMessage | null {
     }
     case "ping":
       return typeof m.c === "number" ? { t: "ping", c: m.c } : null;
+    case "voice":
+      return typeof m.team === "boolean" && typeof m.prox === "boolean"
+        ? { t: "voice", team: m.team, prox: m.prox }
+        : null;
+    case "rtc":
+      if (typeof m.to !== "string" || m.to.length === 0 || m.to.length > 64) return null;
+      if (m.kind !== "offer" && m.kind !== "answer" && m.kind !== "ice") return null;
+      if (typeof m.data !== "string" || m.data.length > MAX_RTC_DATA) return null;
+      return { t: "rtc", to: m.to, kind: m.kind, data: m.data };
     default:
       return null;
   }

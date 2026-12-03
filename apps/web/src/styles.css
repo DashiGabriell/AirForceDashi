@@ -2439,3 +2439,53 @@ button {
   background: rgba(4, 10, 18, 0.95);
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
 }
+
+/* ── Voz (rádio do time) ─────────────────────────────────────────────── */
+.voice-hud {
+  position: fixed;
+  left: 16px;
+  bottom: 30%;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font: 12px/1.5 ui-monospace, Consolas, monospace;
+  color: #cfe3f5;
+  pointer-events: none;
+}
+.voice-hud__tx {
+  padding: 0 8px;
+  background: rgba(0, 0, 0, 0.45);
+  color: rgba(207, 227, 245, 0.6);
+}
+.voice-hud__tx.is-on { color: #59ff73; background: rgba(10, 40, 16, 0.7); }
+.voice-hud__who { padding: 0 8px; background: rgba(0, 0, 0, 0.55); }
+.voice-hud__who--blue { color: #6fb6ff; }
+.voice-hud__who--red { color: #ff6f6f; }
+.lobby-voice { font-size: 0.75rem; padding: 0.25rem 0.6rem; }
+.lobby-voice.is-on { border-color: rgba(125, 255, 160, 0.5); color: #9fffb0; }
+.lobby-voice.is-tx { background: rgba(89, 255, 115, 0.18); }
+.lobby-slot.is-talking { box-shadow: inset 3px 0 0 #59ff73; }
+.voice-hud__tx--prox.is-on { color: #ffc857; background: rgba(48, 32, 4, 0.7); }
+.voice-ptts {
+  position: fixed;
+  left: 16px;
+  bottom: 14%;
+  z-index: 32;
+  display: flex;
+  gap: 10px;
+}
+.voice-ptt {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 2px solid rgba(207, 227, 245, 0.45);
+  background: rgba(4, 10, 18, 0.55);
+  color: #cfe3f5;
+  font: 700 11px/1 ui-monospace, Consolas, monospace;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.voice-ptt--team.is-on { border-color: #59ff73; color: #59ff73; background: rgba(10, 40, 16, 0.75); }
+.voice-ptt--prox.is-on { border-color: #ffc857; color: #ffc857; background: rgba(48, 32, 4, 0.75); }

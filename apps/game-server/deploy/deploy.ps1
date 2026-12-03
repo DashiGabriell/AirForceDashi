@@ -25,7 +25,7 @@ npm run build -w @afd/game-server --silent
 if ($LASTEXITCODE -ne 0) { throw "Build falhou; nada foi enviado." }
 
 $deploy = Join-Path $root "apps\game-server\deploy"
-$files = "Dockerfile", "compose.yml", "server.mjs", "loadtest.mjs" | ForEach-Object { Join-Path $deploy $_ }
+$files = "Dockerfile", "compose.yml", "turnserver.conf", "server.mjs", "loadtest.mjs" | ForEach-Object { Join-Path $deploy $_ }
 $hash = (Get-FileHash (Join-Path $deploy "server.mjs") -Algorithm SHA256).Hash.ToLower()
 
 Write-Host "3/4 Enviando para ${HostName}:${RemoteDir}..." -ForegroundColor Cyan

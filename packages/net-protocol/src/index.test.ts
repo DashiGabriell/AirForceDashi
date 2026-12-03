@@ -4,6 +4,7 @@ import {
   JetFlag,
   PROTOCOL_VERSION,
   decodeClient,
+  MAX_RTC_DATA,
   decodeServer,
   encodeClient,
   encodeServer,
@@ -216,5 +217,18 @@ describe("net-protocol", () => {
     const code = makeRoomCode();
     expect(code).toHaveLength(ROOM_CODE_LENGTH);
     expect(code).toMatch(/^[A-HJ-NP-Z2-9]+$/);
+  });
+  it("decodes voice opt-ins and WebRTC signaling, refusing oversize data", () => {
+    expect(decodeClient(JSON.stringify({ t: "voice", team: true, prox: false }))).toEqual({
+      t: "voice",
+      team: true,
+      prox: false,
+    });
+    expect(decodeClient(JSON.stringify({ t: "voice", team: 1, prox: false }))).toBeNull();
+    const rtc = { t: "rtc", to: "p2", kind: "ice", data: "{}" };
+    expect(decodeClient(JSON.stringify(rtc))).toEqual(rtc);
+    expect(decodeClient(JSON.stringify({ ...rtc, kind: "bye" }))).toBeNull();
+    expect(decodeClient(JSON.stringify({ ...rtc, to: "" }))).toBeNull();
+    expect(decodeClient(JSON.stringify({ ...rtc, data: "x".repeat(MAX_RTC_DATA + 1) }))).toBeNull();
   });
 });

@@ -36,7 +36,11 @@ import {
   type ServerMessage,
   type TeamId,
   type TeamSize,
+  type RtcKind,
+  type VoiceChannel,
+  type VoiceLink,
 } from "@afd/net-protocol";
+import { computeVoiceLinks, pairKey, type VoiceMember } from "./voice";
 import { randomUUID } from "node:crypto";
 import type { Aircraft } from "@afd/shared-types";
 import {
@@ -66,6 +70,9 @@ export interface Peer {
   /** Gun ammo (GunAmmoId); "" or unknown = the gun's default. */
   gunAmmoId: string;
   avatarId: number;
+  /** Voice opt-ins (off unless the client sends `voice`). */
+  voiceTeam?: boolean;
+  voiceProx?: boolean;
   send: (msg: ServerMessage) => void;
 }
 
@@ -136,9 +143,13 @@ interface Slot {
   /** Consecutive ticks without input to simulate. */
   starved: number;
   combat: Combat | null;
+  /** Grows on every reconnection: voice links to this player are renegotiated. */
+  voiceEpoch: number;
 }
 
 export const COUNTDOWN_SECONDS = 5;
+/** Proximity voice is re-checked this often (ticks; 15 = 0.5 s). */
+export const VOICE_CHECK_TICKS = 15;
 /** Inputs buffered beyond this are dropped (client running ahead / flooding). */
 const MAX_QUEUED_INPUTS = 8;
 /** Lateral spread between wingmen at spawn, metres. */
@@ -242,6 +253,10 @@ export class Room {
   private readonly killLimit: number;
   private readonly timeLimitSec: number;
   private readonly endScreenTicks: number;
+  /** Allowed voice links, by pairKey. */
+  private voice = new Map<string, VoiceChannel>();
+  /** Last `voice_links` sent to each player (JSON), to send only changes. */
+  private voiceSent = new Map<PlayerId, string>();
 
   constructor(
     readonly code: string,
@@ -294,8 +309,10 @@ export class Room {
       budget: 0,
       starved: 0,
       combat: null,
+      voiceEpoch: 0,
     });
     this.broadcastRoom();
+    this.refreshVoice();
     return null;
   }
 
@@ -313,6 +330,7 @@ export class Room {
       });
     }
     this.slots.delete(id);
+    this.voiceSent.delete(id);
     if (this.hostId === id) {
       const next = this.slots.keys().next();
       if (!next.done) this.hostId = next.value;
@@ -323,6 +341,7 @@ export class Room {
     }
     if (this.phase === "playing") this.checkVictory();
     this.broadcastRoom();
+    this.refreshVoice();
   }
 
   setReady(id: PlayerId, ready: boolean): void {
@@ -358,6 +377,10 @@ export class Room {
     s.ack = 0;
     s.last = { seq: 0, bank: s.last.bank, pitch: s.last.pitch, buttons: s.last.buttons & ~PULSE_BUTTONS };
     s.budget = 0;
+    // The old socket's WebRTC connections are gone: everyone negotiates again.
+    s.voiceEpoch++;
+    this.voiceSent.delete(id);
+    this.refreshVoice();
     return s.peer;
   }
 
@@ -378,6 +401,7 @@ export class Room {
     s.team = team;
     s.ready = false;
     this.broadcastRoom();
+    this.refreshVoice();
   }
 
   /**
@@ -402,9 +426,72 @@ export class Room {
     return 0;
   }
 
+  /** Voice opt-ins changed for a player in this room. */
+  setVoice(id: PlayerId, team: boolean, prox: boolean): void {
+    const s = this.slots.get(id);
+    if (!s) return;
+    s.peer.voiceTeam = team;
+    s.peer.voiceProx = prox;
+    this.refreshVoice();
+  }
+
+  /**
+   * Passes WebRTC signaling from one player to another, only while a voice
+   * link between them is open. Returns false when it was not relayed.
+   */
+  relayRtc(from: PlayerId, to: PlayerId, kind: RtcKind, data: string): boolean {
+    if (from === to || !this.voice.has(pairKey(from, to))) return false;
+    const target = this.slots.get(to);
+    if (!target) return false;
+    target.peer.send({ t: "rtc", from, kind, data });
+    return true;
+  }
+
+  /** Voice links of a player right now (tests / diagnostics). */
+  voiceLinksOf(id: PlayerId): VoiceLink[] {
+    const me = this.slots.get(id);
+    if (!me) return [];
+    const links: VoiceLink[] = [];
+    for (const o of this.slots.values()) {
+      if (o === me) continue;
+      const ch = this.voice.get(pairKey(id, o.peer.id));
+      if (!ch) continue;
+      links.push({ id: o.peer.id, ch, initiator: id < o.peer.id, gen: me.voiceEpoch + o.voiceEpoch });
+    }
+    links.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    return links;
+  }
+
+  /** Recomputes who may talk to whom and tells each player whose list changed. */
+  private refreshVoice(): void {
+    const flying = this.phase === "playing";
+    const members: VoiceMember[] = [];
+    for (const s of this.slots.values()) {
+      const p = s.jet?.position;
+      members.push({
+        id: s.peer.id,
+        team: s.team,
+        wantTeam: !!s.peer.voiceTeam,
+        wantProx: !!s.peer.voiceProx,
+        pos: flying && p && s.combat?.alive ? { x: p.x, y: p.y, z: p.z } : null,
+      });
+    }
+    this.voice = computeVoiceLinks(members, this.voice);
+    for (const s of this.slots.values()) {
+      const links = this.voiceLinksOf(s.peer.id);
+      const json = JSON.stringify(links);
+      const sent = this.voiceSent.get(s.peer.id);
+      // Nothing to say to someone who never had a link and still has none.
+      if (sent === json || (sent === undefined && links.length === 0)) continue;
+      this.voiceSent.set(s.peer.id, json);
+      s.peer.send({ t: "voice_links", links });
+    }
+  }
+
   /** One sim tick (see the class doc for the order). */
   step(): void {
     this.tick++;
+    if (this.tick % VOICE_CHECK_TICKS === 0) this.refreshVoice();
     if (this.phase === "countdown") {
       if (--this.countdownLeft <= 0) {
         this.phase = "playing";

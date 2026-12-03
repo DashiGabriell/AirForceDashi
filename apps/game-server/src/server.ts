@@ -17,6 +17,7 @@ import type { Authenticator, Identity } from "./auth";
 import { Lobby } from "./lobby";
 import type { MatchReporter } from "./rewards";
 import type { Peer, Room, RoomMatchReport, RoomMatchStart } from "./room";
+import { turnIceServers, type TurnConfig } from "./turn";
 
 export interface GameServerOptions {
   port: number;
@@ -49,6 +50,8 @@ export interface GameServerOptions {
   trustProxy?: boolean;
   /** Logs a `stats` line this often while anyone is connected. 0/unset = never. */
   statsIntervalSec?: number;
+  /** TURN for voice: each player gets short-lived credentials after `welcome`. */
+  turn?: TurnConfig | null;
   log?: (event: string, data?: Record<string, unknown>) => void;
 }
 
@@ -366,6 +369,7 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
         }
       }
       send(c, { t: "welcome", id: who.playerId, simHz: SIM_HZ, resumed: !!c.room });
+      if (opts.turn) send(c, { t: "ice", servers: turnIceServers(opts.turn, who.playerId) });
       if (c.room) {
         c.room.sendStateTo(who.playerId);
         log("player_resumed", { player: who.playerId, code: c.room.code });
@@ -410,6 +414,12 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
         leaveRoom(c);
         send(c, { t: "left" });
         return;
+      case "voice":
+        // Kept on the peer, so it follows the player into the next room.
+        peer.voiceTeam = msg.team;
+        peer.voiceProx = msg.prox;
+        c.room?.setVoice(peer.id, msg.team, msg.prox);
+        return;
       default:
         break;
     }
@@ -428,6 +438,11 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
       }
       const { t: _t, ...loadout } = msg;
       if (!room.setLoadout(peer.id, loadout)) fail(c, "loadout", "match already started");
+      return;
+    }
+    if (msg.t === "rtc") {
+      // Dropped quietly when no link allows it (it may have just closed).
+      room.relayRtc(peer.id, msg.to, msg.kind, msg.data);
       return;
     }
     if (msg.t === "ready") room.setReady(peer.id, msg.ready);

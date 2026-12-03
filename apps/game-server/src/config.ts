@@ -1,3 +1,5 @@
+import { DEFAULT_TURN_TTL_SEC, type TurnConfig } from "./turn";
+
 export interface ServerConfig {
   port: number;
   /** "api": validate tokens against the economy API. "dev": accept anyone. */
@@ -28,6 +30,8 @@ export interface ServerConfig {
   trustProxy: boolean;
   /** Seconds between `stats` log lines (STATS_SECONDS, 0 = off). */
   statsSec: number;
+  /** TURN for voice (TURN_SECRET + TURN_URLS); null = clients fall back to public STUN. */
+  turn: TurnConfig | null;
 }
 
 /** Default stop wait; compose.yml's stop_grace_period must be longer. */
@@ -88,5 +92,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
           ? false
           : production,
     statsSec: intEnv(env.STATS_SECONDS, 600, 0, 86_400),
+    turn: turnConfig(env),
   };
+}
+
+/** TURN needs both a secret (16+ chars, same as coturn) and at least one turn: URL. */
+function turnConfig(env: NodeJS.ProcessEnv): TurnConfig | null {
+  const secret = (env.TURN_SECRET ?? "").trim();
+  const urls = (env.TURN_URLS ?? "")
+    .split(",")
+    .map((u) => u.trim())
+    .filter((u) => /^turns?:/.test(u));
+  if (secret.length < 16 || urls.length === 0) return null;
+  return { secret, urls, ttlSec: intEnv(env.TURN_TTL_SECONDS, DEFAULT_TURN_TTL_SEC, 300, 7 * 86_400) };
 }

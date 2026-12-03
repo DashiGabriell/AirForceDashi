@@ -31,6 +31,7 @@ const server = await startGameServer({
   maxConns: cfg.maxConns,
   trustProxy: cfg.trustProxy,
   statsIntervalSec: cfg.statsSec,
+  turn: cfg.turn,
   ...(rewards ? { reportMatch: apiMatchReporter(cfg.apiUrl, cfg.gameServerSecret, { log }) } : {}),
   log,
 });
@@ -48,6 +49,7 @@ log("config", {
   maxConnsPerIp: cfg.maxConnsPerIp,
   maxConns: cfg.maxConns,
   trustProxy: cfg.trustProxy,
+  turn: cfg.turn ? cfg.turn.urls : "off",
 });
 
 // SIGTERM (docker stop / compose up after a new build): let the matches under

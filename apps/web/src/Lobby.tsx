@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   aircraftLabel,
   avatarPublicPath,
@@ -18,6 +18,8 @@ import {
   setLobbySession,
 } from "./net/lobbySession";
 import { FreeFlight } from "./FreeFlight";
+import { PTT_PROX_LABEL, PTT_TEAM_LABEL, VoiceChat, useVoice } from "./net/VoiceChat";
+import { VoiceHud } from "./net/VoiceHud";
 
 interface Props {
   apiToken: string | null;
@@ -58,6 +60,13 @@ export function Lobby({
   const [joinCode, setJoinCode] = useState("");
 
   const loadout = currentLoadout(progress);
+  // Voice lives as long as the connection (a hangar trip keeps it).
+  const voice = useMemo(() => (client ? VoiceChat.for(client) : null), [client]);
+  const voiceState = useVoice(voice);
+  const isTalking = (id: string) =>
+    id === client?.selfId
+      ? voiceState.transmitting || voiceState.transmittingProx
+      : voiceState.talking.includes(id);
 
   // rttMs lives on the client (not React state): refresh the ping readout.
   const [, setPingTick] = useState(0);
@@ -258,6 +267,7 @@ export function Lobby({
             setMsg("Você abandonou a partida.");
           }}
         />
+        <VoiceHud voice={voice} state={voiceState} players={room.players} />
         {reconnecting && !result ? (
           <div className="match-hud__down net-reconnect" role="status">
             <p className="match-hud__down-title">CONEXÃO PERDIDA</p>
@@ -458,7 +468,7 @@ export function Lobby({
                         return (
                           <li
                             key={p.id}
-                            className={`lobby-slot${isMe ? " is-you" : ""}${p.ready ? " is-ready" : ""}`}
+                            className={`lobby-slot${isMe ? " is-you" : ""}${p.ready ? " is-ready" : ""}${isTalking(p.id) ? " is-talking" : ""}`}
                           >
                             <img
                               className="lobby-slot__avatar"
@@ -548,6 +558,39 @@ export function Lobby({
           {client ? (
             <>
               <span className="tag">Ping {Math.round(client.rttMs)} ms</span>
+              <button
+                type="button"
+                className={`btn btn--ghost lobby-voice${voiceState.teamOn ? " is-on" : ""}${voiceState.transmitting ? " is-tx" : ""}`}
+                data-sfx="toggle"
+                aria-pressed={voiceState.teamOn}
+                onClick={() => void voice?.setTeamEnabled(!voiceState.teamOn)}
+                title="Rádio com o seu time (push-to-talk)"
+              >
+                Rádio do time: {voiceState.teamOn ? "ON" : "OFF"}
+              </button>
+              <button
+                type="button"
+                className={`btn btn--ghost lobby-voice${voiceState.proxOn ? " is-on" : ""}${voiceState.transmittingProx ? " is-tx" : ""}`}
+                data-sfx="toggle"
+                aria-pressed={voiceState.proxOn}
+                onClick={() => void voice?.setProxEnabled(!voiceState.proxOn)}
+                title="Falar com inimigos próximos em voo (push-to-talk)"
+              >
+                Voz de proximidade: {voiceState.proxOn ? "ON" : "OFF"}
+              </button>
+              {voiceState.teamOn || voiceState.proxOn ? (
+                <span className="meta">
+                  {[
+                    voiceState.teamOn ? `${PTT_TEAM_LABEL} = time` : "",
+                    voiceState.proxOn ? `${PTT_PROX_LABEL} = inimigos perto` : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              ) : null}
+              {voiceState.micError ? (
+                <span className="tag tag--warn">{voiceState.micError}</span>
+              ) : null}
               <span className="meta">{DEFAULT_SERVER_URL}</span>
             </>
           ) : (
