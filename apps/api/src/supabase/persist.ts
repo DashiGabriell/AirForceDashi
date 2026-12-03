@@ -36,6 +36,36 @@ export class SupabaseEconomyPersist {
     if (error) throw new Error(`persist_settings: ${error.message}`);
   }
 
+  /**
+   * Grava o callsign novo na conta e em todas as entradas de ranking do jogador
+   * (incluindo modos que ainda não foram carregados nesta instância).
+   */
+  async persistCallsign(store: EconomyStore, playerId: string): Promise<void> {
+    const callsign = store.accounts.get(playerId)?.callsign;
+    if (!callsign) return;
+    const { error: accErr } = await this.db
+      .from("afd_player_accounts")
+      .update({ callsign })
+      .eq("player_id", playerId);
+    if (accErr) throw new Error(`persist_callsign: ${accErr.message}`);
+    const { error: lbErr } = await this.db
+      .from("afd_leaderboard_entries")
+      .update({ callsign })
+      .eq("player_id", playerId);
+    if (lbErr) throw new Error(`persist_callsign_leaderboard: ${lbErr.message}`);
+  }
+
+  /** Grava só o avatar (coluna avatar_id; persistPlayer não a envia). */
+  async persistAvatar(store: EconomyStore, playerId: string): Promise<void> {
+    const account = store.accounts.get(playerId);
+    if (!account) return;
+    const { error } = await this.db
+      .from("afd_player_accounts")
+      .update({ avatar_id: account.avatarId ?? 0 })
+      .eq("player_id", playerId);
+    if (error) throw new Error(`persist_avatar: ${error.message}`);
+  }
+
   async hydrateByToken(store: EconomyStore, token: string): Promise<string | null> {
     return this.hydrateAccount(store, "token", token);
   }
@@ -104,6 +134,8 @@ export class SupabaseEconomyPersist {
       playerId,
       token: account.token as string,
       callsign: account.callsign as string,
+      // Coluna da migration 20261203130000; ausente antes dela = avatar 0.
+      avatarId: Number(account.avatar_id ?? 0),
       createdAt: (account.created_at as string) ?? now,
       ...(email ? { email } : {}),
       ...(account.password_hash

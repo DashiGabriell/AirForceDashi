@@ -35,9 +35,11 @@ if (!fs.existsSync(migrationsDir)) {
   process.exit(1);
 }
 
+// Opcional: `node tools/apply-afd-migration.mjs <arquivo.sql> ...` aplica só esses.
+const only = process.argv.slice(2).map((f) => path.basename(f));
 const files = fs
   .readdirSync(migrationsDir)
-  .filter((f) => f.endsWith(".sql"))
+  .filter((f) => f.endsWith(".sql") && (!only.length || only.includes(f)))
   .sort();
 
 if (!files.length) {

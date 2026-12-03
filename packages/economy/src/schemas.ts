@@ -131,6 +131,8 @@ export interface PlayerAccount {
   playerId: string;
   token: string;
   callsign: string;
+  /** Retrato do piloto, 0..AVATAR_MAX (ausente = 0). */
+  avatarId?: number;
   createdAt: string;
   /** Presente só em contas registradas (guest puro não tem). Sempre minúsculo. */
   email?: string;

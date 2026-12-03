@@ -224,6 +224,48 @@ export function createApiApp(
     }
   });
 
+  /** Troca de callsign pelo Perfil (mesmas regras do cadastro). */
+  app.put("/me/callsign", async (c) => {
+    try {
+      const playerId = await resolvePlayer(c.req.header("Authorization"));
+      const body = (await c.req.json().catch(() => null)) as { callsign?: unknown } | null;
+      const { callsign, prevCallsign } = eco.setCallsign(playerId, body?.callsign);
+      if (persist) {
+        try {
+          await persist.persistCallsign(eco.store, playerId);
+        } catch (e) {
+          eco.revertCallsign(playerId, prevCallsign);
+          console.error("[afd-api] supabase callsign persist failed", e);
+          throw new EconomyError("persist_failed", 503);
+        }
+      }
+      return c.json({ callsign });
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
+  /** Retrato do piloto escolhido no Perfil (id 0..5). */
+  app.put("/me/avatar", async (c) => {
+    try {
+      const playerId = await resolvePlayer(c.req.header("Authorization"));
+      const body = (await c.req.json().catch(() => null)) as { avatarId?: unknown } | null;
+      const { avatarId, prevAvatarId } = eco.setAvatar(playerId, body?.avatarId);
+      if (persist) {
+        try {
+          await persist.persistAvatar(eco.store, playerId);
+        } catch (e) {
+          eco.setAvatar(playerId, prevAvatarId);
+          console.error("[afd-api] supabase avatar persist failed", e);
+          throw new EconomyError("persist_failed", 503);
+        }
+      }
+      return c.json({ avatarId });
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
   /** Configurações da tela Config: o cliente manda o objeto inteiro. */
   app.put("/settings", async (c) => {
     try {

@@ -1,6 +1,7 @@
 import {
   aircraftFromId,
   aircraftIdOf,
+  clampAvatarId,
   DEFAULT_SETTINGS,
   normalizeLoadoutMap,
   normalizeOwnedAircraft,
@@ -24,6 +25,8 @@ const API_BASE =
 export interface ApiSnapshot {
   playerId: string;
   callsign: string;
+  /** Retrato do piloto salvo na conta (0..5). */
+  avatarId?: number;
   /** null = conta guest (sem login). */
   email?: string | null;
   registered?: boolean;
@@ -329,7 +332,7 @@ export function snapshotToProgress(
   const aircraft = normalizeSelectedAircraft(prev?.aircraft, owned);
   return {
     callsign: snap.callsign || prev?.callsign || "DASHI-1",
-    avatarId: prev?.avatarId ?? 0,
+    avatarId: clampAvatarId(snap.avatarId ?? prev?.avatarId ?? 0),
     skinId: prev?.skinId ?? "factory",
     emblemId: prev?.emblemId ?? "wing",
     effectId: prev?.effectId ?? "trail_off",
@@ -365,6 +368,26 @@ export async function saveSettingsApi(
     token,
   );
   return normalizeSettings(res.settings as Partial<PlayerSettings>);
+}
+
+/** Troca o callsign da conta (e o nome no ranking). Devolve o callsign salvo. */
+export async function saveCallsignApi(token: string, callsign: string): Promise<string> {
+  const res = await req<{ callsign: string }>(
+    "/me/callsign",
+    { method: "PUT", body: JSON.stringify({ callsign }) },
+    token,
+  );
+  return res.callsign;
+}
+
+/** Salva o retrato do piloto na conta. Devolve o id salvo. */
+export async function saveAvatarApi(token: string, avatarId: number): Promise<number> {
+  const res = await req<{ avatarId: number }>(
+    "/me/avatar",
+    { method: "PUT", body: JSON.stringify({ avatarId }) },
+    token,
+  );
+  return res.avatarId;
 }
 
 export async function grantMatchReward(

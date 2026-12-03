@@ -14,6 +14,7 @@ export type AuthErrorCode =
   | "invalid_email"
   | "weak_password"
   | "invalid_callsign"
+  | "invalid_avatar"
   | "email_taken"
   | "already_registered"
   | "invalid_credentials"
@@ -50,3 +51,6 @@ export function isValidCallsign(callsign: string): boolean {
     CALLSIGN_RE.test(callsign)
   );
 }
+
+/** Retratos de piloto: ids 0..AVATAR_MAX (apps/web/public/avatars/avatar_01..06). */
+export const AVATAR_MAX = 5;

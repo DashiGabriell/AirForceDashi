@@ -1,6 +1,7 @@
 import { METRO_CHECKPOINT_TIME_LIMIT } from "@afd/shared-types";
 import { AIRCRAFT_CATALOG, ITEM_CATALOG, rewardFor } from "./catalog";
 import {
+  AVATAR_MAX,
   isValidCallsign,
   isValidEmail,
   normalizeCallsign,
@@ -192,6 +193,7 @@ export class EconomyService {
     return {
       playerId,
       callsign: account.callsign,
+      avatarId: account.avatarId ?? 0,
       wallet,
       progression: { ...progression, ...xp },
       aircraft: this.store.aircraft.get(playerId) ?? [],
@@ -203,6 +205,44 @@ export class EconomyService {
       settings: this.store.settings.get(playerId) ?? {},
       flags: this.flags,
     };
+  }
+
+  /**
+   * Troca o callsign (mesmas regras do cadastro) e o nome nas entradas de
+   * ranking em memória. Devolve o anterior para desfazer se a gravação falhar.
+   */
+  setCallsign(playerId: string, raw: unknown): { callsign: string; prevCallsign: string } {
+    const account = this.store.accounts.get(playerId);
+    if (!account) throw new EconomyError("not_found", 404);
+    const callsign = normalizeCallsign(raw);
+    if (!isValidCallsign(callsign)) throw new EconomyError("invalid_callsign", 400);
+    const prevCallsign = account.callsign;
+    this.renameEverywhere(playerId, callsign);
+    return { callsign, prevCallsign };
+  }
+
+  /** Desfaz setCallsign (usado quando a persistência falha). */
+  revertCallsign(playerId: string, prevCallsign: string): void {
+    if (this.store.accounts.has(playerId)) this.renameEverywhere(playerId, prevCallsign);
+  }
+
+  private renameEverywhere(playerId: string, callsign: string): void {
+    this.store.accounts.get(playerId)!.callsign = callsign;
+    for (const entries of this.store.leaderboards.values()) {
+      for (const e of entries) if (e.playerId === playerId) e.callsign = callsign;
+    }
+  }
+
+  /** Escolhe o retrato do piloto (0..AVATAR_MAX). Devolve o anterior para desfazer. */
+  setAvatar(playerId: string, raw: unknown): { avatarId: number; prevAvatarId: number } {
+    const account = this.store.accounts.get(playerId);
+    if (!account) throw new EconomyError("not_found", 404);
+    if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 0 || raw > AVATAR_MAX) {
+      throw new EconomyError("invalid_avatar", 400);
+    }
+    const prevAvatarId = account.avatarId ?? 0;
+    account.avatarId = raw;
+    return { avatarId: raw, prevAvatarId };
   }
 
   /** Substitui as configurações do jogador (a tela manda o objeto inteiro). */

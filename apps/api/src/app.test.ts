@@ -95,6 +95,91 @@ describe("API routes", () => {
     expect(noAuth.status).toBe(401);
   });
 
+  it("changes the callsign from the profile, also on the leaderboard", async () => {
+    const { app } = testApp();
+    const auth = await app.request("/auth/guest", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ callsign: "OLD-1" }),
+    });
+    const { token } = (await auth.json()) as { token: string };
+    const headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
+    await app.request("/rewards/grant", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ matchId: "cs-match-1", mode: "checkpoint", won: true, timeLeftSec: 30 }),
+    });
+
+    const put = await app.request("/me/callsign", {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ callsign: "  Viper_2  " }),
+    });
+    expect(put.status).toBe(200);
+    expect(await put.json()).toEqual({ callsign: "Viper_2" });
+
+    const me = (await (await app.request("/me", { headers })).json()) as { callsign: string };
+    expect(me.callsign).toBe("Viper_2");
+    const lb = (await (await app.request("/leaderboard?mode=checkpoint")).json()) as unknown;
+    expect(JSON.stringify(lb)).toContain("Viper_2");
+    expect(JSON.stringify(lb)).not.toContain("OLD-1");
+
+    for (const bad of ["ab", "x".repeat(17), "com espaço", "a!b", 123, null]) {
+      const res = await app.request("/me/callsign", {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({ callsign: bad }),
+      });
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toBe("invalid_callsign");
+    }
+    const noAuth = await app.request("/me/callsign", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ callsign: "Viper_3" }),
+    });
+    expect(noAuth.status).toBe(401);
+  });
+
+  it("saves the pilot avatar on the account and returns it in /me", async () => {
+    const { app } = testApp();
+    const auth = await app.request("/auth/guest", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ callsign: "AVA-1" }),
+    });
+    const { token } = (await auth.json()) as { token: string };
+    const headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
+    const me0 = (await (await app.request("/me", { headers })).json()) as { avatarId: number };
+    expect(me0.avatarId).toBe(0);
+
+    const put = await app.request("/me/avatar", {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ avatarId: 3 }),
+    });
+    expect(put.status).toBe(200);
+    expect(await put.json()).toEqual({ avatarId: 3 });
+    const me = (await (await app.request("/me", { headers })).json()) as { avatarId: number };
+    expect(me.avatarId).toBe(3);
+
+    for (const bad of [-1, 6, 2.5, "2", null]) {
+      const res = await app.request("/me/avatar", {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({ avatarId: bad }),
+      });
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toBe("invalid_avatar");
+    }
+    const noAuth = await app.request("/me/avatar", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ avatarId: 1 }),
+    });
+    expect(noAuth.status).toBe(401);
+  });
+
   it("shop catalog has 10–15 credit items", async () => {
     const { app } = testApp();
     const res = await app.request("/shop/catalog");

@@ -1,11 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   aircraftLabel,
+  avatarIds,
+  avatarLabel,
   avatarPublicPath,
   medalPublicPath,
   type LocalProgress,
 } from "@afd/game-core";
-import { MEDAL_CATALOG } from "@afd/economy";
+import {
+  CALLSIGN_MAX,
+  MEDAL_CATALOG,
+  isValidCallsign,
+  normalizeCallsign,
+} from "@afd/economy";
+import { authErrorMessage, saveAvatarApi, saveCallsignApi } from "./api/economyClient";
 import {
   createJetPreview,
   type JetPreviewHandle,
@@ -32,10 +40,64 @@ interface Props {
 export function Profile({
   progress,
   rank,
+  apiOnline,
+  apiToken,
   dashiCoins = 0,
+  onProgress,
   onNavigate,
 }: Props) {
   const [tab, setTab] = useState<Tab>("overview");
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
+
+  function startEdit() {
+    setDraft(progress.callsign);
+    setNameError(null);
+    setEditing(true);
+  }
+
+  const [avatarError, setAvatarError] = useState<string | null>(null);
+
+  /** Troca na hora; online, grava na conta e desfaz se o servidor recusar. */
+  async function chooseAvatar(id: number) {
+    const before = progress;
+    setAvatarError(null);
+    onProgress({ ...progress, avatarId: id });
+    if (!apiOnline || !apiToken) return;
+    try {
+      await saveAvatarApi(apiToken, id);
+    } catch {
+      onProgress(before);
+      setAvatarError("Não foi possível salvar o avatar. Tente novamente.");
+    }
+  }
+
+  async function saveCallsign(e: FormEvent) {
+    e.preventDefault();
+    const wanted = normalizeCallsign(draft);
+    if (!isValidCallsign(wanted)) {
+      setNameError("Callsign: 3 a 16 caracteres (letras, números, _ ou -).");
+      return;
+    }
+    if (wanted === progress.callsign) {
+      setEditing(false);
+      return;
+    }
+    setSaving(true);
+    setNameError(null);
+    try {
+      // Online: a conta é a fonte da verdade. Offline: só o progresso local.
+      const saved = apiOnline && apiToken ? await saveCallsignApi(apiToken, wanted) : wanted;
+      onProgress({ ...progress, callsign: saved });
+      setEditing(false);
+    } catch (err) {
+      setNameError(authErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }
   const jetCanvasRef = useRef<HTMLCanvasElement>(null);
   const jetPreviewRef = useRef<JetPreviewHandle | null>(null);
   const callsign = progress.callsign.toUpperCase();
@@ -131,6 +193,38 @@ export function Profile({
                 </div>
               </div>
 
+              <div
+                className="avatar-picker"
+                role="radiogroup"
+                aria-label="Escolher avatar"
+              >
+                {avatarIds().map((id) => {
+                  const on = id === progress.avatarId;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      title={avatarLabel(id)}
+                      className={`avatar-picker__item${on ? " is-on" : ""}`}
+                      data-sfx="select"
+                      onClick={() => {
+                        if (!on) void chooseAvatar(id);
+                      }}
+                    >
+                      <img src={avatarPublicPath(id)} alt={avatarLabel(id)} decoding="async" />
+                    </button>
+                  );
+                })}
+              </div>
+
+              {avatarError && (
+                <p className="op-callsign-edit__error" role="alert">
+                  {avatarError}
+                </p>
+              )}
+
               <div className="calling-card">
                 <div className="calling-card__art" aria-hidden="true" />
                 <div className="calling-card__body">
@@ -164,7 +258,66 @@ export function Profile({
               <header className="op-intel__head glitch-el">
                 <div>
                   <p className="op-intel__kicker">PILOTO ATIVO</p>
-                  <h2 className="op-intel__name">{callsign}</h2>
+                  {editing ? (
+                    <form className="op-callsign-edit" onSubmit={saveCallsign}>
+                      <label className="op-callsign-edit__label" htmlFor="profile-callsign">
+                        Novo callsign
+                      </label>
+                      <div className="op-callsign-edit__row">
+                        <input
+                          id="profile-callsign"
+                          className="op-callsign-edit__input"
+                          value={draft}
+                          maxLength={CALLSIGN_MAX}
+                          autoComplete="off"
+                          spellCheck={false}
+                          autoFocus
+                          disabled={saving}
+                          onChange={(ev) => setDraft(ev.target.value)}
+                          onKeyDown={(ev) => {
+                            if (ev.key === "Escape") setEditing(false);
+                          }}
+                        />
+                        <button
+                          type="submit"
+                          className="op-callsign-edit__btn is-primary"
+                          data-sfx="select"
+                          disabled={saving}
+                        >
+                          {saving ? "Salvando…" : "Salvar"}
+                        </button>
+                        <button
+                          type="button"
+                          className="op-callsign-edit__btn"
+                          disabled={saving}
+                          onClick={() => setEditing(false)}
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                      {nameError ? (
+                        <p className="op-callsign-edit__error" role="alert">
+                          {nameError}
+                        </p>
+                      ) : (
+                        <p className="op-callsign-edit__hint">
+                          3 a 16 caracteres: letras, números, _ ou -
+                        </p>
+                      )}
+                    </form>
+                  ) : (
+                    <div className="op-intel__name-row">
+                      <h2 className="op-intel__name">{callsign}</h2>
+                      <button
+                        type="button"
+                        className="op-callsign-edit__btn"
+                        data-sfx="select"
+                        onClick={startEdit}
+                      >
+                        Editar
+                      </button>
+                    </div>
+                  )}
                   <p className="op-intel__sub">
                     Pacific Islands · last light · sessão #186
                   </p>
