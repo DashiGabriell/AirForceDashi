@@ -5,8 +5,10 @@ import {
   normalizeLoadoutMap,
   normalizeOwnedAircraft,
   normalizeSelectedAircraft,
+  normalizeSettings,
   type FleetAircraftId,
   type LocalProgress,
+  type PlayerSettings,
 } from "@afd/game-core";
 import { Aircraft } from "@afd/shared-types";
 
@@ -32,6 +34,8 @@ export interface ApiSnapshot {
   mastery?: MasteryRow[];
   medals?: MedalRow[];
   operations?: OperationRow[];
+  /** Configurações salvas no perfil ({} = nunca salvou). */
+  settings?: Record<string, string | number | boolean>;
 }
 
 export interface ShopItem {
@@ -338,8 +342,29 @@ export function snapshotToProgress(
     tpUnlocked: prev?.tpUnlocked ?? 1,
     credits: snap.wallet.credits,
     xp: snap.progression.xp,
-    settings: prev?.settings ?? { ...DEFAULT_SETTINGS },
+    // O perfil manda; se nunca salvou no servidor, mantém as do aparelho
+    // (e o App envia essas para o perfil).
+    settings: hasServerSettings(snap)
+      ? normalizeSettings(snap.settings as Partial<PlayerSettings>)
+      : (prev?.settings ?? { ...DEFAULT_SETTINGS }),
   };
+}
+
+export function hasServerSettings(snap: ApiSnapshot): boolean {
+  return !!snap.settings && Object.keys(snap.settings).length > 0;
+}
+
+/** Salva as configurações no perfil do jogador (Supabase). */
+export async function saveSettingsApi(
+  token: string,
+  settings: PlayerSettings,
+): Promise<PlayerSettings> {
+  const res = await req<{ settings: Record<string, unknown> }>(
+    "/settings",
+    { method: "PUT", body: JSON.stringify({ settings }) },
+    token,
+  );
+  return normalizeSettings(res.settings as Partial<PlayerSettings>);
 }
 
 export async function grantMatchReward(

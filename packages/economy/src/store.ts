@@ -14,6 +14,7 @@ import type {
   TelemetryCounters,
   WalletTransaction,
 } from "./schemas";
+import type { PlayerSettingsBlob } from "./settings";
 import { levelFromXp, rankFromLevel } from "./xp";
 
 export const CURRENT_SEASON_ID = "s1_lake_dusk";
@@ -37,6 +38,8 @@ export class EconomyStore {
   medals = new Map<string, PlayerMedal[]>();
   /** playerId → season progress */
   seasons = new Map<string, PlayerSeason>();
+  /** playerId → configurações da tela Config (objeto plano, validado em settings.ts) */
+  settings = new Map<string, PlayerSettingsBlob>();
   /** mode → leaderboard entries */
   leaderboards = new Map<MatchMode, LeaderboardEntry[]>();
   /** playerId → period sets for distinct tracking */

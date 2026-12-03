@@ -52,6 +52,23 @@ describe("settings", () => {
     expect(s.masterVolume).toBe(1);
     expect(s.mouseSens).toBe(0.35);
   });
+
+  it("normalizes the profile options of the Config screen", () => {
+    const s = normalizeSettings({
+      shadows: "ultra" as never,
+      antiAliasing: "taa",
+      hudOpacity: 5,
+      invertY: "yes" as never,
+      language: "en",
+    });
+    expect(s.shadows).toBe("medium");
+    expect(s.antiAliasing).toBe("taa");
+    expect(s.hudOpacity).toBe(40);
+    expect(s.invertY).toBe(false);
+    expect(s.language).toBe("en");
+    // Round-trip através do JSON da API mantém tudo.
+    expect(normalizeSettings(JSON.parse(JSON.stringify(s)))).toEqual(s);
+  });
 });
 
 describe("progress economy stub", () => {

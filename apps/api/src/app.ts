@@ -218,6 +218,26 @@ export function createApiApp(
     }
   });
 
+  /** Configurações da tela Config: o cliente manda o objeto inteiro. */
+  app.put("/settings", async (c) => {
+    try {
+      const playerId = await resolvePlayer(c.req.header("Authorization"));
+      const body = await c.req.json().catch(() => null);
+      const settings = eco.setSettings(playerId, body?.settings);
+      if (persist) {
+        try {
+          await persist.persistSettings(eco.store, playerId);
+        } catch (e) {
+          console.error("[afd-api] supabase settings persist failed", e);
+          return c.json({ error: "persist_failed" }, 503);
+        }
+      }
+      return c.json({ settings });
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
   app.get("/wallet", async (c) => {
     try {
       const playerId = await resolvePlayer(c.req.header("Authorization"));

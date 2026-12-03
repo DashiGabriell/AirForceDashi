@@ -7,6 +7,7 @@ import {
   normalizeEmail,
 } from "./credentials";
 import { defaultFlags } from "./flags";
+import { sanitizeSettings, type PlayerSettingsBlob } from "./settings";
 import {
   DC_PACKS,
   PASS_OFFERS,
@@ -157,8 +158,18 @@ export class EconomyService {
       medals: this.listMedals(playerId),
       operations: this.listOperations(playerId),
       season: this.getSeasonSnapshot(playerId),
+      settings: this.store.settings.get(playerId) ?? {},
       flags: this.flags,
     };
+  }
+
+  /** Substitui as configurações do jogador (a tela manda o objeto inteiro). */
+  setSettings(playerId: string, raw: unknown): PlayerSettingsBlob {
+    if (!this.store.accounts.has(playerId)) throw new EconomyError("not_found", 404);
+    const settings = sanitizeSettings(raw);
+    if (!settings) throw new EconomyError("invalid_settings", 400);
+    this.store.settings.set(playerId, settings);
+    return settings;
   }
 
   grantMatchReward(playerId: string, input: GrantMatchInput) {

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  DEFAULT_SETTINGS,
   FLARE_MODE_LABEL,
   avatarPublicPath,
   updateSettings,
@@ -58,15 +59,6 @@ export function Settings({
   const registered = account.email !== null;
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [cat, setCat] = useState<Cat>("audio");
-  const [invertY, setInvertY] = useState(false);
-  const [shadows, setShadows] = useState<"OFF" | "MED" | "HIGH">("MED");
-  const [aa, setAa] = useState<"OFF" | "FXAA" | "TAA">("FXAA");
-  const [vsync, setVsync] = useState(true);
-  const [motionBlur, setMotionBlur] = useState(false);
-  const [hudOpacity, setHudOpacity] = useState(90);
-  const [dmgNumbers, setDmgNumbers] = useState(true);
-  const [glitch, setGlitch] = useState(true);
-  const [lang, setLang] = useState<"PT-BR" | "EN">("PT-BR");
 
   const patch = (partial: Parameters<typeof updateSettings>[1]) => {
     const next = updateSettings(progress, partial);
@@ -252,7 +244,7 @@ export function Settings({
                 <span className="cfg-row__desc">Mouse look</span>
               </div>
               <div className="cfg-row__control">
-                <Toggle on={invertY} onToggle={() => setInvertY((v) => !v)} />
+                <Toggle on={s.invertY} onToggle={() => patch({ invertY: !s.invertY })} />
               </div>
             </div>
 
@@ -432,15 +424,21 @@ export function Settings({
               </div>
               <div className="cfg-row__control">
                 <div className="settings__row">
-                  {(["OFF", "MED", "HIGH"] as const).map((v) => (
+                  {(
+                    [
+                      ["off", "OFF"],
+                      ["medium", "MED"],
+                      ["high", "HIGH"],
+                    ] as const
+                  ).map(([v, label]) => (
                     <button
                       key={v}
                       type="button"
-                      className={shadows === v ? "chip chip--on" : "chip"}
+                      className={s.shadows === v ? "chip chip--on" : "chip"}
                       data-sfx="select"
-              onClick={() => setShadows(v)}
+                      onClick={() => patch({ shadows: v })}
                     >
-                      {v}
+                      {label}
                     </button>
                   ))}
                 </div>
@@ -452,15 +450,15 @@ export function Settings({
               </div>
               <div className="cfg-row__control">
                 <div className="settings__row">
-                  {(["OFF", "FXAA", "TAA"] as const).map((v) => (
+                  {(["off", "fxaa", "taa"] as const).map((v) => (
                     <button
                       key={v}
                       type="button"
-                      className={aa === v ? "chip chip--on" : "chip"}
+                      className={s.antiAliasing === v ? "chip chip--on" : "chip"}
                       data-sfx="select"
-              onClick={() => setAa(v)}
+                      onClick={() => patch({ antiAliasing: v })}
                     >
-                      {v}
+                      {v.toUpperCase()}
                     </button>
                   ))}
                 </div>
@@ -471,7 +469,7 @@ export function Settings({
                 <span>VSync</span>
               </div>
               <div className="cfg-row__control">
-                <Toggle on={vsync} onToggle={() => setVsync((v) => !v)} />
+                <Toggle on={s.vsync} onToggle={() => patch({ vsync: !s.vsync })} />
               </div>
             </div>
             <div className="cfg-row">
@@ -480,8 +478,8 @@ export function Settings({
               </div>
               <div className="cfg-row__control">
                 <Toggle
-                  on={motionBlur}
-                  onToggle={() => setMotionBlur((v) => !v)}
+                  on={s.motionBlur}
+                  onToggle={() => patch({ motionBlur: !s.motionBlur })}
                 />
               </div>
             </div>
@@ -539,10 +537,10 @@ export function Settings({
                   type="range"
                   min={40}
                   max={100}
-                  value={hudOpacity}
-                  onChange={(e) => setHudOpacity(Number(e.target.value))}
+                  value={s.hudOpacity}
+                  onChange={(e) => patch({ hudOpacity: Number(e.target.value) })}
                 />
-                <span className="cfg-val">{hudOpacity}</span>
+                <span className="cfg-val">{s.hudOpacity}</span>
               </div>
             </div>
             <div className="cfg-row">
@@ -551,8 +549,8 @@ export function Settings({
               </div>
               <div className="cfg-row__control">
                 <Toggle
-                  on={dmgNumbers}
-                  onToggle={() => setDmgNumbers((v) => !v)}
+                  on={s.damageNumbers}
+                  onToggle={() => patch({ damageNumbers: !s.damageNumbers })}
                 />
               </div>
             </div>
@@ -562,7 +560,10 @@ export function Settings({
                 <span className="cfg-row__desc">Transição de telas</span>
               </div>
               <div className="cfg-row__control">
-                <Toggle on={glitch} onToggle={() => setGlitch((v) => !v)} />
+                <Toggle
+                  on={s.screenGlitch}
+                  onToggle={() => patch({ screenGlitch: !s.screenGlitch })}
+                />
               </div>
             </div>
             <div className="cfg-row">
@@ -571,15 +572,15 @@ export function Settings({
               </div>
               <div className="cfg-row__control">
                 <div className="settings__row">
-                  {(["PT-BR", "EN"] as const).map((v) => (
+                  {(["pt-BR", "en"] as const).map((v) => (
                     <button
                       key={v}
                       type="button"
-                      className={lang === v ? "chip chip--on" : "chip"}
+                      className={s.language === v ? "chip chip--on" : "chip"}
                       data-sfx="select"
-              onClick={() => setLang(v)}
+                      onClick={() => patch({ language: v })}
                     >
-                      {v}
+                      {v.toUpperCase()}
                     </button>
                   ))}
                 </div>
@@ -622,6 +623,10 @@ export function Settings({
                 <li>
                   <span>Save</span>
                   <strong>{account.online ? "online" : "offline"}</strong>
+                </li>
+                <li>
+                  <span>Configurações</span>
+                  <strong>{account.online ? "salvas no perfil" : "só neste aparelho"}</strong>
                 </li>
                 <li>
                   <span>Build</span>
@@ -705,7 +710,12 @@ export function Settings({
       </main>
 
       <footer className="cfg-dock">
-        <button type="button" className="btn btn--ghost btn--sm" data-sfx="select">
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm"
+          data-sfx="select"
+          onClick={() => patch({ ...DEFAULT_SETTINGS })}
+        >
           Restaurar padrão
         </button>
         <div className="cfg-dock__right">

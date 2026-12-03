@@ -51,6 +51,50 @@ describe("API routes", () => {
     expect(me.status).toBe(200);
   });
 
+  it("saves settings in the profile and returns them in /me", async () => {
+    const { app } = testApp();
+    const auth = await app.request("/auth/guest", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ callsign: "CFG-1" }),
+    });
+    const { token } = (await auth.json()) as { token: string };
+    const headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
+
+    const fresh = (await (await app.request("/me", { headers })).json()) as {
+      settings: Record<string, unknown>;
+    };
+    expect(fresh.settings).toEqual({});
+
+    const settings = { masterVolume: 0.4, invertY: true, language: "en", hudOpacity: 70 };
+    const put = await app.request("/settings", {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ settings }),
+    });
+    expect(put.status).toBe(200);
+
+    const me = (await (await app.request("/me", { headers })).json()) as {
+      settings: Record<string, unknown>;
+    };
+    expect(me.settings).toEqual(settings);
+
+    for (const bad of [null, [], { nested: { a: 1 } }, { "bad key": 1 }, { s: "x".repeat(33) }]) {
+      const res = await app.request("/settings", {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({ settings: bad }),
+      });
+      expect(res.status).toBe(400);
+    }
+    const noAuth = await app.request("/settings", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ settings }),
+    });
+    expect(noAuth.status).toBe(401);
+  });
+
   it("shop catalog has 10–15 credit items", async () => {
     const { app } = testApp();
     const res = await app.request("/shop/catalog");

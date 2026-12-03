@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   currentLoadout,
   DEFAULT_PROGRESS,
@@ -10,6 +10,7 @@ import {
   type LocalProgress,
   type MapId as MapIdValue,
   type PlayerSettings,
+  settingsKey,
 } from "@afd/game-core";
 import {
   clearApiToken,
@@ -17,6 +18,8 @@ import {
   loadApiToken,
   restoreLocalProgress,
   restoreSession,
+  hasServerSettings,
+  saveSettingsApi,
   snapshotToProgress,
   startGuestSession,
   stashLocalProgress,
@@ -118,6 +121,29 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen]);
 
+  /** Última versão das configurações confirmada no perfil (null = enviar). */
+  const syncedSettings = useRef<string | null>(null);
+
+  // Configurações → perfil do jogador (Supabase). O aparelho salva na hora
+  // (updateProgress); o perfil recebe depois de uma pausa, para um slider
+  // arrastado virar uma chamada só.
+  useEffect(() => {
+    if (!apiToken || !apiOnline) return;
+    const key = settingsKey(progress.settings);
+    if (key === syncedSettings.current) return;
+    const settings = progress.settings;
+    const timer = setTimeout(() => {
+      saveSettingsApi(apiToken, settings)
+        .then(() => {
+          syncedSettings.current = key;
+        })
+        .catch((e) => {
+          console.warn("[afd] configurações não salvas no perfil", e);
+        });
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [apiToken, apiOnline, progress.settings]);
+
   const refreshOpsBadge = useCallback(async (token: string | null) => {
     if (!token) {
       setOpsReady(0);
@@ -142,7 +168,11 @@ export function App() {
       setRank(snapshot.progression.rank);
       setLevel(snapshot.progression.level);
       setDashiCoins(snapshot.wallet.dashiCoins);
-      updateProgress(snapshotToProgress(snapshot, base));
+      const next = snapshotToProgress(snapshot, base);
+      // Perfil já tem configurações: estão em dia. Senão, a sincronização abaixo
+      // envia as do aparelho para o perfil.
+      syncedSettings.current = hasServerSettings(snapshot) ? settingsKey(next.settings) : null;
+      updateProgress(next);
       void refreshOpsBadge(token);
     },
     [updateProgress, refreshOpsBadge],

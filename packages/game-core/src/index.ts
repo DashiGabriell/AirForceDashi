@@ -252,7 +252,11 @@ export {
   DEFAULT_SETTINGS,
   internalHeightForQuality,
   normalizeSettings,
+  settingsKey,
+  type AntiAliasing,
+  type GameLanguage,
   type PlayerSettings,
+  type ShadowQuality,
 } from "./progress/settings";
 export {
   previewReward,

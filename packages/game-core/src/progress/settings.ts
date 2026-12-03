@@ -15,6 +15,38 @@ export interface PlayerSettings {
   mouseSens: number;
   /** Flare dump: X manual / auto inbound / both. */
   flareMode: FlareMode;
+  /** Inverte o eixo Y do mouse look. */
+  invertY: boolean;
+  shadows: ShadowQuality;
+  antiAliasing: AntiAliasing;
+  vsync: boolean;
+  motionBlur: boolean;
+  /** Opacidade do HUD em % (40–100). */
+  hudOpacity: number;
+  damageNumbers: boolean;
+  /** Glitch na transição de telas. */
+  screenGlitch: boolean;
+  language: GameLanguage;
+}
+
+export type ShadowQuality = "off" | "medium" | "high";
+export type AntiAliasing = "off" | "fxaa" | "taa";
+export type GameLanguage = "pt-BR" | "en";
+
+const SHADOWS: readonly ShadowQuality[] = ["off", "medium", "high"];
+const AA_MODES: readonly AntiAliasing[] = ["off", "fxaa", "taa"];
+const LANGUAGES: readonly GameLanguage[] = ["pt-BR", "en"];
+
+function pick<T extends string>(v: unknown, allowed: readonly T[], fallback: T): T {
+  return typeof v === "string" && (allowed as readonly string[]).includes(v) ? (v as T) : fallback;
+}
+
+function bool(v: unknown, fallback: boolean): boolean {
+  return typeof v === "boolean" ? v : fallback;
+}
+
+function num(v: unknown, fallback: number): number {
+  return typeof v === "number" && Number.isFinite(v) ? v : fallback;
 }
 
 export const DEFAULT_SETTINGS: PlayerSettings = {
@@ -26,6 +58,15 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
   fightMusicVolume: 0.55,
   mouseSens: 1,
   flareMode: "manual",
+  invertY: false,
+  shadows: "medium",
+  antiAliasing: "fxaa",
+  vsync: true,
+  motionBlur: false,
+  hudOpacity: 90,
+  damageNumbers: true,
+  screenGlitch: true,
+  language: "pt-BR",
 };
 
 export function internalHeightForQuality(q: QualityProfile): number {
@@ -45,22 +86,35 @@ export function clamp01(v: number): number {
   return Math.min(1, Math.max(0, v));
 }
 
-export function normalizeSettings(partial?: Partial<PlayerSettings>): PlayerSettings {
-  const q = partial?.quality;
+/**
+ * Aceita qualquer coisa (localStorage antigo, resposta da API) e devolve
+ * configurações completas e dentro dos limites.
+ */
+export function normalizeSettings(partial?: Partial<PlayerSettings> | null): PlayerSettings {
+  const p = (partial ?? {}) as Partial<Record<keyof PlayerSettings, unknown>>;
+  const d = DEFAULT_SETTINGS;
   return {
-    quality:
-      q === "low" || q === "medium" || q === "high" || q === "ultra" ? q : "medium",
-    masterVolume: clamp01(partial?.masterVolume ?? DEFAULT_SETTINGS.masterVolume),
-    sfxVolume: clamp01(partial?.sfxVolume ?? DEFAULT_SETTINGS.sfxVolume),
-    musicVolume: clamp01(partial?.musicVolume ?? DEFAULT_SETTINGS.musicVolume),
-    fightMusicEnabled:
-      typeof partial?.fightMusicEnabled === "boolean"
-        ? partial.fightMusicEnabled
-        : DEFAULT_SETTINGS.fightMusicEnabled,
-    fightMusicVolume: clamp01(
-      partial?.fightMusicVolume ?? DEFAULT_SETTINGS.fightMusicVolume,
-    ),
-    mouseSens: Math.min(2, Math.max(0.35, partial?.mouseSens ?? 1)),
-    flareMode: normalizeFlareMode(partial?.flareMode ?? DEFAULT_SETTINGS.flareMode),
+    quality: pick(p.quality, ["low", "medium", "high", "ultra"] as const, d.quality),
+    masterVolume: clamp01(num(p.masterVolume, d.masterVolume)),
+    sfxVolume: clamp01(num(p.sfxVolume, d.sfxVolume)),
+    musicVolume: clamp01(num(p.musicVolume, d.musicVolume)),
+    fightMusicEnabled: bool(p.fightMusicEnabled, d.fightMusicEnabled),
+    fightMusicVolume: clamp01(num(p.fightMusicVolume, d.fightMusicVolume)),
+    mouseSens: Math.min(2, Math.max(0.35, num(p.mouseSens, d.mouseSens))),
+    flareMode: normalizeFlareMode((p.flareMode as FlareMode | undefined) ?? d.flareMode),
+    invertY: bool(p.invertY, d.invertY),
+    shadows: pick(p.shadows, SHADOWS, d.shadows),
+    antiAliasing: pick(p.antiAliasing, AA_MODES, d.antiAliasing),
+    vsync: bool(p.vsync, d.vsync),
+    motionBlur: bool(p.motionBlur, d.motionBlur),
+    hudOpacity: Math.round(Math.min(100, Math.max(40, num(p.hudOpacity, d.hudOpacity)))),
+    damageNumbers: bool(p.damageNumbers, d.damageNumbers),
+    screenGlitch: bool(p.screenGlitch, d.screenGlitch),
+    language: pick(p.language, LANGUAGES, d.language),
   };
+}
+
+/** Comparação estável (para saber se há algo novo a enviar). */
+export function settingsKey(s: PlayerSettings): string {
+  return JSON.stringify(normalizeSettings(s));
 }

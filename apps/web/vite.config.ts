@@ -23,6 +23,7 @@ export default defineConfig({
     proxy: {
       "/auth": "http://localhost:8787",
       "/me": "http://localhost:8787",
+      "/settings": "http://localhost:8787",
       "/wallet": "http://localhost:8787",
       "/rewards": "http://localhost:8787",
       "/hangar": "http://localhost:8787",

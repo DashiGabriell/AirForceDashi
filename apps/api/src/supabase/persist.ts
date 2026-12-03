@@ -10,7 +10,7 @@ import type {
   TelemetryCounters,
   WalletTransaction,
 } from "@afd/economy";
-import { EconomyStore } from "@afd/economy";
+import { EconomyStore, sanitizeSettings } from "@afd/economy";
 import type { AfdSupabase } from "./client";
 
 type OpSetsBlob = {
@@ -22,6 +22,19 @@ type OpSetsBlob = {
 
 export class SupabaseEconomyPersist {
   constructor(private readonly db: AfdSupabase) {}
+
+  /**
+   * Grava só a coluna settings. O upsert com colunas parciais não mexe no resto
+   * do blob (e persistPlayer não envia settings, então também não a apaga).
+   */
+  async persistSettings(store: EconomyStore, playerId: string): Promise<void> {
+    const { error } = await this.db.from("afd_player_blob").upsert({
+      player_id: playerId,
+      settings: store.settings.get(playerId) ?? {},
+      updated_at: new Date().toISOString(),
+    });
+    if (error) throw new Error(`persist_settings: ${error.message}`);
+  }
 
   async hydrateByToken(store: EconomyStore, token: string): Promise<string | null> {
     return this.hydrateAccount(store, "token", token);
@@ -148,6 +161,9 @@ export class SupabaseEconomyPersist {
     for (const id of (blob?.grant_ids as string[] | null) ?? []) {
       store.grantIds.add(id);
     }
+
+    const settings = sanitizeSettings(blob?.settings);
+    if (settings) store.settings.set(playerId, settings);
 
     const opSets = blob?.op_sets as OpSetsBlob | null;
     if (opSets) {
