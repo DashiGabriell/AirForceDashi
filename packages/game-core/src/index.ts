@@ -48,6 +48,9 @@ export {
 export {
   emptyInput,
   KeyboardFlightInput,
+  TOUCH_FIRE_CODE,
+  WEAPON_WHEEL_NOTCH,
+  WEAPON_WHEEL_GAP_MS,
   type FlightInput,
 } from "./input";
 export {
@@ -122,6 +125,56 @@ export {
   type AimSampleOpts,
 } from "./combat/MissilePool";
 export {
+  GunSystem,
+  gunCombatFor,
+  gunTargetMult,
+  gunLeadPoint,
+  segmentPointDist,
+  GUN_DROP,
+  GUN_CONVERGENCE,
+  GUN_REARM_DELAY,
+  GUN_REARM_RATE,
+  GUN_TARGET_MULT,
+  type GunCombatProfile,
+  type GunPacket,
+  type GunImpact,
+  type GunBox,
+  type GunTargetKind,
+} from "./combat/GunSystem";
+export * from "./combat/gunMounts";
+export {
+  GUNS,
+  AIRCRAFT_GUN,
+  GUN_DPS_K,
+  GUN_DPS_MIN,
+  GUN_DPS_MAX,
+  GUN_DPS_A10_CAP,
+  aircraftGun,
+  gunById,
+  gunForAircraft,
+  gunRoundsPerSecond,
+  gunMagazineSeconds,
+  gunThrowWeight,
+  gunDps,
+  gunDamagePerRound,
+  gunHitRadiusMult,
+  type GunId,
+  type GunDef,
+  type GunSoundId,
+  type AircraftGun,
+} from "./progress/guns";
+export {
+  GUN_AMMO,
+  GUN_AMMO_NAMES,
+  DEFAULT_GUN_AMMO,
+  gunAmmoById,
+  ammoForGun,
+  gunAmmoName,
+  isGunAmmoCompatible,
+  type GunAmmoId,
+  type GunAmmoDef,
+} from "./progress/gunAmmo";
+export {
   CountermeasureSystem,
   FLARE_MAX,
   FLARE_MODE_LABEL,
@@ -180,6 +233,7 @@ export {
   currentLoadout,
   setAaWeapon,
   setAgWeapon,
+  setGunAmmo,
   DEFAULT_PROGRESS,
   F15_UNLOCK_COST,
   FLEET,
@@ -216,6 +270,7 @@ export {
   normalizeAircraftLoadout,
   normalizeLoadoutMap,
   loadoutForAircraft,
+  normalizeGunAmmo,
   type WeaponRole,
   type WeaponCategory,
   type WeaponDef,

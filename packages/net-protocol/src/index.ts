@@ -9,7 +9,7 @@
  */
 
 /** Bump on any breaking change; server refuses mismatched clients. */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 /** Fixed simulation rate shared by client prediction and the server loop. */
 export const SIM_HZ = 30;
@@ -35,6 +35,8 @@ export const Btn = {
   FIRE: 1 << 2,
   FLARE: 1 << 3,
   BARREL_ROLL: 1 << 4,
+  /** Cannon trigger held (cannon selected). Sent on every frame it is held. */
+  GUN: 1 << 5,
 } as const;
 
 /**
@@ -74,6 +76,8 @@ export const JetFlag = {
   PROTECTED: 1 << 4,
   /** The lock in {@link JetSnapshot.lockId} is complete (a shot will guide). */
   LOCKED: 1 << 5,
+  /** The cannon fired on this tick: draw muzzle flash and tracers on this jet. */
+  GUN: 1 << 6,
 } as const;
 
 /** Replicated jet state. Orientation is a unit quaternion (x, y, z, w). */
@@ -113,6 +117,8 @@ export interface JetSnapshot {
   lockId: PlayerId;
   /** 0..1 lock progress on {@link lockId}. */
   lockProgress: number;
+  /** Cannon rounds left (0 on jets without a gun). */
+  gunAmmo: number;
 }
 
 /** A live missile. `target` is "" for an unguided (dumb-fire) shot. */
@@ -132,7 +138,10 @@ export interface MissileSnapshot {
 export interface KillEvent {
   killerId: PlayerId | null;
   victimId: PlayerId;
-  /** Weapon id from the killer's loadout ("" when there is no killer). */
+  /**
+   * Weapon id from the killer's loadout ("" when there is no killer). Cannon
+   * kills use `gun:<gunId>` (e.g. `gun:m61a2`).
+   */
   weaponId: string;
   /** Match time in seconds. */
   time: number;
@@ -175,6 +184,8 @@ export type ClientMessage =
       /** Loadout ids: the server needs them for the same handling the client flies. */
       aaWeaponId: string;
       agWeaponId: string;
+      /** Cannon ammunition id ("" on jets without a gun). */
+      gunAmmoId: string;
       /** Pilot portrait (0..5). Optional: older clients leave it out. */
       avatarId?: number;
     }
@@ -185,6 +196,7 @@ export type ClientMessage =
       skinId: string;
       aaWeaponId: string;
       agWeaponId: string;
+      gunAmmoId: string;
       avatarId: number;
     }
   | { t: "create"; teamSize: TeamSize }
@@ -275,7 +287,9 @@ export type ServerMessage =
   | { t: "error"; code: ErrorCode; message?: string }
   | { t: "kill"; kill: KillEvent }
   | { t: "end"; result: MatchResult }
-  | { t: "reward"; reward: MatchReward };
+  | { t: "reward"; reward: MatchReward }
+  /** Your cannon hit `target` for `dmg` health (shooter only, throttled). */
+  | { t: "hit"; target: PlayerId; dmg: number };
 
 // ── Encoding ─────────────────────────────────────────────────────────────
 
@@ -293,8 +307,9 @@ type PackedJet = [
   number,
   number, number, number, number, number,
   string, number,
+  number,
 ];
-const PACKED_JET_LEN = 24;
+const PACKED_JET_LEN = 25;
 /** Indexes of the string fields in a packed jet. */
 const PACKED_JET_STRINGS = new Set([0, 22]);
 
@@ -309,6 +324,7 @@ function packJet(j: JetSnapshot): PackedJet {
     j.flags,
     j.missiles, j.flares, r2(j.respawn), j.kills, j.deaths,
     j.lockId, r2(j.lockProgress),
+    j.gunAmmo,
   ];
 }
 
@@ -328,6 +344,7 @@ function unpackJet(a: unknown): JetSnapshot | null {
     flags: n[16],
     missiles: n[17], flares: n[18], respawn: n[19], kills: n[20], deaths: n[21],
     lockId: n[22], lockProgress: n[23],
+    gunAmmo: n[24],
   };
 }
 
@@ -417,6 +434,11 @@ function avatarIdOf(v: unknown): number {
   return Math.min(MAX_AVATAR_ID, Math.max(0, Math.trunc(v)));
 }
 
+/** Cannon ammo id: short string; anything else is "" (the server checks it). */
+function gunAmmoIdOf(v: unknown): string {
+  return typeof v === "string" ? v.slice(0, 16) : "";
+}
+
 /**
  * Parse an untrusted client frame. Returns null for anything malformed;
  * the server answers `bad_message` and may drop the socket.
@@ -446,6 +468,7 @@ export function decodeClient(raw: string): ClientMessage | null {
         skinId: m.skinId.slice(0, 32),
         aaWeaponId: m.aaWeaponId.slice(0, 48),
         agWeaponId: m.agWeaponId.slice(0, 48),
+        gunAmmoId: gunAmmoIdOf(m.gunAmmoId),
         avatarId: avatarIdOf(m.avatarId),
       };
     case "loadout":
@@ -457,6 +480,7 @@ export function decodeClient(raw: string): ClientMessage | null {
         skinId: m.skinId.slice(0, 32),
         aaWeaponId: m.aaWeaponId.slice(0, 48),
         agWeaponId: m.agWeaponId.slice(0, 48),
+        gunAmmoId: gunAmmoIdOf(m.gunAmmoId),
         avatarId: avatarIdOf(m.avatarId),
       };
     case "create":

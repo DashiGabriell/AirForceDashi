@@ -149,6 +149,17 @@ export class AntiDroneCourse {
     return false;
   }
 
+  /** Cannon kill: damage was accumulated by the caller (docs canhão §7 Fase 7). */
+  killDrone(id: number): boolean {
+    if (!this.state.active || this.finished) return false;
+    const d = this.state.drones.find((x) => x.id === id && x.alive);
+    if (!d) return false;
+    d.alive = false;
+    this.state.kills += 1;
+    this.checkWin();
+    return true;
+  }
+
   tryBlast(x: number, y: number, z: number, radius = 16): number {
     if (!this.state.active || this.finished) return 0;
     let n = 0;

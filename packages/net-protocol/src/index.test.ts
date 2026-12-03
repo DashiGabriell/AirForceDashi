@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   Btn,
+  JetFlag,
+  PROTOCOL_VERSION,
   decodeClient,
   decodeServer,
   encodeClient,
@@ -36,6 +38,7 @@ const jet: JetSnapshot = {
   deaths: 1,
   lockId: "p2",
   lockProgress: 0.666,
+  gunAmmo: 412,
 };
 
 describe("net-protocol", () => {
@@ -67,6 +70,7 @@ describe("net-protocol", () => {
     expect(j.kills).toBe(2);
     expect(j.lockId).toBe("p2");
     expect(j.lockProgress).toBeCloseTo(0.67, 2);
+    expect(j.gunAmmo).toBe(412);
     expect(msg.snap.missiles).toEqual([
       { id: 9, owner: "p1", target: "p2", px: 1.23, py: 2, pz: 3, vx: 10, vy: 0, vz: -1300.44 },
     ]);
@@ -121,6 +125,7 @@ describe("net-protocol", () => {
       skinId: "factory",
       aaWeaponId: "",
       agWeaponId: "",
+      gunAmmoId: "",
     };
     expect(decodeClient(JSON.stringify({ ...base, avatarId: 4 }))).toMatchObject({ avatarId: 4 });
     expect(decodeClient(JSON.stringify(base))).toMatchObject({ avatarId: 0 });
@@ -168,13 +173,43 @@ describe("net-protocol", () => {
         skinId: "factory",
         aaWeaponId: "aim-9-sidewinder",
         agWeaponId: "jdam",
+        gunAmmoId: "hei",
       }),
     );
-    expect(hello).toMatchObject({ t: "hello", callsign: "A-VERY-LONG-CALL", aircraft: 3 });
+    expect(hello).toMatchObject({
+      t: "hello",
+      callsign: "A-VERY-LONG-CALL",
+      aircraft: 3,
+      gunAmmoId: "hei",
+    });
     expect(decodeClient(JSON.stringify({ t: "join", code: "ab3cdzz" }))).toEqual({
       t: "join",
       code: "AB3CD",
     });
+  });
+
+  it("carries the cannon: GUN button, GUN flag, ammo id and hit event", () => {
+    const raw = encodeClient({
+      t: "input",
+      frames: [{ seq: 1, bank: 0, pitch: 0, buttons: Btn.GUN | Btn.FIRE }],
+    });
+    const back = decodeClient(raw);
+    expect(back).toEqual({
+      t: "input",
+      frames: [{ seq: 1, bank: 0, pitch: 0, buttons: Btn.GUN | Btn.FIRE }],
+    });
+    expect(JetFlag.GUN & (JetFlag.LOCKED | JetFlag.PROTECTED | JetFlag.DEAD)).toBe(0);
+    // A hello without an ammo id (or with junk) decodes to "": the server checks it.
+    const noAmmo = decodeClient(
+      JSON.stringify({
+        t: "hello", v: PROTOCOL_VERSION, token: null, callsign: "A", aircraft: 0,
+        skinId: "factory", aaWeaponId: "", agWeaponId: "", gunAmmoId: 7,
+      }),
+    );
+    expect(noAmmo).toMatchObject({ gunAmmoId: "" });
+    const hit = { t: "hit" as const, target: "p2", dmg: 0.25 };
+    expect(decodeServer(encodeServer(hit))).toEqual(hit);
+    expect(PROTOCOL_VERSION).toBe(4);
   });
 
   it("makes readable room codes", () => {

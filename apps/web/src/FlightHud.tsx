@@ -24,7 +24,12 @@ import {
   type RwrLevel,
   type TargetPracticeState,
 } from "@afd/game-core";
-import type { AimHudState, JetPose, RadarHudContact } from "@afd/game-render";
+import type {
+  AimHudState,
+  JetPose,
+  RadarHudContact,
+  WeaponHudState,
+} from "@afd/game-render";
 import { CockpitOverlay } from "./CockpitOverlay";
 
 const ALT_WARN_LABEL: Record<Exclude<AltWarnLevel, "none">, string> = {
@@ -53,6 +58,8 @@ interface Props {
   /** Hostile paint / inbound seeker. */
   rwrLevel?: RwrLevel;
   aimHud?: AimHudState | null;
+  /** Selected weapon + gun (box above the radar, gun reticle). */
+  weapon?: WeaponHudState | null;
   /** Free-flight radar contacts (POIs + traffic). */
   radarContacts?: RadarHudContact[] | null;
   /** Map-specific coast outlines for the free-flight radar; null = Pacific defaults. */
@@ -656,13 +663,18 @@ function AimOverlay({
   missilesReady,
   vspeed,
   afterburner,
+  weapon = null,
 }: {
   aim: AimHudState;
   view: Cam;
   missilesReady: number;
   vspeed: number;
   afterburner: boolean;
+  weapon?: WeaponHudState | null;
 }) {
+  const gunMode = weapon?.selected === "gun";
+  const now = performance.now();
+  const hitMarker = !!weapon && now - weapon.hitAt < 180;
   const col = aim.inDlz ? HUD : aim.ready ? HUD_WARN : HUD_BAD;
   const flash =
     aim.inDlz &&
@@ -679,7 +691,7 @@ function AimOverlay({
     void t;
   }
 
-  const showWeapon = !aim.raceMode && view !== Cam.REAR && aim.valid;
+  const showWeapon = !aim.raceMode && view !== Cam.REAR && aim.valid && !gunMode;
   const showFpm = aim.fpm.on && view !== Cam.REAR;
   const showBore =
     !aim.raceMode &&
@@ -712,6 +724,13 @@ function AimOverlay({
   const lockBlinkOn =
     (locked || acquiring) &&
     Math.floor(Date.now() / lockBlinkMs) % 2 === 0;
+  const gunSt = !weapon
+    ? ""
+    : weapon.ammo <= 0
+      ? "EMPTY"
+      : weapon.reticle && !weapon.reticle.inRange
+        ? "RANGE"
+        : "RDY";
   const st = locked
     ? "LOCK"
     : acquiring
@@ -732,8 +751,11 @@ function AimOverlay({
         : aim.ready
           ? HUD_WARN
           : HUD_BAD;
-  const modeLabel =
-    locked || acquiring
+  const modeLabel = gunMode
+    ? weapon?.reticle?.lead
+      ? "GUN LCOS"
+      : "GUN"
+    : locked || acquiring
       ? aim.lock.kind === "aa"
         ? "A/A LOCK"
         : "A/G LOCK"
@@ -905,6 +927,33 @@ function AimOverlay({
           </>
         ) : null}
 
+        {gunMode && weapon?.reticle?.on && !aim.raceMode && view !== Cam.REAR ? (
+          <GunReticle r={weapon.reticle} empty={weapon.ammo <= 0} />
+        ) : null}
+
+        {hitMarker && view !== Cam.REAR ? (
+          <g stroke={HUD_BAD} strokeWidth={2}>
+            {[
+              [-1, -1],
+              [1, -1],
+              [-1, 1],
+              [1, 1],
+            ].map(([dx, dy]) => {
+              const cx = weapon?.reticle?.on ? weapon.reticle.x : aim.bore.x;
+              const cy = weapon?.reticle?.on ? weapon.reticle.y : aim.bore.y;
+              return (
+                <line
+                  key={`${dx}${dy}`}
+                  x1={cx + dx! * 7}
+                  y1={cy + dy! * 7}
+                  x2={cx + dx! * 14}
+                  y2={cy + dy! * 14}
+                />
+              );
+            })}
+          </g>
+        ) : null}
+
         {showLock ? (
           <g stroke={lockCol} fill="none">
             <polygon
@@ -967,7 +1016,7 @@ function AimOverlay({
         ) : null}
       </svg>
 
-      {(showWeapon && aim.ready) || locked || acquiring ? (
+      {!gunMode && ((showWeapon && aim.ready) || locked || acquiring) ? (
         <svg className="fhud__dlz" viewBox="0 0 48 190" aria-hidden>
           <line
             x1={dlzX}
@@ -1024,10 +1073,119 @@ function AimOverlay({
       {showStatus ? (
         <div className="fhud__weapon">
           <div>{modeLabel}</div>
-          <div style={{ color: stCol }}>{`MSL ${missilesReady}  ${st}`}</div>
+          {gunMode && weapon ? (
+            <div style={{ color: weapon.ammo > 0 ? HUD : HUD_BAD }}>
+              {`GUN ${weapon.ammo}  ${gunSt}`}
+            </div>
+          ) : (
+            <div style={{ color: stCol }}>{`MSL ${missilesReady}  ${st}`}</div>
+          )}
         </div>
       ) : null}
     </>
+  );
+}
+
+/** Gun pipper: lead circle on a target, or a cross at the convergence point. */
+function GunReticle({
+  r,
+  empty,
+}: {
+  r: NonNullable<WeaponHudState["reticle"]>;
+  empty: boolean;
+}) {
+  const col = empty ? HUD_BAD : r.inRange ? HUD : HUD_WARN;
+  if (!r.lead) {
+    return (
+      <g stroke={col} fill="none" strokeWidth={1.5}>
+        <circle cx={r.x} cy={r.y} r={3} />
+        <line x1={r.x - 14} y1={r.y} x2={r.x - 6} y2={r.y} />
+        <line x1={r.x + 6} y1={r.y} x2={r.x + 14} y2={r.y} />
+        <line x1={r.x} y1={r.y - 14} x2={r.x} y2={r.y - 6} />
+      </g>
+    );
+  }
+  // Range ring: closes clockwise as the target gets closer (full at 0 m).
+  const ringR = 20;
+  const frac = clamp(1 - r.range / 1500, 0, 1);
+  const circ = 2 * Math.PI * ringR;
+  return (
+    <g stroke={col} fill="none">
+      <circle cx={r.x} cy={r.y} r={ringR} strokeWidth={1} opacity={0.45} />
+      <circle
+        cx={r.x}
+        cy={r.y}
+        r={ringR}
+        strokeWidth={2}
+        strokeDasharray={`${(circ * frac).toFixed(1)} ${circ.toFixed(1)}`}
+        transform={`rotate(-90 ${r.x} ${r.y})`}
+      />
+      <circle cx={r.x} cy={r.y} r={1.8} fill={col} stroke="none" />
+      <text
+        x={r.x + ringR + 6}
+        y={r.y + 4}
+        fill={col}
+        stroke="none"
+        fontSize={11}
+        fontFamily="ui-monospace, Menlo, Consolas, monospace"
+      >
+        {Math.round(r.range)}
+      </text>
+    </g>
+  );
+}
+
+/** Selected weapon box (MSL / GUN) right above the radar. */
+function WeaponBox({
+  w,
+  missiles,
+  low,
+}: {
+  w: WeaponHudState;
+  missiles: number;
+  low: boolean;
+}) {
+  const flash = performance.now() - w.switchedAt < 450;
+  const gunSel = w.selected === "gun";
+  const pct = w.magazine > 0 ? clamp(w.ammo / w.magazine, 0, 1) : 0;
+  const gunReady = w.hasGun && w.gunEnabled;
+  return (
+    <div
+      className={`fhud__arm${low ? " fhud__arm--low" : ""}${flash ? " fhud__arm--flash" : ""}`}
+    >
+      <div className={`fhud__arm-row${gunSel ? "" : " is-on"}`}>
+        <span>MSL</span>
+        <strong>{missiles}</strong>
+      </div>
+      {gunReady ? (
+        <div
+          className={`fhud__arm-row${gunSel ? " is-on" : ""}${w.ammo <= 0 ? " is-empty" : ""}`}
+        >
+          <span>GUN</span>
+          <strong>{w.ammo}</strong>
+        </div>
+      ) : (
+        <div className="fhud__arm-row is-off">
+          <span>{w.hasGun ? "GUN · INATIVO" : "SEM CANHÃO"}</span>
+        </div>
+      )}
+      {gunReady ? (
+        <>
+          <div className="fhud__arm-bar">
+            <i style={{ width: `${(pct * 100).toFixed(1)}%` }} />
+          </div>
+          <div className="fhud__arm-meta">
+            {w.gunName} · {w.ammoName}
+          </div>
+          {w.rearm > 0 && w.ammo < w.magazine ? (
+            <div className="fhud__arm-rearm">
+              {w.rearm >= 1 ? "REMUNICIANDO" : "REMUNICIAR"}
+              <i style={{ width: `${(w.rearm * 100).toFixed(0)}%` }} />
+            </div>
+          ) : null}
+        </>
+      ) : null}
+    </div>
   );
 }
 
@@ -1114,6 +1272,7 @@ export function FlightHud({
   flaresMax = 0,
   rwrLevel = "none",
   aimHud = null,
+  weapon = null,
   radarContacts = null,
   radarCoast = null,
   navWaypoint = null,
@@ -1212,6 +1371,7 @@ export function FlightHud({
           missilesReady={missilesReady ?? 0}
           vspeed={telemetry.vspeed}
           afterburner={telemetry.afterburner}
+          weapon={weapon}
         />
       ) : null}
 
@@ -1308,6 +1468,13 @@ export function FlightHud({
       ) : null}
       {adLive ? (
         <AntidroneStack ad={antidrone} missilesReady={missilesReady ?? 0} />
+      ) : null}
+      {weapon && !cpLive ? (
+        <WeaponBox
+          w={weapon}
+          missiles={missilesReady ?? 0}
+          low={!!(adLive || atLive)}
+        />
       ) : null}
 
       {showPilot ? (

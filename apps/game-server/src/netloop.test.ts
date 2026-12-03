@@ -83,6 +83,7 @@ async function client(port: number) {
     skinId: "factory",
     aaWeaponId: "aim-9-sidewinder",
     agWeaponId: "jdam",
+    gunAmmoId: "",
   });
   const welcome = await next("welcome");
   return { ws, send, next, listeners, id: welcome.id };
@@ -110,6 +111,7 @@ describe("netcode loop (real socket)", () => {
     const perf = resolveLoadoutPerformance(Aircraft.F22_RAPTOR, {
       aaWeaponId: "aim-9-sidewinder",
       agWeaponId: "jdam",
+      gunAmmoId: "",
     });
     jet.setHandling(perf.handling);
     jet.resetPose(new Vec3(spawn.x, spawn.y, spawn.z), spawn.heading, perf.handling.baseSpeed);

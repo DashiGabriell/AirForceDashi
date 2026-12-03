@@ -28,6 +28,7 @@ function jet(id: string, px: number, vx = 300): JetSnapshot {
     respawn: 0,
     kills: 0,
     deaths: 0,
+    gunAmmo: 480,
     lockId: "",
     lockProgress: 0,
   };

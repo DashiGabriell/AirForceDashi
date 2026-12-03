@@ -3,8 +3,15 @@ import {
   AIRCRAFT_ROLE_LABEL,
   FLEET,
   WEAPON_CATEGORY_LABEL,
+  aircraftGun,
   aircraftIdOf,
   aircraftProfile,
+  ammoForGun,
+  gunAmmoName,
+  gunForAircraft,
+  gunMagazineSeconds,
+  gunRoundsPerSecond,
+  DEFAULT_GUN_AMMO,
   currentLoadout,
   defaultLoadoutFor,
   fleetByGeneration,
@@ -13,6 +20,7 @@ import {
   setAaWeapon,
   setAgWeapon,
   setEffect,
+  setGunAmmo,
   setEmblem,
   setSkin,
   tryUnlockAircraft,
@@ -191,6 +199,11 @@ export function Hangar({
   const aaOptions = weaponsForAircraft(progress.aircraft, "aa");
   const agOptions = weaponsForAircraft(progress.aircraft, "ag");
   const focusedWeapon = weaponById(focusWeaponId);
+  const gunDef = gunForAircraft(progress.aircraft);
+  const gunMount = aircraftGun(progress.aircraft);
+  const gunAmmoOptions = ammoForGun(gunDef);
+  const gunAmmoSel = loadout.gunAmmoId || DEFAULT_GUN_AMMO;
+  const gunAmmoDef = gunAmmoOptions.find((a) => a.id === gunAmmoSel) ?? null;
   const activeEntry = fleetEntry(progress.aircraft);
   const loadoutPerf = resolveLoadoutPerformance(progress.aircraft, loadout);
   const jetKey = `${progress.aircraft}:${loadout.aaWeaponId}:${loadout.agWeaponId}`;
@@ -545,6 +558,41 @@ export function Hangar({
                     ))
                   )}
                 </div>
+                <p className="settings__label">Canhão</p>
+                {gunDef && gunMount ? (
+                  <>
+                    <p className="meta" style={{ marginBottom: 6 }}>
+                      {gunDef.label} · {gunDef.caliberMm} mm ·{" "}
+                      {Math.round(gunRoundsPerSecond(gunDef) * 60).toLocaleString("pt-BR")}{" "}
+                      tiros/min · {gunMount.rounds} tiros (
+                      {gunMagazineSeconds(progress.aircraft).toFixed(1).replace(".", ",")} s de fogo)
+                    </p>
+                    <div className="row wrap" style={{ marginBottom: 6 }}>
+                      {gunAmmoOptions.map((a) => (
+                        <button
+                          key={a.id}
+                          type="button"
+                          className={gunAmmoSel === a.id ? "chip chip--on" : "chip"}
+                          data-sfx="toggle"
+                          title={`${gunAmmoName(gunDef, a.id)} · ${a.upside} · ${a.downside}`}
+                          onClick={() => onProgress(setGunAmmo(progress, a.id))}
+                        >
+                          {a.shortLabel}
+                        </button>
+                      ))}
+                    </div>
+                    {gunAmmoDef ? (
+                      <p className="meta" style={{ marginBottom: 12 }}>
+                        {gunAmmoName(gunDef, gunAmmoDef.id)} · {gunAmmoDef.upside} ·{" "}
+                        {gunAmmoDef.downside}
+                      </p>
+                    ) : null}
+                  </>
+                ) : (
+                  <p className="meta" style={{ marginBottom: 12 }}>
+                    Sem canhão interno nesta aeronave
+                  </p>
+                )}
                 <p className="settings__label">Skin</p>
                 <div className="row wrap" style={{ marginBottom: 12 }}>
                   {SKIN_CHIPS.map((skin) => (

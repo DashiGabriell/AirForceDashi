@@ -11,7 +11,7 @@ import {
   type ErrorCode,
   type ServerMessage,
 } from "@afd/net-protocol";
-import { isWeaponCompatible } from "@afd/game-core";
+import { gunForAircraft, isGunAmmoCompatible, isWeaponCompatible } from "@afd/game-core";
 import type { Aircraft } from "@afd/shared-types";
 import type { Authenticator, Identity } from "./auth";
 import { Lobby } from "./lobby";
@@ -109,12 +109,16 @@ interface Conn {
  */
 export function loadoutAllowed(
   who: Identity,
-  hello: { aircraft: number; aaWeaponId: string; agWeaponId: string },
+  hello: { aircraft: number; aaWeaponId: string; agWeaponId: string; gunAmmoId?: string },
 ): boolean {
   if (!who.aircraft.includes(hello.aircraft)) return false;
   const aircraft = hello.aircraft as Aircraft;
   if (hello.aaWeaponId && !isWeaponCompatible(hello.aaWeaponId, aircraft, "aa")) return false;
   if (hello.agWeaponId && !isWeaponCompatible(hello.agWeaponId, aircraft, "ag")) return false;
+  // Gun ammo is free (D12 open): "" = the gun's default; anything else must fit the gun.
+  if (hello.gunAmmoId && !isGunAmmoCompatible(gunForAircraft(aircraft), hello.gunAmmoId)) {
+    return false;
+  }
   return true;
 }
 
@@ -279,7 +283,7 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
   /** Loadout check; on a refusal asks the API again (the jet may be new). */
   const checkLoadout = async (
     c: Conn,
-    loadout: { aircraft: number; aaWeaponId: string; agWeaponId: string },
+    loadout: { aircraft: number; aaWeaponId: string; agWeaponId: string; gunAmmoId?: string },
   ): Promise<boolean> => {
     if (c.who && loadoutAllowed(c.who, loadout)) return true;
     if (!c.peer && !c.who) return false;
@@ -346,6 +350,7 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
         skinId: msg.skinId,
         aaWeaponId: msg.aaWeaponId,
         agWeaponId: msg.agWeaponId,
+        gunAmmoId: msg.gunAmmoId,
         avatarId: msg.avatarId ?? 0,
         send: (m) => send(c, m),
       };

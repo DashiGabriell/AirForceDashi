@@ -102,6 +102,37 @@ export class AttackCourse {
     return { hit: true, target: t, destroyed };
   }
 
+  /**
+   * Cannon impact: damages the target whose box holds the point (padded, since
+   * shells stop on the face). Returns the target hit, if any.
+   */
+  damageAt(
+    x: number,
+    y: number,
+    z: number,
+    damage: number,
+    pad = 1,
+  ): { target: DestructibleTarget; destroyed: boolean } | null {
+    if (!this.state.active || this.finished) return null;
+    for (const t of this.state.targets) {
+      if (!t.promoted || t.destroyed) continue;
+      const b = t.aabb;
+      if (
+        Math.abs(x - b.cx) <= b.hx + pad &&
+        Math.abs(y - b.cy) <= b.hy + pad &&
+        Math.abs(z - b.cz) <= b.hz + pad
+      ) {
+        const destroyed = damageDestructible(t, damage);
+        if (destroyed) {
+          this.state.destroyed += 1;
+          this.checkWin();
+        }
+        return { target: t, destroyed };
+      }
+    }
+    return null;
+  }
+
   tryBlast(x: number, y: number, z: number, radius = 22, damage = 1): number {
     if (!this.state.active || this.finished) return 0;
     let n = 0;

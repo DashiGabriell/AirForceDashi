@@ -93,6 +93,7 @@ const hello = (token: string | null = null, callsign = "VIPER"): ClientMessage =
   skinId: "factory",
   aaWeaponId: "aim-9-sidewinder",
   agWeaponId: "jdam",
+  gunAmmoId: "",
 });
 
 describe("game server", () => {
@@ -346,6 +347,14 @@ describe("game server", () => {
       expect(await c.closed).toBe(4003);
     });
 
+    it("refuses gun ammo the jet's gun does not take", async () => {
+      await boot(apiAuthenticator("http://api.test", fleetFetch([{ aircraftId: "f22" }])));
+      const c = await connect();
+      c.send(loadoutHello({ gunAmmoId: "laser" }));
+      expect((await c.next("error")).code).toBe("loadout");
+      expect(await c.closed).toBe(4003);
+    });
+
     it("changes the loadout in the room without dropping the socket", async () => {
       await boot(apiAuthenticator("http://api.test", fleetFetch([{ aircraftId: "f22" }, { aircraftId: "f15" }])));
       const c = await connect();
@@ -359,6 +368,7 @@ describe("game server", () => {
         skinId: "factory",
         aaWeaponId: "aim-9-sidewinder",
         agWeaponId: "",
+        gunAmmoId: "",
         avatarId: 4,
       } as const;
       c.send(change);
@@ -397,6 +407,7 @@ describe("game server", () => {
         skinId: "factory",
         aaWeaponId: "aim-9-sidewinder",
         agWeaponId: "",
+        gunAmmoId: "",
         avatarId: 0,
       });
       expect((await c.next("room")).room.players[0]!.aircraft).toBe(Aircraft.F15_EAGLE);

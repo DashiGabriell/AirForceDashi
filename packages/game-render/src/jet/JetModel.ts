@@ -89,6 +89,9 @@ const NOZZLES: Record<Aircraft, NozzleLayout> = {
   [Aircraft.U2]: { twin: false, x: 0, z: 4.2 },
 };
 
+// Gun muzzles live in game-core (the match server needs them too).
+export { GUN_MOUNTS, type GunMount } from "@afd/game-core";
+
 const PAINT_LENGTH = 9;
 const _box = new Box3();
 const _size = new Vector3();

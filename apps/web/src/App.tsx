@@ -328,6 +328,7 @@ export function App() {
         skinId={progress.skinId}
         aaWeaponId={currentLoadout(progress).aaWeaponId}
         agWeaponId={currentLoadout(progress).agWeaponId}
+        gunAmmoId={currentLoadout(progress).gunAmmoId ?? ""}
         mapId={freeMap}
         onExitMenu={() => setScreen("menu")}
       />

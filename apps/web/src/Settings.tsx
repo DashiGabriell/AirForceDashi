@@ -317,7 +317,8 @@ export function Settings({
                     [
                       "Combate",
                       [
-                        ["Disparar mísseis", ["V", "LMB"]],
+                        ["Atirar · canhão segurando", ["V", "LMB"]],
+                        ["Trocar míssil / canhão", ["Wheel", "R"]],
                         ["Flares / dump", ["X"]],
                       ],
                     ],
@@ -328,7 +329,7 @@ export function Settings({
                         ["Olhar para trás", ["C"]],
                         ["Inspecionar jato · hold", ["Q"]],
                         ["Look / free cam", ["Mouse"]],
-                        ["Zoom · scroll", ["Wheel"]],
+                        ["Zoom · segurando Q", ["Q", "Wheel"]],
                       ],
                     ],
                     [

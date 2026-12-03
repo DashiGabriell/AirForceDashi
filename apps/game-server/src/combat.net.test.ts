@@ -41,6 +41,7 @@ async function pilot(port: number, name: string) {
     skinId: "factory",
     aaWeaponId: "aim-9-sidewinder",
     agWeaponId: "jdam",
+    gunAmmoId: "",
   });
   const until = async <T extends ServerMessage["t"]>(t: T, ms = 5000) => {
     const t0 = Date.now();

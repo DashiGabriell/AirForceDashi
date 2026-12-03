@@ -14,6 +14,7 @@ export {
   type FlightVfxStats,
   type FlightSfxEvent,
   type AimHudState,
+  type WeaponHudState,
   type JetPose,
   type RadarHudContact,
 } from "./FlightScene";
@@ -63,6 +64,7 @@ export {
   type NavWaypoint,
 } from "./world/NavBeacon";
 export { MissileFx, type BoomSurface } from "./combat/MissileFx";
+export { GunFx } from "./combat/GunFx";
 export { DebrisField } from "./combat/DebrisField";
 export { FlareField } from "./combat/FlareField";
 export { RingField } from "./missions/RingField";

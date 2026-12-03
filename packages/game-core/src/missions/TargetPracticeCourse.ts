@@ -176,6 +176,27 @@ export class TargetPracticeCourse {
     return null;
   }
 
+  /**
+   * Cannon kill (unguided): damage was accumulated by the caller. Refused on
+   * `lock_required` levels, like any dumb shot.
+   */
+  killTarget(id: number): PracticeHit | null {
+    if (!this.state.active || this.finished) return null;
+    if (!this.acceptsShot(false)) return null;
+    const t = this.state.targets.find((x) => x.id === id && x.alive);
+    if (!t) return null;
+    t.alive = false;
+    this.state.kills += 1;
+    this.state.alive = this.state.targets.filter((x) => x.alive).length;
+    this.checkWin();
+    return { x: t.x, y: t.y, z: t.z, radius: t.radius };
+  }
+
+  /** Cannon shots score here (not on lock_required levels). */
+  acceptsGun(): boolean {
+    return this.state.active && !this.finished && this.acceptsShot(false);
+  }
+
   tryBlast(
     x: number,
     y: number,

@@ -22,6 +22,10 @@ export class FlightCamera {
   private abWas = false;
   /** High-frequency buffet when near peak TAS. */
   private shakePhase = 0;
+  /** Cannon recoil buzz: target amplitude (m) set each frame while firing. */
+  private gunShakeTarget = 0;
+  private gunShake = 0;
+  private gunPhase = 0;
   mode: Cam = Cam.CHASE;
   /** Segurar Q: órbita próxima do jato. */
   private inspectActive = false;
@@ -55,6 +59,11 @@ export class FlightCamera {
     this.inspectActive = active;
   }
 
+  /** Cannon firing this frame: 0 = off; ~0.03 rotary 20 mm, ~0.07 GAU-8. */
+  setGunShake(amplitude: number): void {
+    this.gunShakeTarget = Math.max(0, amplitude);
+  }
+
   get isInspecting(): boolean {
     return this.inspectActive;
   }
@@ -81,6 +90,20 @@ export class FlightCamera {
 
     this.applyPose(view, target, dt);
     this.applySpeedShake(dt, tel);
+    this.applyGunShake(dt);
+  }
+
+  private applyGunShake(dt: number): void {
+    // Fast attack, quick release: stops the moment the trigger is let go.
+    const k = this.gunShakeTarget > this.gunShake ? 30 : 12;
+    this.gunShake += (this.gunShakeTarget - this.gunShake) * (1 - Math.exp(-k * dt));
+    this.gunShakeTarget = 0;
+    if (this.gunShake < 1e-4) return;
+    this.gunPhase += dt * 61;
+    const p = this.gunPhase;
+    const a = this.gunShake;
+    this.camera.position.x += Math.sin(p * 1.9) * a;
+    this.camera.position.y += Math.cos(p * 2.3) * a * 0.8;
   }
 
   private applyInspect(

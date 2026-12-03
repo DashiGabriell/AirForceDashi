@@ -1,5 +1,5 @@
 import { useEffect, useState, type MouseEvent, type TouchEvent } from "react";
-import type { KeyboardFlightInput } from "@afd/game-core";
+import { TOUCH_FIRE_CODE, type KeyboardFlightInput } from "@afd/game-core";
 
 interface Props {
   input: KeyboardFlightInput | null;
@@ -94,13 +94,34 @@ export function TouchControls({ input, visible }: Props) {
           onTouchStart={(e) => {
             e.preventDefault();
             input.pulseEdge("fire");
+            input.setVirtual(TOUCH_FIRE_CODE, true);
           }}
+          onTouchEnd={release(TOUCH_FIRE_CODE)}
+          onTouchCancel={release(TOUCH_FIRE_CODE)}
           onMouseDown={(e) => {
             e.preventDefault();
             input.pulseEdge("fire");
+            input.setVirtual(TOUCH_FIRE_CODE, true);
           }}
+          onMouseUp={release(TOUCH_FIRE_CODE)}
+          onMouseLeave={release(TOUCH_FIRE_CODE)}
         >
           FIRE
+        </button>
+        <button
+          type="button"
+          className="touch__btn"
+          aria-label="Trocar arma"
+          onTouchStart={(e) => {
+            e.preventDefault();
+            input.pulseEdge("weaponCycle");
+          }}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            input.pulseEdge("weaponCycle");
+          }}
+        >
+          ARMA
         </button>
         <button
           type="button"

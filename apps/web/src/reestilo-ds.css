@@ -3034,3 +3034,104 @@ html {
 .hud-stage[hidden] {
   display: none !important;
 }
+
+/* ── Weapon box (MSL / GUN) right above the radar ───────────────────── */
+.fhud__arm {
+  position: absolute;
+  right: 18px;
+  bottom: 222px;
+  width: 180px;
+  padding: 6px 10px 7px;
+  background: rgba(13, 13, 15, 0.82);
+  border-left: 2px solid var(--c-red);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  color: var(--c-grey, #8b9096);
+  text-shadow: none;
+  pointer-events: none;
+  transition: box-shadow 0.2s ease;
+}
+
+.fhud__arm--low {
+  bottom: 130px;
+}
+
+.fhud__arm--flash {
+  box-shadow: 0 0 0 1px rgba(89, 255, 115, 0.7), 0 0 14px rgba(89, 255, 115, 0.35);
+}
+
+.fhud__arm-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 1px 0 1px 10px;
+  position: relative;
+  letter-spacing: 0.08em;
+}
+
+.fhud__arm-row strong {
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.fhud__arm-row.is-on {
+  color: #59ff73;
+}
+
+.fhud__arm-row.is-on::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  border: 4px solid transparent;
+  border-left-color: #59ff73;
+  transform: translateY(-50%);
+}
+
+.fhud__arm-row.is-empty strong {
+  color: #ff4d40;
+}
+
+.fhud__arm-row.is-off {
+  color: rgba(139, 144, 150, 0.7);
+  font-size: 10px;
+}
+
+.fhud__arm-bar {
+  height: 3px;
+  margin: 4px 0 3px 10px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.fhud__arm-bar i {
+  display: block;
+  height: 100%;
+  background: #59ff73;
+}
+
+.fhud__arm-meta {
+  padding-left: 10px;
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  color: #d1d6db;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fhud__arm-rearm {
+  position: relative;
+  margin: 4px 0 0 10px;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: #ffd93d;
+}
+
+.fhud__arm-rearm i {
+  position: absolute;
+  left: 0;
+  bottom: -2px;
+  height: 1px;
+  background: #ffd93d;
+}

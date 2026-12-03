@@ -26,6 +26,8 @@ export interface NetHello {
   skinId: string;
   aaWeaponId: string;
   agWeaponId: string;
+  /** Gun ammo (GunAmmoId), "" = the gun's default. */
+  gunAmmoId: string;
   /** Pilot portrait shown to the others in the room. */
   avatarId: number;
 }
@@ -86,6 +88,7 @@ export class NetClient implements FlightNetLink {
   reconnecting = false;
   private view: NetCombatView | null = null;
   private kills: KillEvent[] = [];
+  private hits: { target: string; dmg: number }[] = [];
   private readonly buffer = new SnapshotBuffer();
   private selfState: { ack: number; jet: JetSnapshot } | null = null;
   private readonly handlers: { [K in keyof NetClientEvents]: NetClientEvents[K][] } = {
@@ -311,6 +314,12 @@ export class NetClient implements FlightNetLink {
 
   combat = (): NetCombatView | null => this.view;
 
+  takeHits = (): { target: string; dmg: number }[] => {
+    const h = this.hits;
+    this.hits = [];
+    return h;
+  };
+
   takeKills = (): KillEvent[] => {
     const k = this.kills;
     this.kills = [];
@@ -345,6 +354,7 @@ export class NetClient implements FlightNetLink {
         this.selfState = null;
         this.view = null;
         this.kills = [];
+        this.hits = [];
         this.result = null;
         for (const h of this.handlers.start) h(msg.match);
         return;
@@ -362,6 +372,10 @@ export class NetClient implements FlightNetLink {
         };
         return;
       }
+      case "hit":
+        this.hits.push({ target: msg.target, dmg: msg.dmg });
+        if (this.hits.length > 32) this.hits.shift();
+        return;
       case "kill":
         this.kills.push(msg.kill);
         if (this.kills.length > 32) this.kills.shift();

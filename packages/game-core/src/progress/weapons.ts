@@ -1,5 +1,7 @@
 import { Aircraft } from "@afd/shared-types";
 import { aircraftIdOf, FLEET, type FleetAircraftId } from "./fleet";
+import { gunForAircraft } from "./guns";
+import { DEFAULT_GUN_AMMO, isGunAmmoCompatible, type GunAmmoId } from "./gunAmmo";
 
 /** Papel tático do armamento no loadout. */
 export type WeaponRole = "aa" | "ag";
@@ -549,6 +551,8 @@ export type WeaponId = (typeof WEAPONS)[number]["id"];
 export interface AircraftLoadout {
   aaWeaponId: string;
   agWeaponId: string;
+  /** Cannon ammunition; "" on jets without a gun. Missing = default. */
+  gunAmmoId?: GunAmmoId | "";
 }
 
 export type AircraftLoadoutKey = FleetAircraftId;
@@ -633,7 +637,18 @@ export function defaultLoadoutFor(aircraft: Aircraft): AircraftLoadout {
     agOptions.some((x) => x.id === preset.agWeaponId)
       ? preset.agWeaponId
       : (agOptions[0]?.id ?? "");
-  return { aaWeaponId: aa, agWeaponId: ag };
+  return { aaWeaponId: aa, agWeaponId: ag, gunAmmoId: normalizeGunAmmo(aircraft, null) };
+}
+
+/** Ammo compatible with the jet's gun, the default kind, or "" without a gun. */
+export function normalizeGunAmmo(
+  aircraft: Aircraft,
+  raw: string | null | undefined,
+): GunAmmoId | "" {
+  const gun = gunForAircraft(aircraft);
+  if (!gun) return "";
+  if (raw && isGunAmmoCompatible(gun, raw)) return raw as GunAmmoId;
+  return DEFAULT_GUN_AMMO;
 }
 
 export const DEFAULT_LOADOUTS: LoadoutMap = Object.fromEntries(
@@ -658,7 +673,11 @@ export function normalizeAircraftLoadout(
     raw?.agWeaponId && isWeaponCompatible(raw.agWeaponId, aircraft, "ag")
       ? raw.agWeaponId
       : fallback.agWeaponId;
-  return { aaWeaponId: aa, agWeaponId: ag };
+  return {
+    aaWeaponId: aa,
+    agWeaponId: ag,
+    gunAmmoId: normalizeGunAmmo(aircraft, raw?.gunAmmoId),
+  };
 }
 
 export function normalizeLoadoutMap(raw?: LoadoutMap | null): LoadoutMap {

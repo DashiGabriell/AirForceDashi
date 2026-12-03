@@ -15,6 +15,7 @@ function peer(id: string): TestPeer {
     skinId: "factory",
     aaWeaponId: "aim-9-sidewinder",
     agWeaponId: "jdam",
+    gunAmmoId: "",
     avatarId: 0,
     send: (m) => inbox.push(m),
     inbox,
@@ -59,7 +60,26 @@ function duel(opts: Partial<RoomOptions> = {}) {
     }
     return -1;
   };
-  return { room, a, b, tick, huntB };
+  /**
+   * `who` holds the gun with the other jet kept 500 m down its nose (a pilot
+   * on target), until the other dies (or `maxSec`).
+   */
+  const gunfight = (who: "a" | "b", maxSec = 10) => {
+    const other = who === "a" ? "b" : "a";
+    for (let i = 0; i < maxSec * SIM_HZ; i++) {
+      const me = room.jetOf(who)!;
+      const n = me.basis.nose();
+      room.jetOf(other)!.position.set(
+        me.position.x + n.x * 500,
+        me.position.y + n.y * 500,
+        me.position.z + n.z * 500,
+      );
+      tick({ [who]: Btn.GUN });
+      if (!room.combatOf(other)!.alive || room.phase !== "playing") return i;
+    }
+    return -1;
+  };
+  return { room, a, b, tick, huntB, gunfight };
 }
 
 describe("Room combat", () => {
@@ -187,7 +207,7 @@ describe("Room combat", () => {
     let seq = 0;
     for (let i = 0; i < 5 * SIM_HZ; i++) {
       seq++;
-      room.pushInputs("a", [{ seq, bank: 0, pitch: 0, buttons: Btn.FIRE }]);
+      room.pushInputs("a", [{ seq, bank: 0, pitch: 0, buttons: Btn.FIRE | Btn.GUN }]);
       room.pushInputs("c", [{ seq, bank: 0, pitch: 0, buttons: 0 }]);
       room.step();
       expect(room.combatOf("a")!.lock.state.targetId).toBeNull();
@@ -245,5 +265,73 @@ describe("Room combat", () => {
     const ja = lastSnap(a).jets.find((j) => j.id === "a")!;
     expect(ja.lockId).toBe("b");
     expect(ja.flags & JetFlag.LOCKED).toBeTruthy();
+  });
+
+  it("the gun kills head-on with no lock, at the real rate; kill is gun:<id>", () => {
+    const { room, a, b, gunfight } = duel();
+    expect(gunfight("a")).toBeGreaterThan(0);
+    expect(room.combatOf("b")!.alive).toBe(false);
+    expect(room.combatOf("a")!.kills).toBe(1);
+    expect(all(b, "kill").at(-1)!.kill).toMatchObject({
+      killerId: "a",
+      victimId: "b",
+      weaponId: "gun:m61a2",
+    });
+    // The shooter hears about its hits (throttled), the victim does not.
+    expect(all(a, "hit").length).toBeGreaterThan(0);
+    expect(all(a, "hit").every((h) => h.target === "b" && h.dmg > 0)).toBe(true);
+    expect(all(b, "hit")).toHaveLength(0);
+    // F-22: 480 rounds, about 100 per second; under a second of hits kills.
+    const ammo = room.combatOf("a")!.gun.ammo;
+    expect(ammo).toBeLessThan(480);
+    expect(ammo).toBeGreaterThan(300);
+  });
+
+  it("snapshots carry the gun flag while firing and the magazine", () => {
+    const { a, tick } = duel();
+    tick({ a: Btn.GUN });
+    const ja = lastSnap(a).jets.find((j) => j.id === "a")!;
+    expect(ja.flags & JetFlag.GUN).toBeTruthy();
+    expect(ja.gunAmmo).toBeLessThan(480);
+    expect(ja.gunAmmo).toBeGreaterThan(470);
+    tick();
+    expect(lastSnap(a).jets.find((j) => j.id === "a")!.flags & JetFlag.GUN).toBe(0);
+  });
+
+  it("the magazine lasts one life: no rearm, full again after respawn", () => {
+    const { room, tick, gunfight } = duel();
+    for (let i = 0; i < 6 * SIM_HZ; i++) tick({ a: Btn.GUN });
+    expect(room.combatOf("a")!.gun.ammo).toBe(0);
+    for (let i = 0; i < 2 * SIM_HZ; i++) tick();
+    expect(room.combatOf("a")!.gun.ammo).toBe(0);
+    expect(gunfight("b")).toBeGreaterThan(0);
+    for (let i = 0; i < RESPAWN_SEC * SIM_HZ + 1; i++) tick();
+    expect(room.combatOf("a")!.alive).toBe(true);
+    expect(room.combatOf("a")!.gun.ammo).toBe(480);
+  });
+
+  it("firing the gun ends spawn protection", () => {
+    const { room, huntB, tick } = duel();
+    huntB();
+    for (let i = 0; i < RESPAWN_SEC * SIM_HZ + 1; i++) tick();
+    expect(room.combatOf("b")!.protectLeft).toBeGreaterThan(0);
+    tick({ b: Btn.GUN });
+    expect(room.combatOf("b")!.protectLeft).toBe(0);
+  });
+
+  it("a jet without a gun ignores the trigger", () => {
+    const a = peer("a");
+    a.aircraft = Aircraft.B2;
+    const b = peer("b");
+    const room = new Room("ABCDE", 2, a, { minPlayers: 2, seed: () => 7 });
+    room.join(b);
+    room.setReady("a", true);
+    room.setReady("b", true);
+    for (let i = 0; i < COUNTDOWN_SECONDS * SIM_HZ; i++) room.step();
+    room.pushInputs("a", [{ seq: 1, bank: 0, pitch: 0, buttons: Btn.GUN }]);
+    room.step();
+    const ja = lastSnap(a).jets.find((j) => j.id === "a")!;
+    expect(ja.gunAmmo).toBe(0);
+    expect(ja.flags & JetFlag.GUN).toBe(0);
   });
 });

@@ -23,6 +23,8 @@ import {
   type AircraftLoadout,
   type LoadoutMap,
 } from "./weapons";
+import { gunForAircraft } from "./guns";
+import { isGunAmmoCompatible, type GunAmmoId } from "./gunAmmo";
 
 export interface LocalProgress {
   callsign: string;
@@ -276,6 +278,27 @@ export function setAgWeapon(
     loadouts: {
       ...normalizeLoadoutMap(progress.loadouts),
       [key]: { ...cur, agWeaponId: weaponId },
+    },
+  };
+  saveProgress(next);
+  return next;
+}
+
+/** Cannon ammunition for the jet's gun; ignored on jets without one. */
+export function setGunAmmo(
+  progress: LocalProgress,
+  ammoId: string,
+  aircraft: Aircraft = progress.aircraft,
+): LocalProgress {
+  const gun = gunForAircraft(aircraft);
+  if (!gun || !isGunAmmoCompatible(gun, ammoId)) return progress;
+  const key = aircraftLoadoutKey(aircraft);
+  const cur = loadoutForAircraft(progress.loadouts, aircraft);
+  const next: LocalProgress = {
+    ...progress,
+    loadouts: {
+      ...normalizeLoadoutMap(progress.loadouts),
+      [key]: { ...cur, gunAmmoId: ammoId as GunAmmoId },
     },
   };
   saveProgress(next);

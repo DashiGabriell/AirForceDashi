@@ -6,6 +6,7 @@ import {
   MISSILE_SPEED,
   type MissileFireProfile,
 } from "../combat/MissilePool";
+import { gunCombatFor, type GunCombatProfile } from "../combat/GunSystem";
 import {
   handlingFor,
   type FlightHandling,
@@ -40,6 +41,8 @@ export interface LoadoutPerformance {
   ag: WeaponDef | null;
   aaCombat: MissileFireProfile;
   agCombat: MissileFireProfile;
+  /** Internal cannon with the chosen ammo; null on jets without one. */
+  gunCombat: GunCombatProfile | null;
   aircraftBlurb: string;
   strengths: string;
   limitations: string;
@@ -171,6 +174,7 @@ export function resolveLoadoutPerformance(
     ag,
     aaCombat: combatFromWeapon(aa),
     agCombat: combatFromWeapon(ag),
+    gunCombat: gunCombatFor(aircraft, loadout.gunAmmoId),
     aircraftBlurb: profile.blurb,
     strengths: profile.strengths,
     limitations: profile.limitations,

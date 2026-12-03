@@ -35,6 +35,7 @@ import {
   PerfMonitor,
   createFlightScene,
   type AimHudState,
+  type WeaponHudState,
   type FlightSceneHandle,
   type JetPose,
 } from "@afd/game-render";
@@ -85,6 +86,7 @@ export function Gameplay({
   const [rwrLevel, setRwrLevel] = useState<RwrLevel>("none");
   const [jetPose, setJetPose] = useState<JetPose | null>(null);
   const [aimHud, setAimHud] = useState<AimHudState | null>(null);
+  const [weapon, setWeapon] = useState<WeaponHudState | null>(null);
   const [navWaypoint, setNavWaypoint] = useState<{ x: number; z: number } | null>(
     null,
   );
@@ -237,6 +239,7 @@ export function Gameplay({
         skinId: progressRef.current.skinId,
         aaWeaponId: equipped.aaWeaponId || "aim-9-sidewinder",
         agWeaponId: equipped.agWeaponId || "jdam",
+        gunAmmoId: equipped.gunAmmoId ?? "",
         onBootProgress: (p) => setBootProgress(p),
       });
       if (!alive) {
@@ -284,6 +287,7 @@ export function Gameplay({
       setRwrLevel(frame.rwr.level);
       setJetPose(frame.jet);
         setAimHud(frame.aimHud);
+        setWeapon(frame.weapon);
         setCheckpoint(frame.checkpoint);
         setAntidrone(frame.antidrone);
         setAttack(frame.attack);
@@ -310,6 +314,10 @@ export function Gameplay({
       );
       const hear = hearFromJet(frame.view, frame.jet);
       gameAudio.playEvents(frame.sfx, hear);
+      gameAudio.setGunFiring(
+        !isPaused && !endedRef.current && frame.weapon.firing,
+        frame.weapon.sound,
+      );
       gameAudio.tick(dt, frame.telemetry, {
         lock: frame.aimHud
           ? {
@@ -421,6 +429,7 @@ export function Gameplay({
 
     return () => {
       alive = false;
+      gameAudio.setGunFiring(false, "");
       cancelAnimationFrame(raf);
       removeResize();
       window.removeEventListener("keydown", onKey);
@@ -460,6 +469,7 @@ export function Gameplay({
         flaresMax={flaresMax}
         rwrLevel={rwrLevel}
         aimHud={aimHud}
+        weapon={weapon}
         navWaypoint={navWaypoint}
         checkpoint={
           sessionSeed.playMode === PlayMode.CHECKPOINT ? checkpoint : null

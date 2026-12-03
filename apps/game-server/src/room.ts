@@ -4,10 +4,14 @@ import {
   ARENA_SPAWN,
   CRUISE_ALT,
   CountermeasureSystem,
+  GUN_CONVERGENCE,
+  GunSystem,
   JetSimulation,
   TargetLockTracker,
   Vec3,
   basisToQuat,
+  gunMuzzlesWorld,
+  normalizeGunAmmo,
   resolveLoadoutPerformance,
   sensorFor,
   type LockCandidate,
@@ -37,6 +41,9 @@ import { randomUUID } from "node:crypto";
 import type { Aircraft } from "@afd/shared-types";
 import {
   Arsenal,
+  GUN_HIT_MSG_SEC,
+  GUN_PVP_DAMAGE_SCALE,
+  JET_RADIUS,
   RESPAWN_SEC,
   SPAWN_PROTECT_SEC,
   decideWinner,
@@ -56,6 +63,8 @@ export interface Peer {
   skinId: string;
   aaWeaponId: string;
   agWeaponId: string;
+  /** Gun ammo (GunAmmoId); "" or unknown = the gun's default. */
+  gunAmmoId: string;
   avatarId: number;
   send: (msg: ServerMessage) => void;
 }
@@ -63,7 +72,7 @@ export interface Peer {
 /** What a player may change while waiting in the room. */
 export type PeerLoadout = Pick<
   Peer,
-  "aircraft" | "skinId" | "aaWeaponId" | "agWeaponId" | "avatarId"
+  "aircraft" | "skinId" | "aaWeaponId" | "agWeaponId" | "gunAmmoId" | "avatarId"
 >;
 
 interface Spawn {
@@ -91,6 +100,24 @@ interface Combat {
   /** Pulses seen in this tick's input frames. */
   wantFire: boolean;
   wantFlare: boolean;
+  /** Internal gun: real magazine per life, no rearm (D4). */
+  gun: GunSystem;
+  /** Trigger + muzzle pose of each step flown this tick (shells leave per step). */
+  gunSteps: GunStep[];
+  /** Rounds left the barrels this tick (JetFlag.GUN). */
+  gunFiring: boolean;
+  /** Gun damage dealt since the last `hit` message, and to whom. */
+  hitDmg: number;
+  hitTarget: PlayerId;
+  hitCooldown: number;
+}
+
+/** One flown step as the gun sees it: pose before the step, trigger held. */
+interface GunStep {
+  held: boolean;
+  muzzles: Point[];
+  aim: Point;
+  vel: Point;
 }
 
 interface Slot {
@@ -128,6 +155,8 @@ const MAX_BUDGET = 4;
 const STARVE_TICKS = 6;
 /** Edge-triggered buttons: applied once, never repeated on a dry queue. */
 const PULSE_BUTTONS = Btn.FIRE | Btn.FLARE | Btn.BARREL_ROLL;
+/** Held buttons that must not repeat on a dry queue (no firing on stale input). */
+const STALE_DROP = PULSE_BUTTONS | Btn.GUN;
 
 export interface RoomOptions {
   /** Players needed (all ready, both teams filled) to start. 1 = solo test. */
@@ -184,6 +213,7 @@ export const DEFAULT_END_SCREEN_SEC = 8;
  * 1. inputs → flight (each input frame is one step; FIRE/FLARE pulses collected)
  * 2. locks (nose cone, alive and unprotected enemies only)
  * 3. shots (lock complete → guided on that player, else dumb fire)
+ * 3b. guns (shells per flown step, swept hits on enemies, no friendly fire)
  * 4. flares (deploy, decoy window) and rearm
  * 5. missiles (seek, flare diversion, swept hit test, damage)
  * 6. deaths → respawn timers, spawn protection
@@ -397,6 +427,7 @@ export class Room {
     }
     for (const s of this.slots.values()) this.stepLock(s);
     for (const s of this.slots.values()) this.stepFire(s);
+    for (const s of this.slots.values()) this.stepGun(s);
     for (const s of this.slots.values()) this.stepFlaresAndRearm(s);
     this.stepMissiles(before);
     for (const s of this.slots.values()) this.stepLife(s);
@@ -540,6 +571,7 @@ export class Room {
     const perf = resolveLoadoutPerformance(aircraft, {
       aaWeaponId: peer.aaWeaponId,
       agWeaponId: peer.agWeaponId,
+      gunAmmoId: normalizeGunAmmo(aircraft, peer.gunAmmoId),
     });
     const lock = new TargetLockTracker();
     lock.setProfile(sensorFor(aircraft));
@@ -557,6 +589,12 @@ export class Room {
       baseSpeed: perf.handling.baseSpeed,
       wantFire: false,
       wantFlare: false,
+      gun: new GunSystem(perf.gunCombat),
+      gunSteps: [],
+      gunFiring: false,
+      hitDmg: 0,
+      hitTarget: "",
+      hitCooldown: 0,
     };
   }
 
@@ -596,6 +634,7 @@ export class Room {
     let stepped = false;
     while (s.budget >= 1 && s.inputs.length) {
       const f = s.inputs.shift()!;
+      if (c) this.noteGunStep(s, c, (f.buttons & Btn.GUN) !== 0);
       this.stepJet(s.jet, f);
       if (c && f.buttons & Btn.FIRE) c.wantFire = true;
       if (c && f.buttons & Btn.FLARE) c.wantFlare = true;
@@ -609,7 +648,8 @@ export class Room {
       return;
     }
     if (++s.starved > STARVE_TICKS) {
-      this.stepJet(s.jet, { ...s.last, buttons: s.last.buttons & ~PULSE_BUTTONS });
+      if (c) this.noteGunStep(s, c, false);
+      this.stepJet(s.jet, { ...s.last, buttons: s.last.buttons & ~STALE_DROP });
       s.budget = Math.max(0, s.budget - 1);
     }
   }
@@ -645,6 +685,7 @@ export class Room {
         if (c.flares.windowOpen) flags |= JetFlag.FLARES;
         if (c.protectLeft > 0) flags |= JetFlag.PROTECTED;
         if (c.lock.state.phase === "locked") flags |= JetFlag.LOCKED;
+        if (c.gunFiring) flags |= JetFlag.GUN;
       }
       jets.push({
         id: s.peer.id,
@@ -671,6 +712,7 @@ export class Room {
         deaths: c ? c.deaths : 0,
         lockId: c?.lock.state.targetId ?? "",
         lockProgress: c ? c.lock.state.progress : 0,
+        gunAmmo: c ? c.gun.ammo : 0,
       });
     }
     return jets;
@@ -758,6 +800,70 @@ export class Room {
     );
   }
 
+  /** Records the pose a step starts from, for the gun (same as FlightScene). */
+  private noteGunStep(s: Slot, c: Combat, held: boolean): void {
+    if (!s.jet || !c.gun.hasGun) return;
+    const jet = s.jet;
+    const { muzzles, aim } = gunMuzzlesWorld(
+      s.peer.aircraft as Aircraft,
+      jet.position,
+      jet.basis,
+      GUN_CONVERGENCE,
+    );
+    c.gunSteps.push({
+      held,
+      muzzles,
+      aim,
+      vel: { x: jet.velocity.x, y: jet.velocity.y, z: jet.velocity.z },
+    });
+  }
+
+  /**
+   * Gun: one fire + move per flown step (so the shell stream matches the
+   * client's prediction), swept hits on alive, unprotected enemies. Allies are
+   * never hit. Firing ends spawn protection, like a missile.
+   */
+  private stepGun(s: Slot): void {
+    const c = s.combat;
+    if (!c) return;
+    const steps = c.gunSteps;
+    c.gunSteps = [];
+    c.gunFiring = false;
+    c.hitCooldown = Math.max(0, c.hitCooldown - SIM_DT);
+    if (!c.gun.hasGun) return;
+    if (!c.alive) {
+      c.gun.clear();
+      return;
+    }
+    // A starved tick flies no step: shells still move one step.
+    const run = steps.length
+      ? steps
+      : [{ held: false, muzzles: [], aim: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 } }];
+    for (const st of run) {
+      const fired = c.gun.fire(SIM_DT, st.held, st.muzzles, st.aim, st.vel);
+      if (fired > 0) {
+        c.gunFiring = true;
+        c.protectLeft = 0;
+      }
+      c.gun.tick(SIM_DT, () => 0);
+      for (const o of this.slots.values()) {
+        if (o === s || o.team === s.team || !this.targetable(o)) continue;
+        const p = o.jet!.position;
+        const r = c.gun.hitSphere(p.x, p.y, p.z, JET_RADIUS, "air");
+        if (r.rounds <= 0) continue;
+        const dmg = r.damage * GUN_PVP_DAMAGE_SCALE;
+        c.hitDmg += dmg;
+        c.hitTarget = o.peer.id;
+        this.damage(o, dmg, s.peer.id, s.team, `gun:${c.gun.profile!.gunId}`);
+      }
+    }
+    if (c.hitDmg > 0 && c.hitCooldown <= 0) {
+      s.peer.send({ t: "hit", target: c.hitTarget, dmg: Math.round(c.hitDmg * 1000) / 1000 });
+      c.hitDmg = 0;
+      c.hitCooldown = GUN_HIT_MSG_SEC;
+    }
+  }
+
   private stepFlaresAndRearm(s: Slot): void {
     const c = s.combat;
     if (!c) return;
@@ -798,7 +904,7 @@ export class Room {
         }
       }
       if (hit) {
-        this.damage(hit, m);
+        this.damage(hit, m.damage, m.owner, m.team, m.weaponId);
         continue;
       }
       // Spent, or into the sea.
@@ -808,27 +914,37 @@ export class Room {
     this.missiles = kept;
   }
 
-  private damage(victim: Slot, m: PvpMissile): void {
+  private damage(
+    victim: Slot,
+    amount: number,
+    ownerId: PlayerId,
+    team: TeamId,
+    weaponId: string,
+  ): void {
     const c = victim.combat!;
-    c.health = Math.max(0, c.health - m.damage);
+    if (!c.alive) return;
+    c.health = Math.max(0, c.health - amount);
     if (c.health > 1e-6) return;
     c.health = 0;
     c.alive = false;
     c.deaths++;
     c.respawnLeft = RESPAWN_SEC;
     c.lock.clear();
+    c.gun.clear();
+    c.gunSteps = [];
+    c.gunFiring = false;
     victim.jet?.velocity.set(0, 0, 0);
-    this.score[m.team]++;
-    const killer = this.slots.get(m.owner);
+    this.score[team]++;
+    const killer = this.slots.get(ownerId);
     if (killer?.combat) killer.combat.kills++;
     else {
-      const gone = this.departed.find((d) => d.id === m.owner);
+      const gone = this.departed.find((d) => d.id === ownerId);
       if (gone) gone.kills++;
     }
     const kill: KillEvent = {
-      killerId: m.owner,
+      killerId: ownerId,
       victimId: victim.peer.id,
-      weaponId: m.weaponId,
+      weaponId,
       time: Math.round((this.playTicks / SIM_HZ) * 10) / 10,
     };
     this.broadcast({ t: "kill", kill });
@@ -849,6 +965,9 @@ export class Room {
     c.health = 1;
     c.protectLeft = SPAWN_PROTECT_SEC;
     c.arsenal.refill();
+    // TvT (D4): the gun's magazine lasts one life and is full again on respawn.
+    c.gun.clear();
+    c.gun.refill();
     c.flares.ready = Math.max(c.flares.ready, c.flares.state.maxReady);
     c.lock.clear();
     const sp = c.spawn;

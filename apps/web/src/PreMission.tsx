@@ -3,15 +3,20 @@ import {
   AD_LEVEL_COUNT,
   AT_LEVEL_COUNT,
   CP_LEVEL_COUNT,
+  DEFAULT_GUN_AMMO,
   TP_LEVEL_COUNT,
   FLEET,
   MAPS,
   MapId,
+  aircraftGun,
   aircraftLabel,
+  ammoForGun,
   antidroneDef,
   attackDef,
   checkpointDef,
   currentLoadout,
+  gunAmmoName,
+  gunForAircraft,
   mapAllows,
   mapById,
   resolveLoadoutPerformance,
@@ -163,10 +168,17 @@ export function PreMission({
 
   const modeMeta = MODES.find((m) => m.id === mode)!;
   const acLabel = aircraftLabel(progress.aircraft);
-  const sortiePerf = resolveLoadoutPerformance(
-    progress.aircraft,
-    currentLoadout(progress),
-  );
+  const sortieLoadout = currentLoadout(progress);
+  const sortiePerf = resolveLoadoutPerformance(progress.aircraft, sortieLoadout);
+  const sortieGun = gunForAircraft(progress.aircraft);
+  const sortieGunMount = aircraftGun(progress.aircraft);
+  const sortieGunLine = (() => {
+    if (!sortieGun || !sortieGunMount) return "Sem canhão";
+    const wanted = sortieLoadout.gunAmmoId || DEFAULT_GUN_AMMO;
+    const options = ammoForGun(sortieGun);
+    const ammo = (options.find((a) => a.id === wanted) ?? options[0])?.id ?? DEFAULT_GUN_AMMO;
+    return `Canhão: ${sortieGun.label} · ${gunAmmoName(sortieGun, ammo)} · ${sortieGunMount.rounds} tiros`;
+  })();
 
   /** Dock compacto: owned + 1 teaser locked (ensaio tinha 2 cards, não a frota inteira). */
   const dockFleet = (() => {
@@ -407,6 +419,9 @@ export function PreMission({
           </p>
           <p className="pre-dock__loadout meta" title={sortiePerf.limitations}>
             {sortiePerf.loadoutSummary}
+          </p>
+          <p className="pre-dock__loadout meta" title={sortieGunLine}>
+            {sortieGunLine}
           </p>
           <button
             type="button"

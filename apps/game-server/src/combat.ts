@@ -15,6 +15,13 @@ export const FIRE_COOLDOWN = 0.35;
 export const PVP_DAMAGE_SCALE = 0.55;
 /** Jet body radius added to the missile's hit radius, metres. */
 export const JET_RADIUS = 8;
+/**
+ * Gun damage in PvP. The gun table (game-core guns.ts) is already on the PvP
+ * scale (M61 ≈ 1.2 health/s on target), so no extra cut.
+ */
+export const GUN_PVP_DAMAGE_SCALE = 1;
+/** At most one `hit` message per shooter in this window, seconds. */
+export const GUN_HIT_MSG_SEC = 0.1;
 /** Seeker turn rate, rad/s (same as the single-player missile). */
 export const MISSILE_TURN = 2.4;
 /** Dumb-fire drop, m/s². */

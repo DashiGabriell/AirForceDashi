@@ -18,6 +18,7 @@ function peer(id: string, inbox: ServerMessage[] = []): Peer & { inbox: ServerMe
     skinId: "factory",
     aaWeaponId: "aim-9-sidewinder",
     agWeaponId: "jdam",
+    gunAmmoId: "",
     avatarId: 0,
     send: (m) => inbox.push(m),
     inbox,
@@ -103,6 +104,7 @@ describe("Room", () => {
       skinId: "factory",
       aaWeaponId: "aim-9-sidewinder",
       agWeaponId: "",
+      gunAmmoId: "",
       avatarId: 5,
     });
     expect(changed).toBe(true);
@@ -117,6 +119,7 @@ describe("Room", () => {
         skinId: "factory",
         aaWeaponId: "",
         agWeaponId: "",
+        gunAmmoId: "",
         avatarId: 0,
       }),
     ).toBe(false);
@@ -164,6 +167,7 @@ describe("Room", () => {
     const perf = resolveLoadoutPerformance(Aircraft.F22_RAPTOR, {
       aaWeaponId: "aim-9-sidewinder",
       agWeaponId: "jdam",
+      gunAmmoId: "",
     });
     client.setHandling(perf.handling);
     client.resetPose(server.position.clone(), Math.PI, perf.handling.baseSpeed);

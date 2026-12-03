@@ -15,6 +15,7 @@ import {
   PerfMonitor,
   createFlightScene,
   type AimHudState,
+  type WeaponHudState,
   type FlightNetLink,
   type NetCombatHud,
   type FlightSceneHandle,
@@ -38,6 +39,7 @@ interface Props {
   skinId?: string;
   aaWeaponId?: string;
   agWeaponId?: string;
+  gunAmmoId?: string;
   mapId?: MapIdValue;
   /** Multiplayer link (net test screen). */
   net?: FlightNetLink;
@@ -55,6 +57,7 @@ export function FreeFlight({
   skinId = "factory",
   aaWeaponId = "aim-9-sidewinder",
   agWeaponId = "jdam",
+  gunAmmoId = "",
   mapId = MapId.PACIFIC,
   net,
   netLabel,
@@ -73,6 +76,7 @@ export function FreeFlight({
   const [place, setPlace] = useState<PlaceOfInterest | null>(null);
   const [jetPose, setJetPose] = useState<JetPose | null>(null);
   const [aimHud, setAimHud] = useState<AimHudState | null>(null);
+  const [weapon, setWeapon] = useState<WeaponHudState | null>(null);
   const [radarContacts, setRadarContacts] = useState<RadarHudContact[]>([]);
   const [radarCoast, setRadarCoast] = useState<RadarPoly[] | null>(null);
   const [missilesReady, setMissilesReady] = useState(4);
@@ -146,6 +150,7 @@ export function FreeFlight({
         skinId,
         aaWeaponId,
         agWeaponId,
+        gunAmmoId,
         onBootProgress: (p) => setBootProgress(p),
         ...(net ? { net } : {}),
       });
@@ -188,6 +193,7 @@ export function FreeFlight({
           setPlace(frame.place);
           setJetPose(frame.jet);
           setAimHud(frame.aimHud);
+          setWeapon(frame.weapon);
           setRadarContacts(frame.radarContacts);
           setRadarCoast((prev) => (prev === frame.radarCoast ? prev : frame.radarCoast));
           setMissilesReady(frame.missilesReady);
@@ -219,6 +225,7 @@ export function FreeFlight({
         gameAudio.setMode(isPaused ? "paused" : "flight");
         const hear = hearFromJet(frame.view, frame.jet);
         gameAudio.playEvents(frame.sfx, hear);
+        gameAudio.setGunFiring(!isPaused && frame.weapon.firing, frame.weapon.sound);
         gameAudio.tick(dt, frame.telemetry, {
           lock: frame.aimHud
             ? {
@@ -237,6 +244,7 @@ export function FreeFlight({
 
     return () => {
       alive = false;
+      gameAudio.setGunFiring(false, "");
       cancelAnimationFrame(raf);
       removeResize();
       window.removeEventListener("keydown", onKey);
@@ -245,7 +253,7 @@ export function FreeFlight({
       scene?.dispose();
       gameAudio.setMode("menu");
     };
-  }, [aircraft, skinId, aaWeaponId, agWeaponId, settings.quality, mapId, net]);
+  }, [aircraft, skinId, aaWeaponId, agWeaponId, gunAmmoId, settings.quality, mapId, net]);
 
   useEffect(() => {
     gameAudio.applyPlayerSettings(settings);
@@ -292,6 +300,7 @@ export function FreeFlight({
         flaresMax={flaresMax}
         rwrLevel={rwrLevel}
         aimHud={aimHud}
+        weapon={weapon}
         radarContacts={radarContacts}
         radarCoast={radarCoast}
         navWaypoint={navWaypoint}

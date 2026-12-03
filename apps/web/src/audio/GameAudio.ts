@@ -2,6 +2,8 @@ import {
   Cam,
   DLZ_RAERO,
   DLZ_ROPT,
+  GUNS,
+  gunRoundsPerSecond,
   type AltWarnLevel,
   type JetTelemetry,
   type RwrLevel,
@@ -44,7 +46,11 @@ export type SfxId =
   | "airbrake"
   | "checkpoint_ok"
   | "level_clear"
-  | "alt_warn";
+  | "alt_warn"
+  /** Missile ↔ gun switch click (synth). */
+  | "weapon_switch"
+  /** Gun rounds landing on something that takes damage (synth tick). */
+  | "gun_hit";
 
 /** SFX de UI espelhando reestilo/telas/telas.js */
 export type UiSfxRole = "select" | "confirm" | "toggle" | "deny" | "arm";
@@ -82,6 +88,49 @@ const SAMPLE_URLS: Record<string, string> = {
   ui_deny: "/audio/ui_deny.wav",
   ui_arm: "/audio/ui_arm.wav",
 };
+
+/**
+ * Gun loop synthesised at the real rate: one short crack + thump per round,
+ * written with wrap-around so the buffer loops without a seam.
+ */
+function synthGunLoop(
+  ctx: BaseAudioContext,
+  rps: number,
+  caliberMm: number,
+  gau8: boolean,
+): AudioBuffer {
+  const sr = ctx.sampleRate;
+  const period = Math.max(1, Math.round(sr / Math.max(1, rps)));
+  const rounds = Math.max(4, Math.round(rps * 0.5));
+  const len = rounds * period;
+  const buf = ctx.createBuffer(1, len, sr);
+  const d = buf.getChannelData(0);
+  const thumpHz = gau8 ? 46 : caliberMm >= 30 ? 66 : caliberMm >= 25 ? 84 : 104;
+  const decay = Math.min((period / sr) * 2.2, gau8 ? 0.03 : caliberMm >= 30 ? 0.05 : 0.04);
+  let seed = 0x2468ace;
+  const rnd = () => {
+    seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
+    return (seed / 0x7fffffff) * 2 - 1;
+  };
+  for (let r = 0; r < rounds; r++) {
+    const start = r * period;
+    const amp = 0.85 + 0.15 * rnd();
+    const n = Math.min(len, Math.round(decay * sr * 4));
+    let lp = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / sr;
+      const env = Math.exp(-t / decay);
+      lp += (rnd() * Math.exp(-t / (decay * 0.3)) - lp) * 0.4;
+      const thump = Math.sin(2 * Math.PI * thumpHz * t) * env;
+      const k = (start + i) % len;
+      d[k] = (d[k] ?? 0) + amp * (lp * 0.6 + thump * 0.55) * env;
+    }
+  }
+  let peak = 0;
+  for (let i = 0; i < len; i++) peak = Math.max(peak, Math.abs(d[i]!));
+  if (peak > 0) for (let i = 0; i < len; i++) d[i] = d[i]! * (0.9 / peak);
+  return buf;
+}
 
 function dbToGain(db: number): number {
   if (db <= -70) return 0;
@@ -235,6 +284,9 @@ class GameAudioBus {
   private engineBus: GainNode | null = null;
   private airBus: GainNode | null = null;
   private weaponsBus: GainNode | null = null;
+  private gunLoop: { src: AudioBufferSourceNode; g: GainNode; sound: string } | null = null;
+  private readonly gunBuffers = new Map<string, AudioBuffer>();
+  private lastGunHit = 0;
   private uiBus: GainNode | null = null;
   private musicBus: GainNode | null = null;
   private engineLow: BiquadFilterNode | null = null;
@@ -372,6 +424,7 @@ class GameAudioBus {
 
   setMode(mode: AudioMode): void {
     this.mode = mode;
+    if (mode !== "flight") this.stopGunLoop();
     void this.unlock();
     this.applyModeTargets(false);
   }
@@ -455,9 +508,113 @@ class GameAudioBus {
     });
   }
 
+  /**
+   * Gun loop: call every frame. Starts the moment rounds leave and fades out
+   * fast when they stop (no 30 Hz steps in the sound).
+   */
+  setGunFiring(firing: boolean, sound: string): void {
+    if (!this.ctx || !this.weaponsBus || !this.unlocked) return;
+    if (!firing || !sound || this.isMuted || this.mode !== "flight") {
+      this.stopGunLoop();
+      return;
+    }
+    if (this.gunLoop?.sound === sound) return;
+    this.stopGunLoop();
+    const buf = this.gunBuffer(sound);
+    if (!buf) return;
+    const src = this.ctx.createBufferSource();
+    const g = this.ctx.createGain();
+    const now = this.ctx.currentTime;
+    const heavy = sound === "gun_gau8" || sound === "gun_30mm_slow";
+    g.gain.setValueAtTime(0, now);
+    g.gain.setTargetAtTime(dbToGain(heavy ? -5 : -7), now, 0.004);
+    src.buffer = buf;
+    src.loop = true;
+    src.connect(g);
+    g.connect(this.weaponsBus);
+    src.start(now);
+    this.gunLoop = { src, g, sound };
+  }
+
+  private stopGunLoop(): void {
+    const loop = this.gunLoop;
+    if (!loop || !this.ctx) return;
+    this.gunLoop = null;
+    const now = this.ctx.currentTime;
+    loop.g.gain.cancelScheduledValues(now);
+    loop.g.gain.setTargetAtTime(0, now, 0.025);
+    loop.src.stop(now + 0.18);
+    loop.src.onended = () => {
+      try {
+        loop.src.disconnect();
+        loop.g.disconnect();
+      } catch {
+        /* noop */
+      }
+    };
+  }
+
+  private gunBuffer(sound: string): AudioBuffer | null {
+    if (!this.ctx) return null;
+    const cached = this.gunBuffers.get(sound);
+    if (cached) return cached;
+    const gun = GUNS.find((g) => g.soundId === sound);
+    if (!gun) return null;
+    const buf = synthGunLoop(
+      this.ctx,
+      gunRoundsPerSecond(gun),
+      gun.caliberMm,
+      gun.id === "gau8",
+    );
+    this.gunBuffers.set(sound, buf);
+    return buf;
+  }
+
+  /** Short synth blips: weapon switch click, gun hit tick. */
+  private playSynthBlip(id: "weapon_switch" | "gun_hit"): void {
+    if (!this.ctx || !this.uiBus) return;
+    const now = this.ctx.currentTime;
+    if (id === "gun_hit") {
+      // Hit ticks are throttled: a burst must not turn into a buzz.
+      if (now - this.lastGunHit < 0.07) return;
+      this.lastGunHit = now;
+    }
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    if (id === "weapon_switch") {
+      osc.type = "square";
+      osc.frequency.setValueAtTime(820, now);
+      osc.frequency.exponentialRampToValueAtTime(1240, now + 0.035);
+    } else {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(2100, now);
+      osc.frequency.exponentialRampToValueAtTime(1500, now + 0.03);
+    }
+    const peak = dbToGain(id === "weapon_switch" ? -20 : -17);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(peak, now + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
+    osc.connect(g);
+    g.connect(this.uiBus);
+    osc.start(now);
+    osc.stop(now + 0.06);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        g.disconnect();
+      } catch {
+        /* noop */
+      }
+    };
+  }
+
   playSfx(id: SfxId): void {
     if (id === "airbrake") return;
     if (this.isMuted || !this.ctx || !this.unlocked) return;
+    if (id === "weapon_switch" || id === "gun_hit") {
+      this.playSynthBlip(id);
+      return;
+    }
     const bus = this.busFor(id);
     if (!bus) return;
     const buf = this.buffers.get(id);

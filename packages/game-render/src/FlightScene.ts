@@ -27,6 +27,14 @@ import {
   DLZ_RAERO,
   DLZ_RMIN,
   FixedStepper,
+  GUN_CONVERGENCE,
+  GunSystem,
+  gunById,
+  gunAmmoName,
+  gunCombatFor,
+  gunLeadPoint,
+  gunTargetMult,
+  normalizeGunAmmo,
   JetPredictor,
   emptyRwr,
   emptyInput,
@@ -40,7 +48,9 @@ import {
   viewCamera,
   weaponById,
   type AimSample,
+  type BuildingAabb,
   type FlareMode,
+  type GunImpact,
   type LockCandidate,
   type AntiDroneState,
   type AttackState,
@@ -65,6 +75,7 @@ import {
   SIM_DT,
   quantizeInput,
   type InputFrame,
+  type JetPose as NetJetPose,
   type MissileSnapshot,
 } from "@afd/net-protocol";
 import {
@@ -85,12 +96,13 @@ import {
 import { AdaptiveScale } from "./AdaptiveScale";
 import { FlightCamera } from "./cameras/FlightCamera";
 import { createAimMarker } from "./combat/AimMarker";
+import { GunFx } from "./combat/GunFx";
 import { DebrisField } from "./combat/DebrisField";
 import { FlareField } from "./combat/FlareField";
 import { MissileFx } from "./combat/MissileFx";
 import { ExhaustFx } from "./jet/ExhaustFx";
 import { setJetAfterburner, setJetExternalVisible } from "./jet/JetMesh";
-import { attachFlightJet } from "./jet/JetModel";
+import { GUN_MOUNTS, attachFlightJet, type GunMount } from "./jet/JetModel";
 import { bakeJetPlanform, type JetPlanform } from "./jet/JetShadow";
 import { DestructibleField } from "./missions/DestructibleField";
 import { DroneField } from "./missions/DroneField";
@@ -137,6 +149,10 @@ export type FlightSfxEvent =
   | "roll"
   | "checkpoint_ok"
   | "level_clear"
+  /** Weapon switched (missile ↔ gun). */
+  | "weapon_switch"
+  /** Gun rounds hit something that takes damage (hit tick). */
+  | "gun_hit"
   | {
       id: "missile" | "boom" | "boom_water" | "flare";
       x: number;
@@ -166,6 +182,43 @@ export interface AimHudState {
     range: number;
     screen: { x: number; y: number; on: boolean };
   };
+}
+
+/** Selected weapon + gun state for the HUD box above the radar and audio. */
+export interface WeaponHudState {
+  selected: "missile" | "gun";
+  /** Airframe carries a gun (false on YF-23, B-2, U-2). */
+  hasGun: boolean;
+  /** Gun usable in this mode (off in CheckPoint). */
+  gunEnabled: boolean;
+  /** e.g. "M61A2 Vulcan". */
+  gunName: string;
+  /** e.g. "PGU-28/B SAPHEI". */
+  ammoName: string;
+  ammo: number;
+  magazine: number;
+  /** 0..1 progress toward the single player rearm (1 = rearming). */
+  rearm: number;
+  /** Rounds leaving the barrels this frame (audio loop, muzzle flash). */
+  firing: boolean;
+  /** Gun sound family (GunSoundId). */
+  sound: string;
+  /** 30 mm and up: heavier sound, flash and shake. */
+  heavy: boolean;
+  /** performance.now() of the last switch (HUD flash). */
+  switchedAt: number;
+  /** performance.now() of the last confirmed gun hit (hit marker). */
+  hitAt: number;
+  /** Gun reticle (lead pipper when a target is near the nose). */
+  reticle: {
+    x: number;
+    y: number;
+    on: boolean;
+    /** Aiming at a lead point (target), not the fixed convergence point. */
+    lead: boolean;
+    inRange: boolean;
+    range: number;
+  } | null;
 }
 
 export interface RadarHudContact {
@@ -199,6 +252,7 @@ export interface FlightFrameState {
   rwr: RwrState;
   aim: AimSample | null;
   aimHud: AimHudState | null;
+  weapon: WeaponHudState;
   jet: JetPose;
   sfx: FlightSfxEvent[];
   /** Free-flight radar blips (POIs + traffic). */
@@ -222,6 +276,8 @@ export interface FlightSceneOptions {
   aaWeaponId?: string;
   /** ID do armamento AG equipado (reservado para modo A/G). */
   agWeaponId?: string;
+  /** Gun ammo equipped (GunAmmoId). Empty = the gun's default. */
+  gunAmmoId?: string;
   /** Flare dump mode (settings). */
   flareMode?: FlareMode;
   /** 0..1 while the approach corridor is made resident. */
@@ -394,6 +450,7 @@ export async function createFlightScene(
   const loadoutPerf = resolveLoadoutPerformance(aircraft, {
     aaWeaponId: options.aaWeaponId ?? "",
     agWeaponId: options.agWeaponId ?? "",
+    gunAmmoId: normalizeGunAmmo(aircraft, options.gunAmmoId),
   });
   const combatProfile =
     session.playMode === PlayMode.ATTACK
@@ -422,6 +479,56 @@ export async function createFlightScene(
   /** Paint acquire time (s) per drone id — LOCK warning before launch. */
   const dronePaintAcc = new Map<number, number>();
   let rwr: RwrState = emptyRwr();
+
+  // --- Internal gun (docs/canhao-aeronaves-todo-v1.md) ---
+  const gunProfile = loadoutPerf.gunCombat;
+  /** CheckPoint is a race: the gun is carried but stays cold. */
+  const gunEnabled = gunProfile !== null && session.playMode !== PlayMode.CHECKPOINT;
+  const gun = new GunSystem(gunEnabled ? gunProfile : null);
+  const gunDef = gunProfile ? gunById(gunProfile.gunId) : null;
+  const gunMounts: readonly GunMount[] = GUN_MOUNTS[aircraft] ?? [];
+  const gunHeavy = (gunDef?.caliberMm ?? 0) >= 30;
+  /** Camera shake while firing: 20 mm light, 30 mm heavier, GAU-8 hardest. */
+  const gunShake = !gunDef
+    ? 0
+    : gunDef.id === "gau8"
+      ? 0.07
+      : gunHeavy
+        ? 0.045
+        : 0.03;
+  const gunFx = new GunFx(quality);
+  scene.add(gunFx.group);
+  let selectedWeapon: "missile" | "gun" = "missile";
+  /** After a switch the trigger must be released before the new weapon fires. */
+  let triggerLatch = false;
+  let weaponSwitchedAt = 0;
+  let gunHitAt = 0;
+  let gunFiring = false;
+  /** Accumulated gun damage per single player target (drones, practice). */
+  const gunDamage = new Map<string, number>();
+  const gunImpacts: GunImpact[] = [];
+  const gunMuzzles: { x: number; y: number; z: number }[] = gunMounts.map(() => ({
+    x: 0,
+    y: 0,
+    z: 0,
+  }));
+  const gunAim = { x: 0, y: 0, z: 0 };
+  /** World muzzles + convergence point from the jet's current pose. */
+  const placeGunMuzzles = () => {
+    const b = jet.basis;
+    const p = jet.position;
+    for (let i = 0; i < gunMounts.length; i++) {
+      const m = gunMounts[i]!;
+      const o = gunMuzzles[i]!;
+      o.x = p.x + b.x.x * m.x + b.y.x * m.y + b.z.x * m.z;
+      o.y = p.y + b.x.y * m.x + b.y.y * m.y + b.z.y * m.z;
+      o.z = p.z + b.x.z * m.x + b.y.z * m.y + b.z.z * m.z;
+    }
+    // Nose = -basis.z; rounds from each barrel meet on the boresight.
+    gunAim.x = p.x - b.z.x * GUN_CONVERGENCE;
+    gunAim.y = p.y - b.z.y * GUN_CONVERGENCE;
+    gunAim.z = p.z - b.z.z * GUN_CONVERGENCE;
+  };
 
   const aimFx = createAimMarker();
   scene.add(aimFx.group);
@@ -580,7 +687,7 @@ export async function createFlightScene(
   let netHud: NetCombatHud | null = null;
   let netWasDead = false;
   /** Latest drawn remote poses (lock box follows the drawn jet, not the raw snapshot). */
-  let remotePoses: { id: string; px: number; py: number; pz: number }[] = [];
+  let remotePoses: NetJetPose[] = [];
   /** Visual-only flare dumps of other players, one magazine each. */
   const remoteFlares = new Map<string, CountermeasureSystem>();
   const remoteFlareFx = net ? new FlareField() : null;
@@ -824,8 +931,123 @@ export async function createFlightScene(
     pushBoom(sx, sy, sz);
   };
 
+  /** Body radius for gun hits (sphere around the target centre). */
+  const GUN_R_DRONE = 4;
+  const GUN_R_JET = 8; // = JET_RADIUS on the match server
+  let gunHitPushed = false;
+  let gunReticle: WeaponHudState["reticle"] = null;
+  /** Other players' guns: visual only (tracers + flash), endless magazine. */
+  const remoteGuns = new Map<string, GunSystem>();
+  const remoteMuzzles: { x: number; y: number; z: number }[] = [];
+  const remoteAim = { x: 0, y: 0, z: 0 };
+  const rq = new Quaternion();
+  const rv = new Vector3();
+  const COS_GUN_CONE = Math.cos((20 * Math.PI) / 180);
+  const gunHit = () => {
+    gunHitAt = performance.now();
+    if (!gunHitPushed) {
+      gunHitPushed = true;
+      frameSfx.push("gun_hit");
+    }
+  };
+  const gunSpark = (k: { x: number; y: number; z: number; rounds: number }) => {
+    gunImpacts.push({ x: k.x, y: k.y, z: k.z, rounds: k.rounds, surface: "target" });
+  };
+  const addGunDamage = (key: string, dmg: number): boolean => {
+    const total = (gunDamage.get(key) ?? 0) + dmg;
+    gunDamage.set(key, total);
+    return total >= 1;
+  };
+  /** City boxes + live Attack targets near the jet, built once per frame. */
+  let gunBoxes: BuildingAabb[] | null = null;
+  const gunBoxesNow = (): BuildingAabb[] => {
+    if (gunBoxes) return gunBoxes;
+    // Copy: the world may hand back a cached array.
+    const list = [
+      ...world.buildings.getCollisionAabbs({ x: jet.position.x, z: jet.position.z }, 1800),
+    ];
+    if (attack) {
+      for (const t of attack.state.targets) {
+        if (t.promoted && !t.destroyed) list.push(t.aabb);
+      }
+    }
+    gunBoxes = list;
+    return list;
+  };
+  /** Shells hitting a building: only Attack targets take damage (ground ×). */
+  const onGunImpact = (imp: GunImpact) => {
+    gunImpacts.push(imp);
+    const prof = gun.profile;
+    if (!attack || !prof || imp.surface !== "building" || net) return;
+    const dmg = imp.rounds * prof.damagePerRound * gunTargetMult(prof, "ground");
+    const r = attack.damageAt(imp.x, imp.y, imp.z, dmg);
+    if (!r) return;
+    gunHit();
+    if (r.destroyed) {
+      const a = r.target.aabb;
+      debris.burst(a.cx, a.cy, a.cz, 16);
+      detonate(a.cx, a.cy + a.hy * 0.4, a.cz);
+    }
+    destructibles.sync(attack.state.targets);
+  };
+  /** One sim step of shells: move, collide, hit targets (single player). */
+  const stepGun = () => {
+    if (!gun.hasGun) return;
+    if (!net) gun.rearm(SIM_DT);
+    if (gun.activeCount() === 0) return;
+    for (const imp of gun.tick(SIM_DT, world.sampleFloor, WATER_LEVEL, gunBoxesNow())) {
+      onGunImpact(imp);
+    }
+    for (const k of gun.packets) {
+      if (!k.active) continue;
+      const c = world.constructions.segment(k.px, k.py, k.pz, k.x, k.y, k.z);
+      if (!c) continue;
+      k.active = false;
+      gunImpacts.push({ x: c.x, y: c.y, z: c.z, rounds: k.rounds, surface: "building" });
+    }
+    if (net) {
+      // Damage is the server's; locally the shells only spark on enemy jets.
+      const myTeam = net.playerInfo(net.selfId)?.team;
+      for (const o of remotePoses) {
+        if (net.playerInfo(o.id)?.team === myTeam) continue;
+        gun.hitSphere(o.px, o.py, o.pz, GUN_R_JET, "air", gunSpark);
+      }
+      return;
+    }
+    if (antidrone?.state.status === "RUN") {
+      for (const d of antidrone.state.drones) {
+        if (!d.alive) continue;
+        const r = gun.hitSphere(d.x, d.y, d.z, GUN_R_DRONE, "drone", gunSpark);
+        if (r.rounds <= 0) continue;
+        gunHit();
+        if (addGunDamage(`d${d.id}`, r.damage) && antidrone.killDrone(d.id)) {
+          detonate(d.x, d.y, d.z);
+          debris.burst(d.x, d.y, d.z, 10);
+        }
+      }
+    }
+    if (practice?.state.status === "RUN") {
+      const counts = practice.acceptsGun();
+      for (const t of practice.state.targets) {
+        if (!t.alive) continue;
+        const r = gun.hitSphere(t.x, t.y, t.z, t.radius, "practice", gunSpark);
+        if (r.rounds <= 0 || !counts) continue;
+        gunHit();
+        if (!addGunDamage(`t${t.id}`, r.damage)) continue;
+        const h = practice.killTarget(t.id);
+        if (h) {
+          practiceField.explode(h.x, h.y, h.z, h.radius);
+          debris.burst(h.x, h.y, h.z, 18);
+          practiceField.sync(practice.state.targets);
+        }
+      }
+    }
+  };
+
   const tick = (dt: number, input: FlightInput): FlightFrameState => {
     frameSfx = [];
+    gunHitPushed = false;
+    gunBoxes = null;
     if (input.pause) session.paused = !session.paused;
     if (net && session.paused) {
       // Multiplayer never freezes: the server keeps flying, so neither do we.
@@ -872,6 +1094,28 @@ export async function createFlightScene(
       pendingFlare = false;
     }
     const netHold = net !== null && (!net.live() || netDead);
+
+    // --- Weapon select (wheel / R / ARMA) and trigger ---
+    if (input.weaponCycle % 2 !== 0 && !session.paused) {
+      weaponSwitchedAt = performance.now();
+      if (gun.hasGun) {
+        selectedWeapon = selectedWeapon === "missile" ? "gun" : "missile";
+        // Holding the trigger through a switch does not fire the new weapon.
+        triggerLatch = true;
+        frameSfx.push("weapon_switch");
+      }
+    }
+    if (!input.fireHeld) triggerLatch = false;
+    const gunCold = !!missionOver || netHold || session.paused;
+    const gunTrigger =
+      gun.hasGun && selectedWeapon === "gun" && input.fireHeld && !triggerLatch && !gunCold;
+    const missileTrigger = input.fire && selectedWeapon === "missile" && !triggerLatch;
+    if (gunCold) gun.clear();
+    // Online the server owns the magazine; between bursts take its count.
+    if (net && netView?.self && !gunTrigger) {
+      gun.ammo = Math.min(gun.magazine, netView.self.gunAmmo);
+    }
+    if (net) for (const h of net.takeHits?.() ?? []) if (h.dmg > 0) gunHit();
     if (
       !netHold &&
       (!missionOver ||
@@ -903,6 +1147,7 @@ export async function createFlightScene(
           pendingFlare = false;
           buttons |= Btn.FLARE;
         }
+        if (gunTrigger) buttons |= Btn.GUN;
         // Quantized like the wire format, so prediction == server.
         const frame = quantizeInput({
           seq: ++inputSeq,
@@ -910,7 +1155,13 @@ export async function createFlightScene(
           pitch: input.pitch,
           buttons,
         });
+        // Shells leave from the pose of this step's start, like the server.
+        if (gun.hasGun) {
+          placeGunMuzzles();
+          gun.fire(SIM_DT, gunTrigger, gunMuzzles, gunAim, jet.velocity);
+        }
         stepJet(frame, true);
+        stepGun();
         if (predictor) {
           predictor.record(jet, frame);
           outbox.push(frame);
@@ -919,6 +1170,8 @@ export async function createFlightScene(
       if (net && outbox.length) {
         net.sendInputs(outbox.splice(0));
       }
+      gunFiring = gunTrigger && (gun.ammo > 0 || gun.lastRounds > 0);
+      flightCam.setGunShake(gunFiring ? gunShake : 0);
       applyViewPose(stepper.alpha);
       const liveTarget = {
         position: jet.position,
@@ -940,6 +1193,7 @@ export async function createFlightScene(
       );
     } else {
       // Sortie over: jet frozen at its exact sim pose.
+      gunFiring = false;
       restoreSimPose();
       stepper.reset();
       capturePrevPose();
@@ -1113,10 +1367,73 @@ export async function createFlightScene(
       },
     };
 
+    // Gun reticle: lead pipper on the target nearest the nose (≤ 20°, ≤ 1.5 km),
+    // else the convergence point on the boresight.
+    gunReticle = null;
+    const gp = gun.profile;
+    if (gp && selectedWeapon === "gun" && !session.paused) {
+      const maxRange = gp.muzzleVelocity * gp.life * 0.75;
+      let best: { x: number; y: number; z: number; vx: number; vy: number; vz: number; d: number; cos: number } | null = null;
+      const consider = (x: number, y: number, z: number, vx: number, vy: number, vz: number) => {
+        const dx = x - jet.position.x;
+        const dy = y - jet.position.y;
+        const dz = z - jet.position.z;
+        const d = Math.hypot(dx, dy, dz);
+        if (d < 30 || d > 1500) return;
+        const cos = (dx * nose.x + dy * nose.y + dz * nose.z) / d;
+        if (cos < COS_GUN_CONE || (best && cos <= best.cos)) return;
+        best = { x, y, z, vx, vy, vz, d, cos };
+      };
+      if (net) {
+        const myTeam = net.playerInfo(net.selfId)?.team;
+        for (const o of remotePoses) {
+          if ((o.flags & JetFlag.DEAD) !== 0 || net.playerInfo(o.id)?.team === myTeam) continue;
+          consider(o.px, o.py, o.pz, o.vx, o.vy, o.vz);
+        }
+      } else {
+        for (const d of antidrone?.state.drones ?? []) {
+          if (d.alive) consider(d.x, d.y, d.z, d.vx, d.vy, d.vz);
+        }
+        for (const t of practice?.state.targets ?? []) {
+          if (t.alive) consider(t.x, t.y, t.z, t.vx, t.vy, t.vz);
+        }
+        for (const t of attack?.state.targets ?? []) {
+          if (t.promoted && !t.destroyed) consider(t.aabb.cx, t.aabb.cy, t.aabb.cz, 0, 0, 0);
+        }
+      }
+      const tgt = best as { x: number; y: number; z: number; vx: number; vy: number; vz: number; d: number } | null;
+      if (tgt) {
+        const lead = gunLeadPoint(
+          jet.position,
+          jet.velocity,
+          { x: tgt.x, y: tgt.y, z: tgt.z },
+          { x: tgt.vx, y: tgt.vy, z: tgt.vz },
+          gp.muzzleVelocity,
+        );
+        gunReticle = {
+          ...projectWorld(lead.x, lead.y, lead.z),
+          lead: true,
+          inRange: tgt.d <= maxRange,
+          range: tgt.d,
+        };
+      } else {
+        gunReticle = {
+          ...projectWorld(
+            jet.position.x + nose.x * GUN_CONVERGENCE,
+            jet.position.y + nose.y * GUN_CONVERGENCE,
+            jet.position.z + nose.z * GUN_CONVERGENCE,
+          ),
+          lead: false,
+          inRange: true,
+          range: GUN_CONVERGENCE,
+        };
+      }
+    }
+
     if (net) {
       // Shots are the server's: send the pulse; the launch shows up in snapshots.
-      if (input.fire && !netDead && !netHold) pendingFire = true;
-    } else if (input.fire && !missionOver) {
+      if (missileTrigger && !netDead && !netHold) pendingFire = true;
+    } else if (missileTrigger && !missionOver) {
       const policy = practice?.state.lockPolicy ?? null;
       const locked = lockState.phase === "locked";
       const allowFire =
@@ -1528,6 +1845,69 @@ export async function createFlightScene(
         ];
       }
     }
+
+    // --- Gun visuals (per render frame, never in 30 Hz steps) ---
+    gunFx.setViewOrigin(cam.x, cam.y, cam.z);
+    gunFx.beginFrame();
+    if (gun.profile && gunDef) {
+      gunFx.addTracers({
+        packets: gun.packets,
+        simDt: SIM_DT,
+        alpha: stepper.alpha,
+        roundsPerSecond: gun.profile.roundsPerSecond,
+        tracerEvery: gun.profile.tracerEvery,
+        color: gunDef.tracerColor,
+      });
+      if (gunFiring && viewCamera(session) !== Cam.COCKPIT) {
+        placeGunMuzzles(); // jet holds the drawn (view) pose here
+        gunFx.addMuzzleFlash(gunMuzzles, gunHeavy);
+      }
+    }
+    if (net) {
+      const seen = new Set<string>();
+      for (const o of remotePoses) {
+        const firing = (o.flags & JetFlag.GUN) !== 0 && (o.flags & JetFlag.DEAD) === 0;
+        let rg = remoteGuns.get(o.id);
+        if (!rg && firing) {
+          const ac = (net.playerInfo(o.id)?.aircraft ?? 0) as Aircraft;
+          rg = new GunSystem(gunCombatFor(ac));
+          remoteGuns.set(o.id, rg);
+        }
+        if (!rg || !rg.profile) continue;
+        seen.add(o.id);
+        const mounts = GUN_MOUNTS[(net.playerInfo(o.id)?.aircraft ?? 0) as Aircraft] ?? [];
+        rq.set(o.qx, o.qy, o.qz, o.qw);
+        remoteMuzzles.length = 0;
+        for (const m of mounts) {
+          rv.set(m.x, m.y, m.z).applyQuaternion(rq);
+          remoteMuzzles.push({ x: o.px + rv.x, y: o.py + rv.y, z: o.pz + rv.z });
+        }
+        rv.set(0, 0, -GUN_CONVERGENCE).applyQuaternion(rq);
+        remoteAim.x = o.px + rv.x;
+        remoteAim.y = o.py + rv.y;
+        remoteAim.z = o.pz + rv.z;
+        rg.ammo = rg.magazine;
+        rg.fire(dt, firing, remoteMuzzles, remoteAim, { x: o.vx, y: o.vy, z: o.vz });
+        for (const imp of rg.tick(dt, world.sampleFloor, WATER_LEVEL, null)) gunImpacts.push(imp);
+        const def = gunById(rg.profile.gunId);
+        gunFx.addTracers({
+          packets: rg.packets,
+          simDt: dt,
+          alpha: 1,
+          roundsPerSecond: rg.profile.roundsPerSecond,
+          tracerEvery: rg.profile.tracerEvery,
+          color: def?.tracerColor ?? 0xffb347,
+        });
+        if (firing && remoteMuzzles.length) {
+          gunFx.addMuzzleFlash(remoteMuzzles, (def?.caliberMm ?? 0) >= 30);
+        }
+      }
+      for (const id of remoteGuns.keys()) if (!seen.has(id)) remoteGuns.delete(id);
+    }
+    for (const imp of gunImpacts) gunFx.impact(imp);
+    gunImpacts.length = 0;
+    gunFx.endFrame(dt);
+
     navBeacon.update(dt, jet.position.x, jet.position.z, world.sampleFloor);
 
     if (adaptive.tick(dt, dt * 1000)) {
@@ -1635,6 +2015,22 @@ export async function createFlightScene(
       rwr,
       aim,
       aimHud,
+      weapon: {
+        selected: selectedWeapon,
+        hasGun: gunProfile !== null,
+        gunEnabled,
+        gunName: gunDef?.label ?? "",
+        ammoName: gunDef && gunProfile ? gunAmmoName(gunDef, gunProfile.ammoId) : "",
+        ammo: gun.ammo,
+        magazine: gun.magazine,
+        rearm: net ? 0 : gun.rearmReadiness(),
+        firing: gunFiring,
+        sound: gunDef?.soundId ?? "",
+        heavy: gunHeavy,
+        switchedAt: weaponSwitchedAt,
+        hitAt: gunHitAt,
+        reticle: gunReticle,
+      },
       radarContacts,
       radarCoast: metroWorld?.radarCoast ?? null,
       jet: {
@@ -1697,6 +2093,7 @@ export async function createFlightScene(
     abTrails.dispose();
     contrails.dispose();
     missileFx.dispose();
+    gunFx.dispose();
     debris.dispose();
     flareFx.dispose();
     rings.dispose();

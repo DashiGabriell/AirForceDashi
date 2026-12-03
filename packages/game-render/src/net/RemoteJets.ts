@@ -29,6 +29,8 @@ export interface FlightNetLink {
   combat: () => NetCombatView | null;
   /** Kill events received since the last call. */
   takeKills: () => KillEvent[];
+  /** Server-confirmed gun hits by the local player since the last call (hit marker). */
+  takeHits?: () => { target: string; dmg: number }[];
 }
 
 interface Remote {

@@ -73,6 +73,7 @@ export function Lobby({
     skinId: progress.skinId,
     aaWeaponId: loadout.aaWeaponId,
     agWeaponId: loadout.agWeaponId,
+    gunAmmoId: loadout.gunAmmoId ?? "",
     avatarId: progress.avatarId,
   };
   const netLoadoutRef = useRef(netLoadout);
@@ -242,6 +243,7 @@ export function Lobby({
           skinId={progress.skinId}
           aaWeaponId={loadout.aaWeaponId}
           agWeaponId={loadout.agWeaponId}
+          gunAmmoId={loadout.gunAmmoId ?? ""}
           mapId={MapId.ARENA}
           net={client}
           netLabel={() =>
