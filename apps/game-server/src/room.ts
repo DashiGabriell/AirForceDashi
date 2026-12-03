@@ -3,10 +3,14 @@ import {
   ARENA_MARGIN,
   ARENA_SPAWN,
   CRUISE_ALT,
+  CountermeasureSystem,
   JetSimulation,
+  TargetLockTracker,
   Vec3,
   basisToQuat,
   resolveLoadoutPerformance,
+  sensorFor,
+  type LockCandidate,
 } from "@afd/game-core";
 import {
   Btn,
@@ -16,7 +20,11 @@ import {
   type ErrorCode,
   type InputFrame,
   type JetSnapshot,
+  type KillEvent,
+  type MatchPlayerResult,
+  type MatchResult,
   type MatchStart,
+  type MissileSnapshot,
   type PlayerId,
   type PlayerInfo,
   type RoomPhase,
@@ -26,6 +34,18 @@ import {
   type TeamSize,
 } from "@afd/net-protocol";
 import type { Aircraft } from "@afd/shared-types";
+import {
+  Arsenal,
+  RESPAWN_SEC,
+  SPAWN_PROTECT_SEC,
+  decideWinner,
+  launchMissile,
+  missileHits,
+  stepMissile,
+  type MatchEndReason,
+  type Point,
+  type PvpMissile,
+} from "./combat";
 
 /** A connected, authenticated player as the room sees it. */
 export interface Peer {
@@ -36,6 +56,33 @@ export interface Peer {
   aaWeaponId: string;
   agWeaponId: string;
   send: (msg: ServerMessage) => void;
+}
+
+interface Spawn {
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+}
+
+/** Per-player combat state for one match. */
+interface Combat {
+  arsenal: Arsenal;
+  flares: CountermeasureSystem;
+  lock: TargetLockTracker;
+  health: number;
+  alive: boolean;
+  /** Seconds until respawn while dead. */
+  respawnLeft: number;
+  /** Seconds of spawn protection left. */
+  protectLeft: number;
+  kills: number;
+  deaths: number;
+  spawn: Spawn;
+  baseSpeed: number;
+  /** Pulses seen in this tick's input frames. */
+  wantFire: boolean;
+  wantFlare: boolean;
 }
 
 interface Slot {
@@ -51,8 +98,9 @@ interface Slot {
   ack: number;
   /** Steps this player may still take (refills 1 per tick, capped): speed-hack guard. */
   budget: number;
-  /** Consecutive ticks with no input to simulate. */
+  /** Consecutive ticks without input to simulate. */
   starved: number;
+  combat: Combat | null;
 }
 
 export const COUNTDOWN_SECONDS = 5;
@@ -83,11 +131,32 @@ export interface RoomOptions {
    */
   spawnMode?: "versus" | "formation";
   seed?: () => number;
+  /** First team to this many kills wins (default 10). */
+  killLimit?: number | undefined;
+  /** Match length in seconds (default 600). */
+  timeLimitSec?: number | undefined;
+  /** Seconds the result screen stays before the room goes back to lobby (default 8). */
+  endScreenSec?: number | undefined;
 }
 
+export const DEFAULT_KILL_LIMIT = 10;
+export const DEFAULT_TIME_LIMIT_SEC = 600;
+export const DEFAULT_END_SCREEN_SEC = 8;
+
 /**
- * One match: lobby → countdown → playing. Authoritative flight sim at SIM_HZ;
- * `step()` is driven by the server loop, one call per sim tick.
+ * One match: lobby → countdown → playing → ended → lobby. Authoritative
+ * flight and combat at SIM_HZ; `step()` is driven by the server loop, one call
+ * per sim tick.
+ *
+ * Order of one playing tick (fixed, so results never depend on player order):
+ * 1. inputs → flight (each input frame is one step; FIRE/FLARE pulses collected)
+ * 2. locks (nose cone, alive and unprotected enemies only)
+ * 3. shots (lock complete → guided on that player, else dumb fire)
+ * 4. flares (deploy, decoy window) and rearm
+ * 5. missiles (seek, flare diversion, swept hit test, damage)
+ * 6. deaths → respawn timers, spawn protection
+ * 7. victory (kill limit, clock, a team left)
+ * 8. snapshot
  */
 export class Room {
   phase: RoomPhase = "lobby";
@@ -97,6 +166,18 @@ export class Room {
   private readonly slots = new Map<PlayerId, Slot>();
   private countdownLeft = 0;
   private match: MatchStart | null = null;
+  /** Ticks spent in "playing" this match. */
+  private playTicks = 0;
+  /** Ticks left on the result screen. */
+  private endLeft = 0;
+  private missiles: PvpMissile[] = [];
+  private nextMissileId = 1;
+  private score: [number, number] = [0, 0];
+  /** Players who left mid-match (result keeps them, flagged abandoned). */
+  private departed: MatchPlayerResult[] = [];
+  private readonly killLimit: number;
+  private readonly timeLimitSec: number;
+  private readonly endScreenTicks: number;
 
   constructor(
     readonly code: string,
@@ -105,6 +186,9 @@ export class Room {
     private readonly opts: RoomOptions,
   ) {
     this.hostId = host.id;
+    this.killLimit = opts.killLimit ?? DEFAULT_KILL_LIMIT;
+    this.timeLimitSec = opts.timeLimitSec ?? DEFAULT_TIME_LIMIT_SEC;
+    this.endScreenTicks = Math.round((opts.endScreenSec ?? DEFAULT_END_SCREEN_SEC) * SIM_HZ);
     this.join(host);
   }
 
@@ -140,13 +224,26 @@ export class Room {
       ack: 0,
       budget: 0,
       starved: 0,
+      combat: null,
     });
     this.broadcastRoom();
     return null;
   }
 
   leave(id: PlayerId): void {
-    if (!this.slots.delete(id)) return;
+    const gone = this.slots.get(id);
+    if (!gone) return;
+    if (this.phase === "playing" && gone.combat) {
+      this.departed.push({
+        id,
+        callsign: gone.peer.callsign,
+        team: gone.team,
+        kills: gone.combat.kills,
+        deaths: gone.combat.deaths,
+        abandoned: true,
+      });
+    }
+    this.slots.delete(id);
     if (this.hostId === id) {
       const next = this.slots.keys().next();
       if (!next.done) this.hostId = next.value;
@@ -155,7 +252,7 @@ export class Room {
       this.phase = "lobby";
       this.match = null;
     }
-    if (this.phase === "playing" && this.slots.size === 0) this.phase = "ended";
+    if (this.phase === "playing") this.checkVictory();
     this.broadcastRoom();
   }
 
@@ -191,19 +288,56 @@ export class Room {
     }
   }
 
-  /** One sim tick. */
+  /** One sim tick (see the class doc for the order). */
   step(): void {
     this.tick++;
     if (this.phase === "countdown") {
       if (--this.countdownLeft <= 0) {
         this.phase = "playing";
+        this.playTicks = 0;
         this.broadcastRoom();
       }
       return;
     }
+    if (this.phase === "ended") {
+      if (--this.endLeft <= 0) this.backToLobby();
+      return;
+    }
     if (this.phase !== "playing") return;
-    for (const s of this.slots.values()) this.simulate(s);
+    this.playTicks++;
+
+    const before = new Map<PlayerId, Point>();
+    for (const s of this.slots.values()) {
+      if (s.jet) before.set(s.peer.id, { x: s.jet.position.x, y: s.jet.position.y, z: s.jet.position.z });
+      this.simulate(s);
+    }
+    for (const s of this.slots.values()) this.stepLock(s);
+    for (const s of this.slots.values()) this.stepFire(s);
+    for (const s of this.slots.values()) this.stepFlaresAndRearm(s);
+    this.stepMissiles(before);
+    for (const s of this.slots.values()) this.stepLife(s);
+    this.checkVictory();
     this.broadcastSnapshot();
+  }
+
+  /** Seconds left on the match clock. */
+  get timeLeft(): number {
+    return Math.max(0, this.timeLimitSec - this.playTicks / SIM_HZ);
+  }
+
+  /** Team kills [team 0, team 1]. */
+  get teamScore(): [number, number] {
+    return [this.score[0], this.score[1]];
+  }
+
+  /** Live missiles (tests / diagnostics). */
+  get liveMissiles(): readonly PvpMissile[] {
+    return this.missiles;
+  }
+
+  /** Combat view of a player (tests / diagnostics). */
+  combatOf(id: PlayerId): Readonly<Combat> | null {
+    return this.slots.get(id)?.combat ?? null;
   }
 
   state(): RoomState {
@@ -277,19 +411,58 @@ export class Room {
           };
       spawns[s.peer.id] = spawn;
       s.jet = this.makeJet(s.peer, spawn);
+      s.combat = null;
       s.inputs = [];
       s.ack = 0;
       s.last = { seq: 0, bank: 0, pitch: 0, buttons: 0 };
       s.budget = 0;
       s.starved = 0;
     }
+    const seed = (this.opts.seed?.() ?? Math.floor(Math.random() * 2 ** 32)) >>> 0;
     this.match = {
-      seed: (this.opts.seed?.() ?? Math.random() * 2 ** 32) >>> 0,
+      seed,
       tick: this.tick + this.countdownLeft,
       mapId: "arena",
       spawns,
+      killLimit: this.killLimit,
+      timeLimitSec: this.timeLimitSec,
     };
-    for (const s of this.slots.values()) s.peer.send({ t: "start", match: this.match });
+    this.missiles = [];
+    this.nextMissileId = 1;
+    this.score = [0, 0];
+    this.departed = [];
+    this.playTicks = 0;
+    let i = 0;
+    for (const s of this.slots.values()) {
+      // Each player's flare scatter has its own stream, derived from the match seed.
+      s.combat = this.makeCombat(s.peer, spawns[s.peer.id]!, (seed + ++i * 0x9e3779b1) >>> 0);
+      s.peer.send({ t: "start", match: this.match });
+    }
+  }
+
+  private makeCombat(peer: Peer, spawn: Spawn, flareSeed: number): Combat {
+    const aircraft = peer.aircraft as Aircraft;
+    const perf = resolveLoadoutPerformance(aircraft, {
+      aaWeaponId: peer.aaWeaponId,
+      agWeaponId: peer.agWeaponId,
+    });
+    const lock = new TargetLockTracker();
+    lock.setProfile(sensorFor(aircraft));
+    return {
+      arsenal: new Arsenal(perf.aaCombat),
+      flares: new CountermeasureSystem(flareSeed),
+      lock,
+      health: 1,
+      alive: true,
+      respawnLeft: 0,
+      protectLeft: 0,
+      kills: 0,
+      deaths: 0,
+      spawn,
+      baseSpeed: perf.handling.baseSpeed,
+      wantFire: false,
+      wantFlare: false,
+    };
   }
 
   private makeJet(
@@ -310,14 +483,27 @@ export class Room {
    * Advance one player's jet for this tick: one step per queued input, within
    * the budget. With no input for STARVE_TICKS the server keeps the jet flying
    * on the last input (lag / tab hidden), and the client reconciles later.
+   * FIRE / FLARE pulses of every simulated frame are collected for this tick.
+   * A dead jet is not flown, but its inputs are still acked.
    */
   private simulate(s: Slot): void {
     if (!s.jet) return;
+    const c = s.combat;
+    if (c && !c.alive) {
+      const lastIn = s.inputs[s.inputs.length - 1];
+      if (lastIn) s.ack = lastIn.seq;
+      s.inputs = [];
+      s.starved = 0;
+      s.budget = 0;
+      return;
+    }
     s.budget = Math.min(MAX_BUDGET, s.budget + 1);
     let stepped = false;
     while (s.budget >= 1 && s.inputs.length) {
       const f = s.inputs.shift()!;
       this.stepJet(s.jet, f);
+      if (c && f.buttons & Btn.FIRE) c.wantFire = true;
+      if (c && f.buttons & Btn.FLARE) c.wantFlare = true;
       s.last = f;
       s.ack = f.seq;
       s.budget--;
@@ -353,11 +539,18 @@ export class Room {
     for (const s of this.slots.values()) {
       const jet = s.jet;
       if (!jet) continue;
+      const c = s.combat;
       const q = basisToQuat(jet.basis);
       const k = jet.getKinematics();
       let flags = 0;
       if (jet.afterburner) flags |= JetFlag.AFTERBURNER;
       if (jet.airbrake) flags |= JetFlag.AIRBRAKE;
+      if (c) {
+        if (!c.alive) flags |= JetFlag.DEAD;
+        if (c.flares.windowOpen) flags |= JetFlag.FLARES;
+        if (c.protectLeft > 0) flags |= JetFlag.PROTECTED;
+        if (c.lock.state.phase === "locked") flags |= JetFlag.LOCKED;
+      }
       jets.push({
         id: s.peer.id,
         px: jet.position.x,
@@ -374,22 +567,266 @@ export class Room {
         sx: k.steerX,
         sy: k.steerY,
         roll: k.rollAnim,
-        health: 1,
+        health: c ? c.health : 1,
         flags,
+        missiles: c ? c.arsenal.ready : 0,
+        flares: c ? c.flares.ready : 0,
+        respawn: c && !c.alive ? c.respawnLeft : 0,
+        kills: c ? c.kills : 0,
+        deaths: c ? c.deaths : 0,
+        lockId: c?.lock.state.targetId ?? "",
+        lockProgress: c ? c.lock.state.progress : 0,
       });
     }
     return jets;
   }
 
+  private snapshotMissiles(): MissileSnapshot[] {
+    return this.missiles.map((m) => ({
+      id: m.id,
+      owner: m.owner,
+      target: m.target,
+      px: m.x,
+      py: m.y,
+      pz: m.z,
+      vx: m.vx,
+      vy: m.vy,
+      vz: m.vz,
+    }));
+  }
+
   private broadcastSnapshot(): void {
     const jets = this.snapshotJets();
+    const missiles = this.snapshotMissiles();
+    const score = this.teamScore;
+    const timeLeft = this.timeLeft;
     for (const s of this.slots.values()) {
-      s.peer.send({ t: "snap", snap: { tick: this.tick, ack: s.ack, jets } });
+      s.peer.send({ t: "snap", snap: { tick: this.tick, ack: s.ack, jets, missiles, score, timeLeft } });
     }
   }
 
+  private broadcast(msg: ServerMessage): void {
+    for (const s of this.slots.values()) s.peer.send(msg);
+  }
+
   private broadcastRoom(): void {
-    const room = this.state();
-    for (const s of this.slots.values()) s.peer.send({ t: "room", room });
+    this.broadcast({ t: "room", room: this.state() });
+  }
+
+  // ── Combat ────────────────────────────────────────────────────────────────
+
+  /** Can `s` be locked or hit right now? */
+  private targetable(s: Slot): boolean {
+    return !!s.jet && !!s.combat && s.combat.alive && s.combat.protectLeft <= 0;
+  }
+
+  /** Radar lock along the nose. Allies, the dead and the spawn-protected are invisible. */
+  private stepLock(s: Slot): void {
+    const c = s.combat;
+    if (!s.jet || !c) return;
+    if (!c.alive) {
+      c.lock.clear();
+      return;
+    }
+    const candidates: LockCandidate[] = [];
+    for (const o of this.slots.values()) {
+      if (o === s || o.team === s.team || !this.targetable(o)) continue;
+      const p = o.jet!.position;
+      candidates.push({ id: o.peer.id, kind: "aa", x: p.x, y: p.y, z: p.z });
+    }
+    c.lock.tick(SIM_DT, s.jet.position, s.jet.basis.nose(), candidates);
+  }
+
+  /** FIRE pulse: guided on the locked player when the lock is complete, else dumb fire. */
+  private stepFire(s: Slot): void {
+    const c = s.combat;
+    if (!c) return;
+    const want = c.wantFire;
+    c.wantFire = false;
+    if (!want || !s.jet || !c.alive || !c.arsenal.tryFire()) return;
+    // Shooting ends spawn protection: no free hits from behind the shield.
+    c.protectLeft = 0;
+    const lock = c.lock.state;
+    const target = lock.phase === "locked" && lock.targetId ? lock.targetId : "";
+    this.missiles.push(
+      launchMissile(
+        this.nextMissileId++,
+        s.peer.id,
+        s.team,
+        target,
+        s.peer.aaWeaponId,
+        c.arsenal.profile,
+        s.jet.position,
+        s.jet.basis.nose(),
+        s.jet.speed,
+      ),
+    );
+  }
+
+  private stepFlaresAndRearm(s: Slot): void {
+    const c = s.combat;
+    if (!c) return;
+    const want = c.wantFlare;
+    c.wantFlare = false;
+    if (want && s.jet && c.alive) {
+      const p = s.jet.position;
+      const v = s.jet.velocity;
+      c.flares.tryDeploy({ x: p.x, y: p.y, z: p.z, vx: v.x, vy: v.y, vz: v.z });
+    }
+    c.flares.tick(SIM_DT);
+    if (c.alive) c.arsenal.tick(SIM_DT);
+  }
+
+  /** Seek, move, then a swept hit test against every enemy of the shooter. */
+  private stepMissiles(before: Map<PlayerId, Point>): void {
+    const kept: PvpMissile[] = [];
+    for (const m of this.missiles) {
+      const from = { x: m.x, y: m.y, z: m.z };
+      const t = m.target ? this.slots.get(m.target) : undefined;
+      const view =
+        t && this.targetable(t)
+          ? {
+              pos: t.jet!.position,
+              decoy: t.combat!.flares.windowOpen ? t.combat!.flares.decoyPoint() : null,
+            }
+          : null;
+      stepMissile(m, SIM_DT, view);
+
+      let hit: Slot | null = null;
+      for (const o of this.slots.values()) {
+        if (o.team === m.team || o.peer.id === m.spoofed || !this.targetable(o)) continue;
+        const jetTo = o.jet!.position;
+        const jetFrom = before.get(o.peer.id) ?? jetTo;
+        if (missileHits(m, from, jetFrom, jetTo)) {
+          hit = o;
+          break;
+        }
+      }
+      if (hit) {
+        this.damage(hit, m);
+        continue;
+      }
+      // Spent, or into the sea.
+      if (m.life <= 0 || m.y <= 0) continue;
+      kept.push(m);
+    }
+    this.missiles = kept;
+  }
+
+  private damage(victim: Slot, m: PvpMissile): void {
+    const c = victim.combat!;
+    c.health = Math.max(0, c.health - m.damage);
+    if (c.health > 1e-6) return;
+    c.health = 0;
+    c.alive = false;
+    c.deaths++;
+    c.respawnLeft = RESPAWN_SEC;
+    c.lock.clear();
+    victim.jet?.velocity.set(0, 0, 0);
+    this.score[m.team]++;
+    const killer = this.slots.get(m.owner);
+    if (killer?.combat) killer.combat.kills++;
+    else {
+      const gone = this.departed.find((d) => d.id === m.owner);
+      if (gone) gone.kills++;
+    }
+    const kill: KillEvent = {
+      killerId: m.owner,
+      victimId: victim.peer.id,
+      weaponId: m.weaponId,
+      time: Math.round((this.playTicks / SIM_HZ) * 10) / 10,
+    };
+    this.broadcast({ t: "kill", kill });
+  }
+
+  /** Respawn countdown and spawn protection. */
+  private stepLife(s: Slot): void {
+    const c = s.combat;
+    if (!c) return;
+    if (c.alive) {
+      c.protectLeft = Math.max(0, c.protectLeft - SIM_DT);
+      return;
+    }
+    c.respawnLeft -= SIM_DT;
+    if (c.respawnLeft > 1e-6) return;
+    c.respawnLeft = 0;
+    c.alive = true;
+    c.health = 1;
+    c.protectLeft = SPAWN_PROTECT_SEC;
+    c.arsenal.refill();
+    c.flares.ready = Math.max(c.flares.ready, c.flares.state.maxReady);
+    c.lock.clear();
+    const sp = c.spawn;
+    s.jet?.resetPose(new Vec3(sp.x, sp.y, sp.z), sp.heading, c.baseSpeed);
+    s.inputs = [];
+    s.last = { seq: s.ack, bank: 0, pitch: 0, buttons: 0 };
+    s.starved = 0;
+  }
+
+  // ── Match end ─────────────────────────────────────────────────────────────
+
+  private checkVictory(): void {
+    if (this.phase !== "playing") return;
+    if (this.opts.minPlayers >= 2 && (this.teamCount(0) === 0 || this.teamCount(1) === 0)) {
+      if (this.slots.size === 0) {
+        this.endMatch(null, "forfeit");
+        return;
+      }
+      this.endMatch(this.teamCount(0) > 0 ? 0 : 1, "forfeit");
+      return;
+    }
+    if (this.score[0] >= this.killLimit || this.score[1] >= this.killLimit) {
+      this.endMatch(decideWinner(this.score), "kills");
+      return;
+    }
+    if (this.playTicks >= this.timeLimitSec * SIM_HZ) {
+      this.endMatch(decideWinner(this.score), "time");
+    }
+  }
+
+  private endMatch(winner: TeamId | null, reason: MatchEndReason): void {
+    this.phase = "ended";
+    this.endLeft = this.endScreenTicks;
+    this.missiles = [];
+    const players: MatchPlayerResult[] = [];
+    for (const s of this.slots.values()) {
+      players.push({
+        id: s.peer.id,
+        callsign: s.peer.callsign,
+        team: s.team,
+        kills: s.combat?.kills ?? 0,
+        deaths: s.combat?.deaths ?? 0,
+        abandoned: false,
+      });
+    }
+    players.push(...this.departed);
+    const result: MatchResult = {
+      winner,
+      reason,
+      score: this.teamScore,
+      durationSec: Math.round(this.playTicks / SIM_HZ),
+      players,
+    };
+    this.lastResult = result;
+    this.broadcast({ t: "end", result });
+    this.broadcastRoom();
+  }
+
+  /** Result of the last finished match (tests / Fase 5 rewards). */
+  lastResult: MatchResult | null = null;
+
+  /** After the result screen: everyone back in the lobby, not ready. */
+  private backToLobby(): void {
+    this.phase = "lobby";
+    this.match = null;
+    this.missiles = [];
+    this.departed = [];
+    for (const s of this.slots.values()) {
+      s.ready = false;
+      s.jet = null;
+      s.combat = null;
+      s.inputs = [];
+    }
+    this.broadcastRoom();
   }
 }

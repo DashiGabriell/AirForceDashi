@@ -29,11 +29,30 @@ const jet: JetSnapshot = {
   roll: -1,
   health: 1,
   flags: 3,
+  missiles: 4,
+  flares: 6,
+  respawn: 0,
+  kills: 2,
+  deaths: 1,
+  lockId: "p2",
+  lockProgress: 0.666,
 };
 
 describe("net-protocol", () => {
   it("round-trips a snapshot with rounding", () => {
-    const raw = encodeServer({ t: "snap", snap: { tick: 42, ack: 7, jets: [jet] } });
+    const raw = encodeServer({
+      t: "snap",
+      snap: {
+        tick: 42,
+        ack: 7,
+        jets: [jet],
+        missiles: [
+          { id: 9, owner: "p1", target: "p2", px: 1.234, py: 2, pz: 3, vx: 10, vy: 0, vz: -1300.444 },
+        ],
+        score: [3, 1],
+        timeLeft: 431.2,
+      },
+    });
     const msg = decodeServer(raw);
     expect(msg?.t).toBe("snap");
     if (msg?.t !== "snap") return;
@@ -44,6 +63,41 @@ describe("net-protocol", () => {
     expect(j.px).toBeCloseTo(1234.57, 2);
     expect(j.qx).toBeCloseTo(0.1235, 4);
     expect(j.flags).toBe(3);
+    expect(j.missiles).toBe(4);
+    expect(j.kills).toBe(2);
+    expect(j.lockId).toBe("p2");
+    expect(j.lockProgress).toBeCloseTo(0.67, 2);
+    expect(msg.snap.missiles).toEqual([
+      { id: 9, owner: "p1", target: "p2", px: 1.23, py: 2, pz: 3, vx: 10, vy: 0, vz: -1300.44 },
+    ]);
+    expect(msg.snap.score).toEqual([3, 1]);
+    expect(msg.snap.timeLeft).toBe(432);
+  });
+
+  it("drops malformed packed jets and missiles", () => {
+    const msg = decodeServer(
+      JSON.stringify({ t: "snap", k: 1, a: 0, j: [["x", 1, 2]], m: [[1, "a"]], s: [1, 2], l: 9 }),
+    );
+    expect(msg?.t).toBe("snap");
+    if (msg?.t !== "snap") return;
+    expect(msg.snap.jets).toEqual([]);
+    expect(msg.snap.missiles).toEqual([]);
+  });
+
+  it("passes kill and end events through", () => {
+    const kill = { t: "kill" as const, kill: { killerId: "a", victimId: "b", weaponId: "aim120", time: 12 } };
+    expect(decodeServer(encodeServer(kill))).toEqual(kill);
+    const end = {
+      t: "end" as const,
+      result: {
+        winner: 0 as const,
+        reason: "kills" as const,
+        score: [10, 4] as [number, number],
+        durationSec: 300,
+        players: [{ id: "a", callsign: "A", team: 0 as const, kills: 10, deaths: 4, abandoned: false }],
+      },
+    };
+    expect(decodeServer(encodeServer(end))).toEqual(end);
   });
 
   it("round-trips and clamps input frames", () => {

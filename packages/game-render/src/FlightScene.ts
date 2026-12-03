@@ -59,7 +59,14 @@ import {
   METRO_CHECKPOINT_TIME_LIMIT,
   type QualityProfile,
 } from "@afd/shared-types";
-import { Btn, SIM_DT, quantizeInput, type InputFrame } from "@afd/net-protocol";
+import {
+  Btn,
+  JetFlag,
+  SIM_DT,
+  quantizeInput,
+  type InputFrame,
+  type MissileSnapshot,
+} from "@afd/net-protocol";
 import {
   Color,
   Group,
@@ -98,6 +105,7 @@ import {
 } from "./world/MetropolitanWorld";
 import { WorldSystem } from "./world/WorldSystem";
 import { RemoteJets, type FlightNetLink } from "./net/RemoteJets";
+import { NetCombatTracker, type NetCombatHud } from "./net/NetCombat";
 
 /** Pose do jato para radar / cues em heading-up (eixos = Basis local). */
 export interface JetPose {
@@ -199,6 +207,8 @@ export interface FlightFrameState {
   antidrone: AntiDroneState | null;
   attack: AttackState | null;
   targetPractice: TargetPracticeState | null;
+  /** TvT match HUD (health, score, clock, kill feed). Null outside multiplayer. */
+  net: NetCombatHud | null;
 }
 
 export interface FlightSceneOptions {
@@ -558,6 +568,38 @@ export async function createFlightScene(
   const predictor = net ? new JetPredictor<InputFrame>() : null;
   const remotes = net ? new RemoteJets(net) : null;
   remotes?.addTo(scene);
+  // Server combat (Fase 3): missiles, hits and deaths are decided by the match
+  // server; the client only sends FIRE / FLARE pulses and draws the result.
+  const netCombat = net
+    ? new NetCombatTracker(12, net.selfId, (id) => net.playerInfo(id)?.callsign ?? id)
+    : null;
+  let pendingFire = false;
+  let pendingFlare = false;
+  let netHud: NetCombatHud | null = null;
+  let netWasDead = false;
+  /** Latest drawn remote poses (lock box follows the drawn jet, not the raw snapshot). */
+  let remotePoses: { id: string; px: number; py: number; pz: number }[] = [];
+  /** Visual-only flare dumps of other players, one magazine each. */
+  const remoteFlares = new Map<string, CountermeasureSystem>();
+  const remoteFlareFx = net ? new FlareField() : null;
+  if (remoteFlareFx) scene.add(remoteFlareFx.group);
+  /** Nearest server missile homing on us (for auto flares). */
+  const netSeekerThreat = (
+    ms: readonly MissileSnapshot[],
+  ): { dist: number; closingDot: number } | null => {
+    let best: { dist: number; closingDot: number } | null = null;
+    for (const m of ms) {
+      if (!net || m.target !== net.selfId) continue;
+      const dx = jet.position.x - m.px;
+      const dy = jet.position.y - m.py;
+      const dz = jet.position.z - m.pz;
+      const dist = Math.hypot(dx, dy, dz) || 1;
+      const speed = Math.hypot(m.vx, m.vy, m.vz) || 1;
+      const closingDot = (m.vx * dx + m.vy * dy + m.vz * dz) / (speed * dist);
+      if (!best || dist < best.dist) best = { dist, closingDot };
+    }
+    return best;
+  };
   let inputSeq = 0;
   const outbox: InputFrame[] = [];
   const authPos = new Vec3();
@@ -813,7 +855,21 @@ export async function createFlightScene(
       (attack && attack.state.status !== "RUN" && attack.state.status !== "IDLE") ||
       (practice && practice.state.status !== "RUN" && practice.state.status !== "IDLE");
 
-    const netHold = net !== null && !net.live();
+    const netView = net?.combat() ?? null;
+    const netDead = !!netView?.self && (netView.self.flags & JetFlag.DEAD) !== 0;
+    if (net && netCombat) {
+      const nowMs = performance.now();
+      for (const k of net.takeKills()) netCombat.onKill(k, nowMs);
+    }
+    if (netDead !== netWasDead) {
+      // Shot down: blow up where we are and hide the jet until the respawn snap.
+      if (netDead) detonate(jet.position.x, jet.position.y, jet.position.z);
+      jetRoot.visible = !netDead;
+      netWasDead = netDead;
+      pendingFire = false;
+      pendingFlare = false;
+    }
+    const netHold = net !== null && (!net.live() || netDead);
     if (
       !netHold &&
       (!missionOver ||
@@ -836,6 +892,14 @@ export async function createFlightScene(
         if (pendingRoll) {
           pendingRoll = false;
           buttons |= Btn.BARREL_ROLL;
+        }
+        if (pendingFire) {
+          pendingFire = false;
+          buttons |= Btn.FIRE;
+        }
+        if (pendingFlare) {
+          pendingFlare = false;
+          buttons |= Btn.FLARE;
         }
         // Quantized like the wire format, so prediction == server.
         const frame = quantizeInput({
@@ -905,7 +969,7 @@ export async function createFlightScene(
     const raceMode = session.playMode === PlayMode.CHECKPOINT;
     aim = sampleAim(aimOrigin, nose, world.sampleFloor, {
       velocity: jet.velocity,
-      missilesReady: missiles.ready,
+      missilesReady: netView?.self ? netView.self.missiles : missiles.ready,
       buildings: cityBoxesEarly,
       waterLevel: WATER_LEVEL,
     });
@@ -985,7 +1049,25 @@ export async function createFlightScene(
       session.playMode === PlayMode.ANTI_DRONE ||
       session.playMode === PlayMode.TARGET_PRACTICE;
     let lockState = targetLock.state;
-    if (lockMission) {
+    if (net) {
+      // The server runs the lock; draw it on the target as we see it.
+      const me = netView?.self;
+      const tgt = me?.lockId ? remotePoses.find((p) => p.id === me.lockId) : undefined;
+      if (me && tgt && !netDead) {
+        lockState = {
+          phase: me.flags & JetFlag.LOCKED ? "locked" : "acquiring",
+          progress: me.lockProgress,
+          targetId: me.lockId,
+          kind: "aa",
+          range: Math.hypot(tgt.px - jet.position.x, tgt.py - jet.position.y, tgt.pz - jet.position.z),
+          x: tgt.px,
+          y: tgt.py,
+          z: tgt.pz,
+        };
+      } else {
+        lockState = { phase: "none", progress: 0, targetId: null, kind: null, range: 0, x: 0, y: 0, z: 0 };
+      }
+    } else if (lockMission) {
       lockState = targetLock.tick(dt, aimOrigin, nose, lockCandidates);
     } else if (lockState.phase !== "none") {
       targetLock.clear();
@@ -1029,7 +1111,10 @@ export async function createFlightScene(
       },
     };
 
-    if (input.fire && !missionOver) {
+    if (net) {
+      // Shots are the server's: send the pulse; the launch shows up in snapshots.
+      if (input.fire && !netDead && !netHold) pendingFire = true;
+    } else if (input.fire && !missionOver) {
       const policy = practice?.state.lockPolicy ?? null;
       const locked = lockState.phase === "locked";
       const allowFire =
@@ -1078,16 +1163,18 @@ export async function createFlightScene(
         input.flare && (flareMode === "manual" || flareMode === "both");
       let wantAuto = false;
       if (flareMode === "auto" || flareMode === "both") {
-        const threat = missiles.nearestSeekerThreat({
-          x: jet.position.x,
-          y: jet.position.y,
-          z: jet.position.z,
-        });
+        const threat = netView
+          ? netSeekerThreat(netView.missiles)
+          : missiles.nearestSeekerThreat({
+              x: jet.position.x,
+              y: jet.position.y,
+              z: jet.position.z,
+            });
         if (threat) {
           wantAuto = flares.shouldAutoDeploy(threat.dist, threat.closingDot);
         }
       }
-      if (wantManual || wantAuto) {
+      if ((wantManual || wantAuto) && !netDead && !netHold) {
         const dumped = flares.tryDeploy({
           x: jet.position.x,
           y: jet.position.y,
@@ -1096,6 +1183,8 @@ export async function createFlightScene(
           vy: jet.velocity.y,
           vz: jet.velocity.z,
         });
+        // Multiplayer: the local magazine only draws the dump; the server's counts.
+        if (dumped && net) pendingFlare = true;
         if (dumped) {
           frameSfx.push({
             id: "flare",
@@ -1166,10 +1255,11 @@ export async function createFlightScene(
       y: jet.position.y,
       z: jet.position.z,
     });
+    const netThreat = netView && netCombat ? netCombat.threats(netView) : null;
     rwr = {
       level: evaluateRwr({
-        missileThreat: !!seekerThreat,
-        painted,
+        missileThreat: netThreat ? netThreat.missileThreat : !!seekerThreat,
+        painted: netThreat ? netThreat.painted : painted,
       }),
     };
 
@@ -1316,7 +1406,41 @@ export async function createFlightScene(
         detonate(m.x, m.y, m.z);
       }
     }
-    missileFx.sync(missiles.missiles);
+    if (netCombat && netView) {
+      netCombat.syncMissiles(
+        netView,
+        performance.now(),
+        (m) =>
+          frameSfx.push({ id: "missile", x: m.px, y: m.py, z: m.pz, vx: m.vx, vy: m.vy, vz: m.vz }),
+        (x, y, z) => detonate(x, y, z),
+      );
+      missileFx.sync(netCombat.slots);
+      for (const j of netCombat.flareDumps(netView)) {
+        let cm = remoteFlares.get(j.id);
+        if (!cm) {
+          cm = new CountermeasureSystem();
+          remoteFlares.set(j.id, cm);
+        }
+        cm.ready = Math.max(cm.ready, 1);
+        if (cm.tryDeploy({ x: j.px, y: j.py, z: j.pz, vx: j.vx, vy: j.vy, vz: j.vz })) {
+          frameSfx.push({ id: "flare", x: j.px, y: j.py, z: j.pz, vx: j.vx, vy: j.vy, vz: j.vz });
+        }
+      }
+      const pellets = [];
+      for (const cm of remoteFlares.values()) {
+        cm.tick(dt);
+        pellets.push(...cm.pellets);
+      }
+      if (remoteFlareFx) {
+        remoteFlareFx.setViewOrigin(cam.x, cam.y, cam.z);
+        remoteFlareFx.sync(pellets);
+        remoteFlareFx.tick(dt);
+      }
+      const myTeam = net?.playerInfo(net.selfId)?.team ?? 0;
+      netHud = netCombat.hud(netView, myTeam, performance.now());
+    } else {
+      missileFx.sync(missiles.missiles);
+    }
     missileFx.tick(dt);
     debris.tick(dt);
 
@@ -1387,10 +1511,12 @@ export async function createFlightScene(
     radarContacts = worldInfo.radarContacts;
     if (remotes) {
       const others = remotes.update(dt, performance.now());
-      if (others.length) {
+      remotePoses = others;
+      const flying = others.filter((o) => (o.flags & JetFlag.DEAD) === 0);
+      if (flying.length) {
         radarContacts = [
           ...radarContacts,
-          ...others.map((o) => ({ x: o.px, y: o.py, z: o.pz })),
+          ...flying.map((o) => ({ x: o.px, y: o.py, z: o.pz })),
         ];
       }
     }
@@ -1429,7 +1555,7 @@ export async function createFlightScene(
     const fit = 1 - lift * 0.4;
     shadowRig.scale.set(fit, fit, fit);
     shadowMat.opacity = planform ? 0.5 * (1 - lift * 0.82) : 0;
-    shadowRig.visible = shadowMat.opacity > 0.05 && view !== Cam.COCKPIT;
+    shadowRig.visible = shadowMat.opacity > 0.05 && view !== Cam.COCKPIT && !netWasDead;
 
     trailAcc += dt;
     if (trailAcc >= 1 / 45) {
@@ -1494,9 +1620,10 @@ export async function createFlightScene(
               runtime.boundary.band,
             )
           : 0,
-      missilesReady: missiles.ready,
-      flaresReady: flaresEnabled ? flares.ready : 0,
+      missilesReady: net ? (net.combat()?.self?.missiles ?? 0) : missiles.ready,
+      flaresReady: net ? (net.combat()?.self?.flares ?? 0) : flaresEnabled ? flares.ready : 0,
       flaresMax: flaresEnabled ? flares.state.maxReady : 0,
+      net: netHud,
       rwr,
       aim,
       aimHud,
@@ -1555,6 +1682,7 @@ export async function createFlightScene(
 
   const dispose = () => {
     remotes?.dispose();
+    remoteFlareFx?.dispose();
     flightJet.dispose();
     rt?.dispose();
     exhaust.dispose();

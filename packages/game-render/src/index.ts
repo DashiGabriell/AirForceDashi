@@ -1,6 +1,11 @@
 export { createBootScene, type BootSceneHandle } from "./BootScene";
 export { PerfMonitor } from "./PerfMonitor";
 export { RemoteJets, type FlightNetLink } from "./net/RemoteJets";
+export {
+  NetCombatTracker,
+  type NetCombatHud,
+  type NetCombatView,
+} from "./net/NetCombat";
 export { AdaptiveScale } from "./AdaptiveScale";
 export {
   createFlightScene,

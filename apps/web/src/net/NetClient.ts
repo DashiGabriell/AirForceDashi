@@ -8,13 +8,15 @@ import {
   type InputFrame,
   type JetPose,
   type JetSnapshot,
+  type KillEvent,
+  type MatchResult,
   type MatchStart,
   type RoomState,
   type ServerMessage,
   type TeamId,
   type TeamSize,
 } from "@afd/net-protocol";
-import type { FlightNetLink } from "@afd/game-render";
+import type { FlightNetLink, NetCombatView } from "@afd/game-render";
 
 export interface NetHello {
   token: string | null;
@@ -28,6 +30,8 @@ export interface NetHello {
 export interface NetClientEvents {
   room: (room: RoomState) => void;
   start: (match: MatchStart) => void;
+  /** Match over (the room goes back to lobby a few seconds later). */
+  end: (result: MatchResult) => void;
   error: (code: ErrorCode, message?: string) => void;
   close: (code: number, reason: string) => void;
 }
@@ -49,11 +53,16 @@ export class NetClient implements FlightNetLink {
   match: MatchStart | null = null;
   /** Smoothed round-trip time, ms. */
   rttMs = 0;
+  /** Result of the last finished match. */
+  result: MatchResult | null = null;
+  private view: NetCombatView | null = null;
+  private kills: KillEvent[] = [];
   private readonly buffer = new SnapshotBuffer();
   private selfState: { ack: number; jet: JetSnapshot } | null = null;
   private readonly handlers: { [K in keyof NetClientEvents]: NetClientEvents[K][] } = {
     room: [],
     start: [],
+    end: [],
     error: [],
     close: [],
   };
@@ -159,6 +168,14 @@ export class NetClient implements FlightNetLink {
 
   playerInfo = (id: string) => this.room?.players.find((p) => p.id === id);
 
+  combat = (): NetCombatView | null => this.view;
+
+  takeKills = (): KillEvent[] => {
+    const k = this.kills;
+    this.kills = [];
+    return k;
+  };
+
   // ── internals ──────────────────────────────────────────────────────────
 
   private send(msg: ClientMessage): void {
@@ -179,14 +196,33 @@ export class NetClient implements FlightNetLink {
         this.match = msg.match;
         this.buffer.clear();
         this.selfState = null;
+        this.view = null;
+        this.kills = [];
+        this.result = null;
         for (const h of this.handlers.start) h(msg.match);
         return;
       case "snap": {
         this.buffer.push(msg.snap, performance.now());
         const me = msg.snap.jets.find((j) => j.id === this.selfId);
         if (me) this.selfState = { ack: msg.snap.ack, jet: me };
+        this.view = {
+          self: me ?? null,
+          jets: msg.snap.jets,
+          missiles: msg.snap.missiles,
+          atMs: performance.now(),
+          score: msg.snap.score,
+          timeLeft: msg.snap.timeLeft,
+        };
         return;
       }
+      case "kill":
+        this.kills.push(msg.kill);
+        if (this.kills.length > 32) this.kills.shift();
+        return;
+      case "end":
+        this.result = msg.result;
+        for (const h of this.handlers.end) h(msg.result);
+        return;
       case "pong": {
         const rtt = performance.now() - msg.c;
         this.rttMs = this.rttMs ? this.rttMs * 0.8 + rtt * 0.2 : rtt;

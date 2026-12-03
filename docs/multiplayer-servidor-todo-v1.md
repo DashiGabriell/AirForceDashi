@@ -1,6 +1,6 @@
 # Servidor multiplayer: o que falta
 
-**Atualizado em:** 2026-12-02
+**Atualizado em:** 2026-12-03 (Fase 3 implementada e testada localmente; falta subir para a VPS)
 **Plano geral:** `docs/multiplayer-tvt-v1.md` (fases 0 a 6 do TvT). Este arquivo detalha só o lado do **servidor** e o que ainda falta para o TvT ficar jogável e seguro.
 
 Marque `[x]` ao concluir. Cada fase termina com um critério de "pronto" que dá para testar.
@@ -11,93 +11,110 @@ Marque `[x]` ao concluir. Cada fase termina com um critério de "pronto" que dá
 
 | Item | Estado |
 | --- | --- |
-| Servidor (`apps/game-server`) | Node + `ws`, 30 Hz, autoritativo para o **voo** |
+| Servidor (`apps/game-server`) | Node + `ws`, 30 Hz, autoritativo para o **voo e o combate** (lock, mísseis, flares, dano, morte, placar). A VPS ainda roda a versão da Fase A (protocolo 2) |
 | Hospedagem | VPS Hostinger São Paulo, container `afd-game` em `/opt/afd-game`, rede `n8n-stack_default` |
 | Endereço | `wss://srv1975703.hstgr.cloud/afd/` (Caddy, `handle_path /afd/*`) |
-| Login | `AUTH_MODE=api`: valida o token com `GET https://airforcedashi.vercel.app/api/me` |
-| Teste de ponta a ponta na VPS | 2 jogadores, sala, contagem, ~32 snapshots/s, 101 de 101 inputs confirmados, RTT 5–9 ms |
-| O que o servidor **ainda não faz** | combate, placar, fim de partida, recompensa, reconexão |
-| Cliente | só a tela de teste `?mp`, que existe apenas no código local (o multiplayer não foi commitado) |
+| Login | `AUTH_MODE=api`: valida o token com `GET https://airforcedashi.vercel.app/api/me` e confere se o jato e as armas do `hello` são do jogador (senão `loadout`, 4003) |
+| Origens aceitas | localhost, `https://airforcedashi.vercel.app` e os previews `airforcedashi-*-gabriells-projects-e500fc5c.vercel.app`; qualquer outro site é recusado (401). A API da Vercel tem o mesmo CORS |
+| Testes de ponta a ponta na VPS | 1v1: ~32 snapshots/s, 101 de 101 inputs confirmados, RTT 5–9 ms. 2v2: 30,1 snapshots/s, CPU do container 4,2%, 21,6 MiB |
+| O que o servidor **ainda não faz** | recompensas, reconexão (Fase 5) |
+| Cliente | só a tela de teste `?mp` (ainda não há lobby de verdade), agora com combate, HUD da partida e tela de resultado |
 
 ---
 
-## Fase A: fechar o que ficou aberto
+## Fase A: fechar o que ficou aberto ✅
 
-Pendências pequenas, antes de começar o combate.
+Implementada em `45c6938` (multiplayer commitado) e `ac8892f` (origens e loadout), documentada em `bc82fec`. O servidor da VPS já roda esse código.
 
-- [x] **Commitar o trabalho do multiplayer.** (feito em `45c6938`; origens e loadout em `ac8892f`) Tudo das fases 0–2 e o servidor estão só na máquina local: `packages/net-protocol`, `apps/game-server`, `game-core` (`sim/`, `net/`, `math/quat.ts`, `math/rng.ts`, `JetSimulation`), `game-render/src/net`, `apps/web/src/net`, `NetTest.tsx`, `FreeFlight.tsx`, `FlightScene.ts`. Separar dos outros trabalhos em andamento (mapas, `PauseMenu`, `Gameplay`) em commits próprios
-- [ ] **Teste no navegador contra a VPS.** Dois navegadores diferentes (o token fica no `localStorage`, e o mesmo jogador entrando duas vezes derruba o primeiro), Vite com `VITE_API_URL=https://airforcedashi.vercel.app/api`, página `http://localhost:5173/?mp=wss://srv1975703.hstgr.cloud/afd/`. Confirmar o modelo, a skin e a pós-combustão do jato remoto de perto e as correções em 0 no HUD de rede
+- [x] **Commitar o trabalho do multiplayer** (`45c6938`): `packages/net-protocol`, `apps/game-server`, `game-core` (`sim/`, `net/`, `math/quat.ts`, `math/rng.ts`, `JetSimulation`), `game-render/src/net`, `apps/web/src/net`, `NetTest.tsx`, `FreeFlight.tsx`, `FlightScene.ts`
 - [x] **Teste com 4 jogadores** (2v2) na VPS: 30,1 snapshots/s, CPU do container 4,2%, 21,6 MiB de memória
-- [ ] **Sentir o voo** com o passo fixo em 60 Hz e 144 Hz
-- [x] **Origens permitidas mais estritas.** Verificado na VPS: origens do projeto e localhost dão 101; origens de fora dão 401. Sem `ALLOWED_ORIGINS` no `.env`: o padrão do código já é essa lista Hoje o padrão aceita qualquer `*.vercel.app`, inclusive sites de outras pessoas. Trocar por `ALLOWED_ORIGINS` no `.env` da VPS com só `https://airforcedashi.vercel.app`, os previews do projeto (`https://airforcedashi-*-gabriells-projects-e500fc5c.vercel.app`) e localhost
-- [x] **Conferir aeronave e armamento do `hello`.** Verificado na VPS: jato não possuído e arma incompatível dão `loadout` com 4003 Hoje o servidor aceita o que o cliente diz. O `/me` já devolve a frota e o inventário: guardar isso no `Authenticator` e recusar (`error: "loadout"`) avião ou arma que o jogador não tem
-- [ ] **VPS:** reiniciar quando der (o Ubuntu pede `System restart required`, 49 atualizações pendentes) e confirmar que o `afd-game` volta sozinho (`restart: unless-stopped`). Conferir o relógio (`timedatectl`: NTP ativo)
-- [x] **Limpar os convidados de teste** no Supabase: `NETTEST`, `NETPROBE`, `PROBE-A`, `PROBE-B` já não existiam; os 8 bots do teste foram apagados
+- [x] **Origens permitidas mais estritas** (`ac8892f`): o padrão do código passou a ser só localhost, `https://airforcedashi.vercel.app` e os previews do projeto (`airforcedashi-*-gabriells-projects-e500fc5c.vercel.app`), sem `*.vercel.app` genérico. `ALLOWED_ORIGINS` no `.env` continua podendo sobrescrever, mas não é preciso. A API da Vercel ganhou o mesmo CORS. Verificado na VPS: origem do projeto e localhost dão 101, outro `*.vercel.app` dá 401
+- [x] **Conferir aeronave e armamento do `hello`** (`ac8892f`): o jato precisa estar na frota do jogador (vinda do `/me`) e cada arma precisa ser compatível com o jato; senão o servidor responde `error: "loadout"` e fecha com 4003. Verificado na VPS. `PROTOCOL_VERSION` continua 2
+- [x] **Limpar os convidados de teste** no Supabase: `NETTEST`, `NETPROBE`, `PROBE-A`, `PROBE-B` já não existiam; os 8 bots do teste 2v2 foram apagados
 
-**Pronto quando:** duas pessoas em PCs diferentes voam juntas pela VPS, vendo uma à outra, com o código commitado.
+### Verificações manuais que ainda valem a pena
+
+Não bloqueiam a Fase 3, mas dependem de alguém na frente do jogo ou da VPS:
+
+- [ ] **Teste no navegador contra a VPS:** dois navegadores diferentes (o token fica no `localStorage`, e o mesmo jogador entrando duas vezes derruba o primeiro), Vite com `VITE_API_URL=https://airforcedashi.vercel.app/api`, página `http://localhost:5173/?mp=wss://srv1975703.hstgr.cloud/afd/`. Confirmar de perto o modelo, a skin e a pós-combustão do jato remoto, e as correções em 0 no HUD de rede
+- [ ] **Sentir o voo** com o passo fixo em monitores de 60 Hz e 144 Hz
+- [ ] **VPS:** reiniciar quando der (o Ubuntu pede `System restart required`, 49 atualizações pendentes), confirmar que o `afd-game` volta sozinho (`restart: unless-stopped`) e conferir o relógio (`timedatectl`: NTP ativo)
+
+**Pronto quando:** duas pessoas em PCs diferentes voam juntas pela VPS, vendo uma à outra, com o código commitado. O código e a VPS estão prontos; falta só o teste com pessoas.
 
 ---
 
-## Fase 3: combate no servidor
+## Fase 3: combate no servidor ✅ (falta o teste na VPS)
 
-O servidor passa a ser dono de tudo o que decide quem acerta quem. O cliente só mostra e prevê o próprio jato.
+O servidor é dono de tudo o que decide quem acerta quem. O cliente só manda os botões, prevê o próprio voo e desenha o que o servidor diz.
+
+> **Correção deste to-do (2026-12-03):** uma versão anterior marcava a Fase 3 como pronta, mas o código era um rascunho que não compilava, com fogo amigo, lock em aliados, munição gasta em dobro, mísseis que não sumiam ao acertar, flares sem efeito, `setTimeout` para voltar ao lobby e nenhum teste de combate. Foi reescrita; o que está abaixo é o estado verificado.
+
+Arquivos: `apps/game-server/src/combat.ts` (regras puras), `apps/game-server/src/room.ts` (a partida), `packages/net-protocol/src/index.ts` (protocolo 3), `packages/game-render/src/net/NetCombat.ts` e `FlightScene.ts` (cliente), `apps/web/src/net/NetClient.ts`, `apps/web/src/net/MatchHud.tsx`, `apps/web/src/NetTest.tsx`.
 
 ### 3.1 Estado da partida
 
-- [ ] `Room` ganha o estado de combate por jogador: vida (já vai no snapshot como `health`), munição de mísseis e flares por arma do loadout, `alive`, tempo para renascer, abates e mortes
-- [ ] Ordem fixa do passo do servidor: inputs → voo → disparos → mísseis → flares → colisões e acertos → mortes e respawn → snapshot. Documentar no topo de `room.ts`
-- [ ] Tudo o que é aleatório usa o `Rng` da sala (semente em `MatchStart.seed`), nunca `Math.random`
+- [x] Estado de combate por jogador na `Room`: vida, trilhos de mísseis (`Arsenal`), flares (`CountermeasureSystem`), lock (`TargetLockTracker`), vivo/morto, tempo para renascer, proteção de spawn, abates e mortes
+- [x] Ordem fixa do passo documentada no topo de `room.ts`: inputs → voo (coleta os pulsos FIRE/FLARE de cada quadro simulado) → locks → disparos → flares e recarga → mísseis (busca, desvio, acerto, dano) → morte e respawn → vitória → snapshot
+- [x] Aleatoriedade com semente: a semente da partida vem de `opts.seed` ou é sorteada uma vez; cada jogador tem o próprio gerador de flares derivado dela
 
 ### 3.2 Lock e RWR
 
-- [ ] Rodar `TargetLockTracker` (`game-core/src/combat/targetLock.ts`) no servidor para cada jogador, com os inimigos da sala como alvos (aliados nunca)
-- [ ] O lock vira estado do servidor: quem está travando quem e o progresso do lock. Mandar para o cliente para o HUD mostrar o lock e o RWR (`evaluateRwr`) avisar quem está sendo travado
-- [ ] O cliente pode mostrar o progresso do lock local para a sensação, mas o disparo só vale com o lock confirmado pelo servidor
+- [x] `TargetLockTracker` roda no servidor ao longo do **nariz** do jato (não do vetor velocidade). Candidatos: só inimigos vivos e sem proteção de spawn
+- [x] O snapshot leva `lockId`, `lockProgress` e a flag `LOCKED` de cada jato
+- [x] O cliente desenha a caixa de lock no jato remoto travado e o RWR vem do servidor: míssil com `target` = eu acende o alerta de míssil, inimigo com `lockId` = eu acende o de radar
 
 ### 3.3 Mísseis
 
-- [ ] Botão `FIRE` (já existe em `Btn`): o servidor confere munição, cadência e lock, e cria o míssil na sala
-- [ ] Simular os mísseis no servidor a 30 Hz com a mesma física do single player (verificar se `MissilePool` não depende de three.js; se depender, separar a parte de física para o `game-core`)
-- [ ] Protocolo: mísseis vivos no snapshot (id, dono, posição, direção, alvo) **ou** eventos `missile_fire` / `missile_end` com o cliente simulando a trajetória. Decidir pelo tamanho: com 8 jogadores e vários mísseis, eventos gastam menos banda
-- [ ] O cliente desenha os mísseis interpolados como os jatos remotos; o próprio disparo aparece na hora (previsão) e é corrigido quando o servidor confirma
-- [ ] Tempo de vida, perda de lock e queda no chão encerram o míssil
+- [x] `FIRE` é um pulso por quadro de input; o servidor confere munição (perfil da arma: `resolveLoadoutPerformance().aaCombat`) e cadência (0,35 s). Recarga de um míssil por vez
+- [x] Lock completo no disparo → míssil guiado naquele jogador (curva de 2,4 rad/s, igual ao single player). Sem lock → tiro reto com queda leve
+- [x] Simulação a 30 Hz num módulo próprio (`combat.ts`), sem o `MissileSystem` de missão (que não tem dono, time nem alvo por jogador)
+- [x] Snapshot leva os mísseis vivos (`id`, dono, alvo, posição, velocidade). O cliente desenha com o `MissileFx` em vagas estáveis, adianta pela velocidade até o tempo atual e explode quando o id some
+- [x] Tempo de vida, queda no mar (y ≤ 0) e alvo morto/protegido/saiu encerram ou cegam o míssil (alvo perdido → segue reto)
+- [ ] Previsão do próprio disparo (o míssil aparece ~1 RTT depois do clique). Avaliar quando houver teste com ping real
 
 ### 3.4 Flares
 
-- [ ] Botão `FLARE`: o servidor solta os flares (`countermeasures.ts`, já com semente) e calcula se o míssil troca de alvo
-- [ ] Flag `JetFlag.FLARES` no snapshot para o cliente mostrar o efeito nos jatos remotos
+- [x] `FLARE` usa o `CountermeasureSystem` do jogador no servidor. Um buscador que se aproxima (80–900 m, fechando) troca para a nuvem de flares e **nunca mais volta**; a espoleta também ignora o jato que o enganou
+- [x] Flag `FLARES` no snapshot; o cliente desenha a nuvem nos jatos remotos. O modo automático de flares das configurações usa as ameaças vindas do servidor
 
 ### 3.5 Acerto, dano, morte e respawn
 
-- [ ] Detecção de acerto no servidor (distância de proximidade do míssil ao jato), com dano por arma
-- [ ] Morte: `JetFlag.DEAD`, o jato para de receber input, evento `kill` (quem matou, quem morreu, arma)
-- [ ] Colisão com o chão e com os limites da Arena também matam (hoje `containBox` só segura o jato)
-- [ ] Respawn depois de N segundos no lado do time, com alguns segundos de proteção
-- [ ] Morto não trava ninguém e não pode ser travado
+- [x] Acerto por varredura (segmento do míssil no tick, no referencial do jato): mísseis a ~45 m por tick não atravessam o alvo. Raio = `hitRadius` da arma + 8 m
+- [x] Sem fogo amigo. Dano = 55% do dano da arma (dois acertos derrubam)
+- [x] Morte: flag `DEAD`, o jato para de voar mas os inputs continuam confirmados; evento `kill` (quem, em quem, arma, tempo) para todos
+- [x] Respawn em 4 s no ponto de nascimento do time, com vida, mísseis e flares cheios e 3 s de proteção (flag `PROTECTED`: ninguém trava nem acerta). Atirar encerra a proteção
+- [x] **Decisão:** chão e limites da Arena **não** matam. O modelo de voo já impede a queda (piloto automático acima do chão, paredes suaves no `containBox`), igual ao single player. Só míssil derruba
+- [x] Cliente: explosão e jato escondido ao morrer, tela "ABATIDO por X · retorno em N s", nada de voo nem input enquanto morto, volta pelo snap de reconciliação
 
 ### 3.6 Placar e fim de partida
 
-- [ ] Placar por time e por jogador (abates, mortes, assistências se for simples)
-- [ ] Condição de vitória: primeiro time a X abates **ou** maior placar ao fim de Y minutos (valores em `docs/telas-produto-v1.md` §3.10)
-- [ ] Fase `ended` na `Room`: congela a partida, manda o resultado (`t: "end"`, com placar final e vencedor) e volta a sala para o lobby depois de alguns segundos
-- [ ] Jogador que sai no meio conta como abandono (usado na Fase 5)
+- [x] Placar por time no snapshot (`score`) e por jogador (`kills`, `deaths`); tempo restante (`timeLeft`)
+- [x] Vitória conferida a cada tick: limite de abates (padrão 10, `KILL_LIMIT`), relógio (padrão 600 s, `MATCH_SECONDS`; empate se igual) ou W.O. quando um time esvazia
+- [x] Fase `ended`: mensagem `end` com vencedor, motivo, placar, duração e a lista de jogadores (quem saiu fica com `abandoned: true`, para a Fase 5). Volta ao lobby depois de 8 s **contados em ticks** (sem `setTimeout`), todos com `ready = false`
+- [x] Cliente de teste: placar, relógio, barra de casco, K/D e lista de abates (`MatchHud`), tela de resultado ao receber `end`, volta para a sala quando ela volta ao lobby
 
 ### 3.7 Testes
 
-- [ ] Testes de sala: lock só em inimigo, disparo sem munição é ignorado, míssil acerta e mata, flare desvia com semente fixa, respawn, placar e vitória
-- [ ] Teste de rede estilo `netloop.test.ts` com dois clientes sem tela: um trava e dispara no outro, o outro morre e renasce
-- [ ] Subir `PROTOCOL_VERSION` para 3 (as mensagens mudam); o servidor já recusa versão errada com o código 4000
+- [x] Protocolo 3 (`PROTOCOL_VERSION = 3`): ida e volta de jatos, mísseis, placar, `kill` e `end`; dados malformados descartados
+- [x] `combat.test.ts` (11): recarga e cadência, dano PvP, tiro reto, guiado vira, flare desvia só na faixa e não volta, alvo perdido, acerto sem atravessar, movimento relativo, vencedor
+- [x] `room.combat.test.ts` (11): trava e mata com mísseis guiados e conta o abate; mísseis no snapshot; morto não voa; respawn com proteção; atirar tira a proteção; flare salva; aliado nunca travado nem atingido; fim por abates e volta ao lobby; fim por tempo (empate); W.O. com abandono; lock no snapshot
+- [x] `combat.net.test.ts`: dois clientes sem tela por socket de verdade: um trava e dispara, o outro morre, os dois recebem `kill` e `end`, a sala volta ao lobby
+- [x] Teste no navegador (local, contra um bot): o bot trava e dispara, o míssil aparece, o jato explode, "ABATIDO por BOT", lista de abates e placar 0–1 corretos
+- [ ] **Na VPS, com duas pessoas:** subir o servidor novo (protocolo 3; o site publicado precisa do cliente novo ao mesmo tempo) e jogar um 1v1 até o fim
 
-**Pronto quando:** numa sala 1v1 pela VPS, um jogador trava, dispara, o outro solta flare ou morre, renasce, e a partida termina com vencedor.
+**Pronto quando:** numa sala 1v1 pela VPS, um jogador trava, dispara, o outro solta flare ou morre, renasce, e a partida termina com vencedor. O código está pronto e testado localmente; falta o deploy e o teste com pessoas.
 
 ---
 
 ## Fase 4: lobby de verdade e HUD
 
 - [ ] Ligar `Lobby.tsx` ao servidor: criar sala, entrar por código, ver as vagas dos dois times, trocar de time, pronto, contagem
+- [ ] Tirar o que hoje é fixo na `Lobby.tsx`: os jogadores ACE-9 e GHOST, a contagem "3 / 8" (`ready ? 3 : 2`), o "Ping 28ms" (usar o `rttMs` do `NetClient`) e o "Pacific Islands · 4v4" (a v1 é na Arena, 2v2 ou 4v4)
+- [ ] Tirar a vitória simulada do botão **Pronto** (`simulateMatch(true)` chama `/rewards/grant` com `mode: "tvt"`): hoje cada clique gera um `matchId` novo e dá créditos sem jogar. Junto com o item da Fase 5 que recusa `tvt` vindo do cliente
 - [ ] Ler o endereço do servidor de `DEFAULT_SERVER_URL` (já aponta para a VPS em produção) e o token da sessão de economia, sem campo de URL
-- [ ] HUD de TvT: placar dos times, tempo restante, lista de abates, aliados e inimigos com cores diferentes no radar
-- [ ] Tela de resultado do time ao receber `end`
+- [ ] HUD de TvT: placar, tempo, casco e lista de abates já existem (`MatchHud`, Fase 3); falta aliados e inimigos com cores diferentes no radar e o visual final
+- [ ] Tela de resultado de verdade ao receber `end` (a da Fase 3 é a tabela simples do `NetTest`)
 - [ ] Mensagens de erro legíveis: sala cheia, sala não existe, versão desatualizada ("recarregue a página"), conexão caiu
 - [ ] Remover a tela de teste `?mp` (`NetTest.tsx`) e o `?mp` do `App.tsx`
 
@@ -112,7 +129,7 @@ O servidor passa a ser dono de tudo o que decide quem acerta quem. O cliente só
 - [ ] `matchId` gerado pelo servidor e único, para a API não pagar a mesma partida duas vezes
 - [ ] Penalidade para quem abandona (`abandoned: true` já existe na economia)
 - [ ] **Reconexão:** se a conexão cair, o jogador tem alguns segundos (ex.: 20 s) para voltar com o mesmo token e retomar o mesmo jato; o servidor mantém a vaga e voa o jato sozinho nesse meio tempo (já faz isso após 200 ms sem input)
-- [ ] Guardar em cache o resultado do `/me` por alguns minutos, para reconexões e entradas repetidas não chamarem a API toda vez
+- [ ] Guardar em cache o resultado do `/me` por alguns minutos, para reconexões e entradas repetidas não chamarem a API toda vez (agora o `/me` também alimenta a conferência de loadout)
 - [ ] Validações extras de input: o servidor já limita valores e cadência; registrar no log quem passa dos limites com frequência
 
 **Pronto quando:** o cliente não consegue mais dar recompensa de TvT para si mesmo, e cair a internet por alguns segundos não tira o jogador da partida.
@@ -154,5 +171,6 @@ Matchmaking por habilidade, ranking competitivo, salas públicas listadas, chat,
 | Recriar com `.env` novo | `docker compose up -d --force-recreate` |
 | Logs | `docker logs afd-game --tail 50` |
 | Saúde | `curl -s https://srv1975703.hstgr.cloud/afd/health` |
+| Regras da partida | `KILL_LIMIT` (padrão 10) e `MATCH_SECONDS` (padrão 600) no `/opt/afd-game/.env` |
 | Lado a lado na VPS | `SPAWN_MODE=formation` no `/opt/afd-game/.env` e recriar |
 | Voltar o Caddy | `cat /opt/n8n-stack/Caddyfile.bak-afd > /opt/n8n-stack/Caddyfile` e `caddy reload` |

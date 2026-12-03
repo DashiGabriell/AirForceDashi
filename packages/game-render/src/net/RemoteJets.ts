@@ -1,9 +1,16 @@
 import type { Aircraft } from "@afd/shared-types";
-import { JetFlag, type InputFrame, type JetPose, type JetSnapshot } from "@afd/net-protocol";
+import {
+  JetFlag,
+  type InputFrame,
+  type JetPose,
+  type JetSnapshot,
+  type KillEvent,
+} from "@afd/net-protocol";
 import { Group, Matrix4, Quaternion, Vector3, type Scene } from "three";
 import { ExhaustFx } from "../jet/ExhaustFx";
 import { setJetAfterburner } from "../jet/JetMesh";
 import { attachFlightJet, type FlightJetHandle } from "../jet/JetModel";
+import type { NetCombatView } from "./NetCombat";
 
 /** What FlightScene needs from the multiplayer client. No socket details. */
 export interface FlightNetLink {
@@ -18,6 +25,10 @@ export interface FlightNetLink {
   /** Other jets, interpolated for local time `nowMs`. */
   sampleRemotes: (nowMs: number) => JetPose[];
   playerInfo: (id: string) => { aircraft: number; skinId: string; callsign: string; team: number } | undefined;
+  /** Newest combat picture from the server (null before the first snapshot). */
+  combat: () => NetCombatView | null;
+  /** Kill events received since the last call. */
+  takeKills: () => KillEvent[];
 }
 
 interface Remote {

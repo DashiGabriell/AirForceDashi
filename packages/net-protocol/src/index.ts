@@ -9,7 +9,7 @@
  */
 
 /** Bump on any breaking change; server refuses mismatched clients. */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 /** Fixed simulation rate shared by client prediction and the server loop. */
 export const SIM_HZ = 30;
@@ -66,7 +66,12 @@ export const JetFlag = {
   AFTERBURNER: 1 << 0,
   AIRBRAKE: 1 << 1,
   DEAD: 1 << 2,
+  /** Flare window open (decoys hot): draw the dump on this jet. */
   FLARES: 1 << 3,
+  /** Just respawned: cannot be locked or hit for a few seconds. */
+  PROTECTED: 1 << 4,
+  /** The lock in {@link JetSnapshot.lockId} is complete (a shot will guide). */
+  LOCKED: 1 << 5,
 } as const;
 
 /** Replicated jet state. Orientation is a unit quaternion (x, y, z, w). */
@@ -92,6 +97,64 @@ export interface JetSnapshot {
   /** 0..1 */
   health: number;
   flags: number;
+  /** Missiles ready on the rails. */
+  missiles: number;
+  /** Flares ready. */
+  flares: number;
+  /** Seconds until respawn (0 while alive). */
+  respawn: number;
+  /** Kills this match. */
+  kills: number;
+  /** Deaths this match. */
+  deaths: number;
+  /** Player this jet is locking ("" = none). Complete when flags has LOCKED. */
+  lockId: PlayerId;
+  /** 0..1 lock progress on {@link lockId}. */
+  lockProgress: number;
+}
+
+/** A live missile. `target` is "" for an unguided (dumb-fire) shot. */
+export interface MissileSnapshot {
+  id: number;
+  owner: PlayerId;
+  target: PlayerId;
+  px: number;
+  py: number;
+  pz: number;
+  vx: number;
+  vy: number;
+  vz: number;
+}
+
+/** Someone went down. `killerId` is null for a crash with nobody to credit. */
+export interface KillEvent {
+  killerId: PlayerId | null;
+  victimId: PlayerId;
+  /** Weapon id from the killer's loadout ("" when there is no killer). */
+  weaponId: string;
+  /** Match time in seconds. */
+  time: number;
+}
+
+export interface MatchPlayerResult {
+  id: PlayerId;
+  callsign: string;
+  team: TeamId;
+  kills: number;
+  deaths: number;
+  /** Left before the end (Fase 5 uses it for the abandon penalty). */
+  abandoned: boolean;
+}
+
+export interface MatchResult {
+  /** Winning team, or null for a draw. */
+  winner: TeamId | null;
+  /** kills: a team reached the kill limit · time: clock ran out · forfeit: a team left. */
+  reason: "kills" | "time" | "forfeit";
+  /** Team kills [team 0, team 1]. */
+  score: [number, number];
+  durationSec: number;
+  players: MatchPlayerResult[];
 }
 
 // ── Messages ─────────────────────────────────────────────────────────────
@@ -134,6 +197,10 @@ export interface MatchStart {
   tick: number;
   mapId: "arena";
   spawns: Record<PlayerId, { x: number; y: number; z: number; heading: number }>;
+  /** First team to this many kills wins. */
+  killLimit: number;
+  /** Match length in seconds; the higher score wins when it runs out. */
+  timeLimitSec: number;
 }
 
 export interface Snapshot {
@@ -141,6 +208,11 @@ export interface Snapshot {
   /** Last input seq the server applied for the receiving player. */
   ack: number;
   jets: JetSnapshot[];
+  missiles: MissileSnapshot[];
+  /** Team kills [team 0, team 1]. */
+  score: [number, number];
+  /** Seconds left on the match clock. */
+  timeLeft: number;
 }
 
 export type ErrorCode =
@@ -160,7 +232,9 @@ export type ServerMessage =
   | { t: "start"; match: MatchStart }
   | { t: "snap"; snap: Snapshot }
   | { t: "pong"; c: number; s: number }
-  | { t: "error"; code: ErrorCode; message?: string };
+  | { t: "error"; code: ErrorCode; message?: string }
+  | { t: "kill"; kill: KillEvent }
+  | { t: "end"; result: MatchResult };
 
 // ── Encoding ─────────────────────────────────────────────────────────────
 
@@ -176,8 +250,12 @@ type PackedJet = [
   number, number, number, number,
   number,
   number,
+  number, number, number, number, number,
+  string, number,
 ];
-const PACKED_JET_LEN = 17;
+const PACKED_JET_LEN = 24;
+/** Indexes of the string fields in a packed jet. */
+const PACKED_JET_STRINGS = new Set([0, 22]);
 
 function packJet(j: JetSnapshot): PackedJet {
   return [
@@ -188,12 +266,16 @@ function packJet(j: JetSnapshot): PackedJet {
     r2(j.speed), r4(j.sx), r4(j.sy), r4(j.roll),
     r4(j.health),
     j.flags,
+    j.missiles, j.flares, r2(j.respawn), j.kills, j.deaths,
+    j.lockId, r2(j.lockProgress),
   ];
 }
 
 function unpackJet(a: unknown): JetSnapshot | null {
-  if (!Array.isArray(a) || a.length !== PACKED_JET_LEN || typeof a[0] !== "string") return null;
-  for (let i = 1; i < PACKED_JET_LEN; i++) if (typeof a[i] !== "number") return null;
+  if (!Array.isArray(a) || a.length !== PACKED_JET_LEN) return null;
+  for (let i = 0; i < PACKED_JET_LEN; i++) {
+    if (typeof a[i] !== (PACKED_JET_STRINGS.has(i) ? "string" : "number")) return null;
+  }
   const n = a as PackedJet;
   return {
     id: n[0],
@@ -203,6 +285,28 @@ function unpackJet(a: unknown): JetSnapshot | null {
     speed: n[11], sx: n[12], sy: n[13], roll: n[14],
     health: n[15],
     flags: n[16],
+    missiles: n[17], flares: n[18], respawn: n[19], kills: n[20], deaths: n[21],
+    lockId: n[22], lockProgress: n[23],
+  };
+}
+
+type PackedMissile = [number, string, string, number, number, number, number, number, number];
+
+const packMissile = (m: MissileSnapshot): PackedMissile => [
+  m.id, m.owner, m.target,
+  r2(m.px), r2(m.py), r2(m.pz),
+  r2(m.vx), r2(m.vy), r2(m.vz),
+];
+
+function unpackMissile(a: unknown): MissileSnapshot | null {
+  if (!Array.isArray(a) || a.length !== 9) return null;
+  if (typeof a[1] !== "string" || typeof a[2] !== "string") return null;
+  for (const i of [0, 3, 4, 5, 6, 7, 8]) if (typeof a[i] !== "number") return null;
+  const n = a as PackedMissile;
+  return {
+    id: n[0], owner: n[1], target: n[2],
+    px: n[3], py: n[4], pz: n[5],
+    vx: n[6], vy: n[7], vz: n[8],
   };
 }
 
@@ -246,8 +350,16 @@ export function encodeClient(msg: ClientMessage): string {
 
 export function encodeServer(msg: ServerMessage): string {
   if (msg.t === "snap") {
-    const { tick, ack, jets } = msg.snap;
-    return JSON.stringify({ t: "snap", k: tick, a: ack, j: jets.map(packJet) });
+    const { tick, ack, jets, missiles, score, timeLeft } = msg.snap;
+    return JSON.stringify({
+      t: "snap",
+      k: tick,
+      a: ack,
+      j: jets.map(packJet),
+      m: missiles.map(packMissile),
+      s: score,
+      l: Math.ceil(timeLeft),
+    });
   }
   return JSON.stringify(msg);
 }
@@ -336,7 +448,15 @@ export function decodeServer(raw: string): ServerMessage | null {
       const j = unpackJet(raw);
       if (j) jets.push(j);
     }
-    return { t: "snap", snap: { tick: m.k, ack: m.a, jets } };
+    const missiles: MissileSnapshot[] = [];
+    for (const raw of Array.isArray(m.m) ? m.m : []) {
+      const ms = unpackMissile(raw);
+      if (ms) missiles.push(ms);
+    }
+    const sc = Array.isArray(m.s) ? m.s : [];
+    const score: [number, number] = [Number(sc[0]) || 0, Number(sc[1]) || 0];
+    const timeLeft = typeof m.l === "number" ? m.l : 0;
+    return { t: "snap", snap: { tick: m.k, ack: m.a, jets, missiles, score, timeLeft } };
   }
   return m as ServerMessage;
 }

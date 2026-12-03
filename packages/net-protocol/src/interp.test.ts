@@ -23,6 +23,13 @@ function jet(id: string, px: number, vx = 300): JetSnapshot {
     roll: -1,
     health: 1,
     flags: 0,
+    missiles: 4,
+    flares: 6,
+    respawn: 0,
+    kills: 0,
+    deaths: 0,
+    lockId: "",
+    lockProgress: 0,
   };
 }
 
@@ -31,6 +38,9 @@ const snap = (tick: number): Snapshot => ({
   tick,
   ack: 0,
   jets: [jet("r", tick * 10), jet("me", 0)],
+  missiles: [],
+  score: [0, 0],
+  timeLeft: 600,
 });
 
 describe("SnapshotBuffer", () => {
@@ -72,8 +82,8 @@ describe("SnapshotBuffer", () => {
     const buf = new SnapshotBuffer(0);
     const a = jet("r", 0);
     const b = { ...jet("r", 0), qw: -1 }; // same rotation, opposite sign
-    buf.push({ tick: 0, ack: 0, jets: [a] }, 0);
-    buf.push({ tick: 1, ack: 0, jets: [b] }, STEP);
+    buf.push({ tick: 0, ack: 0, jets: [a], missiles: [], score: [0, 0], timeLeft: 0 }, 0);
+    buf.push({ tick: 1, ack: 0, jets: [b], missiles: [], score: [0, 0], timeLeft: 0 }, STEP);
     const p = buf.sample(STEP / 2)[0]!;
     expect(Math.abs(p.qw)).toBeCloseTo(1, 6);
   });

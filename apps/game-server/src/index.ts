@@ -11,10 +11,12 @@ const server = await startGameServer({
   auth: cfg.authMode === "api" ? apiAuthenticator(cfg.apiUrl) : devAuthenticator(),
   minPlayers: cfg.minPlayers,
   spawnMode: cfg.spawnMode,
+  killLimit: cfg.killLimit,
+  timeLimitSec: cfg.timeLimitSec,
   allowedOrigins: cfg.allowedOrigins,
   log,
 });
-log("config", { auth: cfg.authMode, api: cfg.apiUrl, minPlayers: cfg.minPlayers, spawn: cfg.spawnMode });
+log("config", { auth: cfg.authMode, api: cfg.apiUrl, minPlayers: cfg.minPlayers, spawn: cfg.spawnMode, killLimit: cfg.killLimit, matchSec: cfg.timeLimitSec });
 
 const shutdown = async (signal: string) => {
   log("shutdown", { signal });

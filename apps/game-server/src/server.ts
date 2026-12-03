@@ -22,6 +22,10 @@ export interface GameServerOptions {
   auth: Authenticator;
   minPlayers: number;
   spawnMode?: "versus" | "formation";
+  /** Match rules (defaults: 10 kills, 600 s, 8 s result screen). */
+  killLimit?: number;
+  timeLimitSec?: number;
+  endScreenSec?: number;
   allowedOrigins: RegExp;
   log?: (event: string, data?: Record<string, unknown>) => void;
 }
@@ -71,6 +75,9 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
   const lobby = new Lobby({
     minPlayers: opts.minPlayers,
     spawnMode: opts.spawnMode ?? "versus",
+    killLimit: opts.killLimit,
+    timeLimitSec: opts.timeLimitSec,
+    endScreenSec: opts.endScreenSec,
   });
   /** One live socket per player: a second login kicks the first. */
   const byPlayer = new Map<string, Conn>();

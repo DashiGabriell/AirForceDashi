@@ -5,6 +5,10 @@ export interface ServerConfig {
   apiUrl: string;
   minPlayers: number;
   spawnMode: "versus" | "formation";
+  /** First team to this many kills wins (KILL_LIMIT). */
+  killLimit: number;
+  /** Match length in seconds (MATCH_SECONDS). */
+  timeLimitSec: number;
   /** Browser origins allowed to open a socket. */
   allowedOrigins: RegExp;
 }
@@ -39,6 +43,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       env.SPAWN_MODE === "formation" || process.argv.includes("--formation")
         ? "formation"
         : "versus",
+    killLimit: Math.max(1, Math.floor(Number(env.KILL_LIMIT)) || 10),
+    timeLimitSec: Math.max(30, Math.floor(Number(env.MATCH_SECONDS)) || 600),
     allowedOrigins: new RegExp(env.ALLOWED_ORIGINS || DEFAULT_ORIGINS, "i"),
   };
 }

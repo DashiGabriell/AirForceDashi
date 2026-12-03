@@ -16,6 +16,7 @@ import {
   createFlightScene,
   type AimHudState,
   type FlightNetLink,
+  type NetCombatHud,
   type FlightSceneHandle,
   type JetPose,
   type RadarHudContact,
@@ -25,6 +26,7 @@ import { FlightBoot } from "./FlightBoot";
 import { FlightHud } from "./FlightHud";
 import { PauseMenu } from "./PauseMenu";
 import { PerfHud } from "./PerfHud";
+import { MatchHud } from "./net/MatchHud";
 
 interface Props {
   onExitMenu: () => void;
@@ -82,6 +84,7 @@ export function FreeFlight({
     import("@afd/game-core").DayPhase
   >("morning");
   const [netInfo, setNetInfo] = useState("");
+  const [matchHud, setMatchHud] = useState<NetCombatHud | null>(null);
   const netLabelRef = useRef(netLabel);
   netLabelRef.current = netLabel;
   const [navWaypoint, setNavWaypoint] = useState<{ x: number; z: number } | null>(
@@ -194,6 +197,7 @@ export function FreeFlight({
           setClockHour(frame.hour);
           setClockPhase(frame.phase);
           if (net) {
+            setMatchHud(frame.net);
             const ns = scene.netStats();
             const head = netLabelRef.current?.() ?? "";
             setNetInfo(
@@ -271,6 +275,7 @@ export function FreeFlight({
       {booting && <FlightBoot progress={bootProgress} />}
       <PerfHud snap={perf} />
       {net ? <div className="net-hud">{netInfo}</div> : null}
+      {net && matchHud ? <MatchHud hud={matchHud} /> : null}
       <FlightHud
         telemetry={telemetry}
         view={view}
