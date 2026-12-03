@@ -9,12 +9,15 @@ import type { MetroTerrainData } from "./metroGrid";
 import { buildHarborBlockout } from "./metroHarbor";
 import { buildIndustrialBlockout } from "./metroIndustrial";
 import { buildResidentialBlockout } from "./metroResidential";
+import { buildMetroRoads, type MetroRoad } from "./metroRoads";
 
 /** Every authored piece of the Metropolitan, in one place for the world, the tests and the SVG. */
 export interface MetroCity {
   buildings: MetroBuilding[];
   slabs: MetroSlab[];
   trees: MetroTree[];
+  /** Painted road pieces (B16): drawn through the terrain's road mask, no geometry. */
+  roads: MetroRoad[];
   bridges: MetroBridge[];
   gates: GatePoint[];
   /** Volume count per region, for the budget table. */
@@ -51,6 +54,7 @@ export function buildMetroCity(t: MetroTerrainData): MetroCity {
       ...green.slabs,
     ],
     trees: green.trees,
+    roads: buildMetroRoads(t),
     bridges: bridges.bridges,
     gates: buildMetroCheckpoint(bridges.bridges),
     perRegion: {

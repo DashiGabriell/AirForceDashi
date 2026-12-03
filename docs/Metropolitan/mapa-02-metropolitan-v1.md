@@ -212,6 +212,7 @@ Os setores são unidade técnica de streaming e de relatório, não de entrega. 
 | Tabela de slots de publicidade | **Feito (B10):** `world/metroAds.ts`, 44 slots (20 premium nos ícones, 20 nas torres mais altas, 4 de naming rights no estádio), 8 marcas fictícias num atlas com offset de UV por instância |
 | Orçamento por região medido | Medir no blockout de cada região |
 | Aviso de borda e nuvens em faixa | Definir geometria e curva de intensidade |
+| Malha viária (ruas, avenidas e rodovias) | **Feito (2026-12-03, B16):** ruas pintadas no terreno por uma máscara de 10 m por pixel, lida pelo shader do próprio terreno (nenhuma geometria nem chamada de desenho a mais). As ruas seguem as grades de Downtown, Financial, Residential e Industrial. Rodovias de 32 m: aeroporto → Downtown pelo vão dos hangares, avenida z = -5.000 até as ruas além das pontes oeste e leste, e Industrial → porto ao lado da ferrovia. Dados em `world/metroRoads.ts`. Falta a validação em voo |
 
 ---
 
@@ -263,6 +264,8 @@ Cada região tem entrega própria e teste antes da próxima.
 | 2026-12-02 | Decisões: B2 streaming por setor de 4 × 4 km com HLOD; B5 alerta de torre por tempo até o impacto; B7 estais como linhas; B10 marcas fictícias de placeholder; B14 contorno orgânico de ilha; B8 tirar o "(em construção)" só depois da aprovação final de todas as regiões (B15). |
 | 2026-12-02 | Implementados: regiões 5 a 8 (passo 9), streaming por setor com HLOD e corte por distância no Pacific (B2/B9), alerta de proximidade das torres com HUD e som (B5), estais da ponte estaiada e passada de detalhe do porto (B7), slots de ads (B10), tráfego aéreo (B11), costa orgânica e canais suavizados (B14) e `mapRuntime` no lugar do ramo `metroTest` (B8). 237 testes e typecheck verdes. Falta tudo em voo. |
 | 2026-12-03 | B8: mapa como parâmetro nas funções de terreno (`heightfield`, `chunk`, `places`, `radarTerrain`), `airbase` no `MapDefinition`, `terrainMapById` para o worker e `MapRuntime.terrain`. 241 testes, typecheck e build verdes. Falta voar no Pacific e na Arena. |
+| 2026-12-03 | Levantamento da malha viária: só a avenida da orla, as taxiways, a ferrovia e as trilhas existem como superfície; as ruas das quadras são vãos. Aberta a tarefa B16 (ruas, avenidas e rodovias), com decisão pendente. |
+| 2026-12-03 | B16 implementada: decisão de ruas pintadas no terreno e de 3 rodovias (aeroporto → Downtown, Downtown → pontes, porto → Industrial). `world/metroRoads.ts`, máscara no shader do terreno, 9 testes novos (272 no núcleo) e SVG regenerado. Falta voar. |
 | 2026-11-27 | Borda circular implementada: aviso a 2 km, contenção que vira o jato de volta e faixa de 48 nuvens no anel da borda. Testes, typecheck e build verdes; falta validação em voo. |
 | 2026-11-27 | Modo CheckPoint do Metropolitan implementado: portais fixos, limite de 210 s, partida a 400 m, HUD/resultado e recompensa com `mapId`; servidor limita o tempo ao curso. Testes, typecheck, build e API e2e verdes. Falta validação em voo. |
 | 2026-11-27 | B1 validado em voo: Downtown legível e simétrica a 3,6 km, estádio/orla sem falhas, pontes com rampas e 45 m livres no porto, e os 12 portais acendendo na ordem e resetando 6 s depois. |

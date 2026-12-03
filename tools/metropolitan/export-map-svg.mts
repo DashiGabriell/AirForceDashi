@@ -13,6 +13,7 @@ import { STADIUM_CENTER } from "../../packages/game-core/src/world/metroCoastal.
 import { DOWNTOWN_CENTER, type MetroBuildingKind } from "../../packages/game-core/src/world/metroDowntown.ts";
 import { METRO_ZONE_RGB } from "../../packages/game-core/src/world/metroGrid.ts";
 import { HARBOR_QUAY_X } from "../../packages/game-core/src/world/metroHarbor.ts";
+import { buildMetroRoads, type MetroRoad, type MetroRoadKind } from "../../packages/game-core/src/world/metroRoads.ts";
 import {
   KIND_COLOR,
   KIND_LABEL,
@@ -48,6 +49,12 @@ import {
 } from "./svg-common.mts";
 
 const OUT = join(ROOT, "docs", "Metropolitan", "mapa-metropolitan.svg");
+
+// Ruas e rodovias (B16): no jogo são pintadas no terreno por uma máscara; aqui, retângulos.
+const ROAD_COLOR: Record<MetroRoadKind, string> = { street: "#5b5f64", avenue: "#5b5f64", highway: "#2f3236" };
+const roads = buildMetroRoads(terrain);
+const roadRect = (r: MetroRoad): string =>
+  `<rect x="${f(r.x - r.w / 2)}" y="${f(r.z - r.d / 2)}" width="${f(r.w)}" height="${f(r.d)}" fill="${ROAD_COLOR[r.kind]}"/>`;
 
 // Zonas: faixas horizontais por linha da grade (passo 2 = 56,6 m), um path por região.
 function zonePaths(): string {
@@ -187,6 +194,10 @@ function legend(x0: number): string {
     swatch(rgb(METRO_ZONE_RGB[r.code]!), `${r.name} · ${plat} · ${r.area_km2.toLocaleString("pt-BR")} km²`);
   }
   y += 300;
+  line("Ruas e rodovias (pintadas no terreno)", 480, "leg-sec");
+  swatch(ROAD_COLOR.street, "Ruas e avenidas das quadras");
+  swatch(ROAD_COLOR.highway, "Rodovias: aeroporto, pontes e porto");
+  y += 300;
   line("Superfícies", 480, "leg-sec");
   for (const k of Object.keys(SLAB_COLOR) as MetroSlabKind[]) swatch(SLAB_COLOR[k], SLAB_LABEL[k]);
   y += 300;
@@ -298,6 +309,10 @@ ${contourPaths([20, 40, 60, 80, 100, 120, 140, 160, 180])}
 <g id="grade">
 ${gridAndFrame()}
 </g>
+<g id="ruas">
+${roads.filter((r) => r.kind !== "highway").map(roadRect).join("\n")}
+${roads.filter((r) => r.kind === "highway").map(roadRect).join("\n")}
+</g>
 <g id="superficies">
 ${slabs.filter((s) => s.kind !== "marking").map(slabRect).join("\n")}
 ${slabs.filter((s) => s.kind === "marking").map(slabRect).join("\n")}
@@ -327,4 +342,4 @@ ${legend(R + PAD + 1000)}
 `;
 
 writeFileSync(OUT, svg, "utf8");
-console.log(`${OUT}: ${(svg.length / 1024).toFixed(0)} KB, ${volumes.length + bridges.buildings.length} volumes, ${slabs.length} superfícies, ${gates.length} portais`);
+console.log(`${OUT}: ${(svg.length / 1024).toFixed(0)} KB, ${volumes.length + bridges.buildings.length} volumes, ${slabs.length} superfícies, ${roads.length} trechos de rua, ${gates.length} portais`);

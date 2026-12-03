@@ -423,6 +423,7 @@ export * from "./world/metroResidential";
 export * from "./world/metroIndustrial";
 export * from "./world/metroGreen";
 export * from "./world/metroCity";
+export * from "./world/metroRoads";
 export * from "./world/proximity";
 export * from "./world/metroTraffic";
 export * from "./world/metroAds";

@@ -1,6 +1,6 @@
 # To-do do Metropolitan (Mapa 02)
 
-**Atualizado em:** 2026-12-03 (B8: funções de terreno recebem o mapa; B2 a B14 implementados, falta voo)
+**Atualizado em:** 2026-12-03 (B8: funções de terreno recebem o mapa; B16 nova: ruas e rodovias; B2 a B14 implementados, falta voo)
 **Plano de referência:** [`mapa-02-metropolitan-v1.md`](mapa-02-metropolitan-v1.md) (decisões Q1 a Q27, ordem de trabalho no §6)
 **Mapa em escala real:** [`mapa-metropolitan.svg`](mapa-metropolitan.svg)
 
@@ -363,6 +363,43 @@ Para cada região, conferir:
 | Residential | [ ] | [ ] | [ ] | [ ] | [ ] |
 | Industrial | [ ] | [ ] | [ ] | [ ] | [ ] |
 | Green Zone | [ ] | [ ] | [ ] | [ ] | [ ] |
+
+### [ ] B16. Ruas, avenidas e rodovias
+
+- **Contexto (levantado em 2026-12-03):** quase não há malha viária desenhada.
+  - **Ruas das quadras:** na Downtown (ruas de 70 m e avenidas de 150 m), na Financial, na Residential e na Industrial, as ruas são só o vão entre as quadras. Não há asfalto, faixa nem calçada. Os corredores já são mantidos livres pelos testes.
+  - **O que já existe como superfície** (`MetroSlab`, sem colisão): a avenida da orla da Coastal (30 m, a única estrada desenhada), as taxiways e o pátio do aeroporto, a ferrovia de carga da Industrial até o porto e as 5 trilhas da Green Zone.
+  - **Pontes:** as 3 têm tabuleiro de 36 m, mas nenhuma estrada chega ou sai delas.
+  - O plano V1 nunca definiu uma malha viária, só "ruas largas" na Downtown.
+- **Decisão pendente:**
+  1. **Como desenhar:**
+     - placas instanciadas (`MetroSlab` de tipo `road`), nítidas em voo baixo;
+     - ou ruas pintadas no próprio terreno, por cor de vértice ou textura de zoneamento, que não geram geometria nova e ajudam no FPS, mas ficam menos nítidas de perto.
+  2. **Traçado das rodovias entre regiões:** aeroporto → Downtown, Downtown → pontes oeste e leste, porto → Industrial.
+- **O que fazer:**
+  1. **Ruas das quadras:** gerar as ruas a partir da grade que cada região já usa (`metroDowntown.ts`, `metroFinancial.ts`, `metroResidential.ts`, `metroIndustrial.ts`), com as avenidas principais mais largas.
+  2. **Rodovias:** traçar as vias principais entre regiões, com rampas até as cabeceiras das pontes, sem cruzar canais fora das pontes nem invadir o corredor do CheckPoint.
+  3. **Render:** uma única malha instanciada para todas as ruas (ou a textura no terreno), para o custo em draw calls ficar fixo.
+  4. **Depois, junto com as fachadas (B13):** asfalto, marcações de faixa e calçadas.
+  5. Regenerar o SVG e registrar no plano.
+- **Como testar:**
+  - Testes do molde: toda rua sobre chão plano dentro da região, nenhuma rua sob um volume, rodovias ligadas às cabeceiras das pontes e sem atravessar canal fora delas. Determinismo.
+  - Orçamento: as instâncias de rua dentro do teto da Q14, e as draw calls medidas (B12).
+  - Em voo: as avenidas da Downtown legíveis a 3,6 km e as rodovias levando às pontes.
+- **Pronto quando:** as regiões urbanas tiverem ruas visíveis, as pontes estiverem ligadas por rodovia e o FPS no Ultra não cair por causa delas.
+
+- **Decisão (2026-12-03):** ruas pintadas no terreno (mais leves para o FPS); rodovias aeroporto → Downtown, Downtown → pontes oeste e leste, e porto → Industrial.
+- **Progresso (2026-12-03):** implementado.
+  - **Dados:** `world/metroRoads.ts` gera as linhas a partir das grades de cada região e as recorta à própria zona, sem pintar sobre a água. São 278 trechos e 74 km² de asfalto, em cerca de 40 ms.
+    - Larguras: Downtown com ruas de 44 m e avenidas centrais de 110 m; Financial com 50 m; Residential com 20 m; Industrial com 26 m, sem ruas no corredor da ferrovia.
+  - **Rodovias de 32 m:**
+    - Aeroporto → Downtown: sai do pátio pelo vão entre os hangares (x = -689), vira em z = -11.500 e desce pela avenida x = -400.
+    - Pontes: a avenida z = -5.000 segue até a rua x = -5.600 da Residential e até a rua x = 4.980 da Financial.
+    - Industrial → porto: em x = 17.060, ao lado da ferrovia; entra no porto por z = -3.500 até uma via de serviço de 22 m atrás dos armazéns (x = 18.360).
+  - **Render:** `rasterizeMetroRoads` pinta uma máscara de 4096 × 2253 (10 m por pixel, cerca de 9 MB, ~25 ms) com cobertura exata nas bordas. O shader do próprio terreno (`MetropolitanTerrainMesh.ts`) escurece o chão onde há rua, e mais ainda nas rodovias. Não há geometria nem chamada de desenho extra.
+  - **Testes:** `metroRoads.test.ts` (9 testes): nada sobre a água, ruas só na própria região, nenhum volume sobre rua (exceto as rampas das pontes), rodovias contínuas e ligadas às ruas de destino, inclinação de no máximo 10% fora dos canais, cobertura exata e determinismo.
+  - **SVG:** regenerado, com as ruas e a legenda.
+  - **Falta:** validar em voo baixo (legibilidade a 3,6 km, ruas nítidas perto do chão) e medir o FPS no Ultra junto com a B12.
 
 ---
 

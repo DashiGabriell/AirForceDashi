@@ -10,6 +10,7 @@ import {
   buildBridgeStays,
   buildMetroAdSlots,
   buildMetroCity,
+  rasterizeMetroRoads,
   footprintHalfExtents,
   isThroughGate,
   sampleMetroHeight,
@@ -23,6 +24,7 @@ import {
   type StreamMotion,
 } from "@afd/game-core";
 import {
+  DataTexture,
   InstancedMesh,
   LineBasicMaterial,
   LineSegments,
@@ -231,10 +233,10 @@ export class MetropolitanWorld {
       this.terrain = terrain;
       this.radarCoast = metroRadarCoastPolys(terrain);
       onProgress?.(0.6);
-      this.terrainMesh = buildMetroTerrainMesh(terrain);
+      const city = buildMetroCity(terrain);
+      this.terrainMesh = buildMetroTerrainMesh(terrain, undefined, rasterizeMetroRoads(city.roads));
       this.scene.add(this.terrainMesh);
 
-      const city = buildMetroCity(terrain);
       this.gates = city.gates;
       this.rings.setGates(this.gates);
       this.gateIndex = 0;
@@ -350,6 +352,7 @@ export class MetropolitanWorld {
       this.scene.remove(this.terrainMesh);
       this.terrainMesh.geometry.dispose();
       (this.terrainMesh.material as MeshLambertMaterial).dispose();
+      (this.terrainMesh.userData.roadTexture as DataTexture | undefined)?.dispose();
     }
     this.city?.dispose();
     if (this.ads) {

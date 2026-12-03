@@ -99,6 +99,286 @@
 <circle class="aviso" cx="0" cy="0" r="27000"/>
 <text class="nota" x="0" y="-27700" font-size="380">Aviso de borda (2 km)</text>
 </g>
+<g id="ruas">
+<rect x="-4400" y="-5055" width="8000" height="110" fill="#5b5f64"/>
+<rect x="-4400" y="-5302" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-4742" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-5542" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-4502" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-5782" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-4262" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-6022" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-4022" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-6262" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-3782" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-6502" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-3542" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-6742" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-3302" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-6982" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-3062" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-7222" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-2822" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-7462" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-2582" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-7702" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-2342" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-7942" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-2102" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-8182" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-1862" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-8422" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-1622" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-8662" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-1382" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-8902" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-4400" y="-1142" width="8000" height="44" fill="#5b5f64"/>
+<rect x="-455" y="-9000" width="110" height="8000" fill="#5b5f64"/>
+<rect x="-702" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="-142" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="-942" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="98" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="-1182" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="338" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="-1422" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="578" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="-1662" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="818" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="-1902" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="1058" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="-2142" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="1298" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="-2382" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="1538" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="-2622" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="1778" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="-2862" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="2018" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="-3102" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="2258" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="-3342" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="2498" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="-3582" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="2738" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="-3822" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="2978" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="-4062" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="3218" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="-4302" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="3458" y="-9000" width="44" height="8000" fill="#5b5f64"/>
+<rect x="3875" y="1180" width="50" height="220" fill="#5b5f64"/>
+<rect x="4145" y="-20" width="50" height="1460" fill="#5b5f64"/>
+<rect x="4415" y="-3700" width="50" height="5160" fill="#5b5f64"/>
+<rect x="4685" y="-6580" width="50" height="8040" fill="#5b5f64"/>
+<rect x="4955" y="-7200" width="50" height="8660" fill="#5b5f64"/>
+<rect x="5225" y="-8000" width="50" height="80" fill="#5b5f64"/>
+<rect x="5225" y="-7640" width="50" height="9100" fill="#5b5f64"/>
+<rect x="5495" y="-8080" width="50" height="9480" fill="#5b5f64"/>
+<rect x="5765" y="-8140" width="50" height="9480" fill="#5b5f64"/>
+<rect x="6035" y="-8180" width="50" height="9440" fill="#5b5f64"/>
+<rect x="6305" y="-8260" width="50" height="9460" fill="#5b5f64"/>
+<rect x="6575" y="-8280" width="50" height="9380" fill="#5b5f64"/>
+<rect x="6845" y="-8200" width="50" height="9240" fill="#5b5f64"/>
+<rect x="7115" y="-8120" width="50" height="9060" fill="#5b5f64"/>
+<rect x="7385" y="-7940" width="50" height="8780" fill="#5b5f64"/>
+<rect x="7655" y="-7780" width="50" height="8560" fill="#5b5f64"/>
+<rect x="7925" y="-7520" width="50" height="8180" fill="#5b5f64"/>
+<rect x="8195" y="-6280" width="50" height="6880" fill="#5b5f64"/>
+<rect x="8465" y="-5480" width="50" height="6000" fill="#5b5f64"/>
+<rect x="8735" y="-4660" width="50" height="60" fill="#5b5f64"/>
+<rect x="8735" y="-2700" width="50" height="3140" fill="#5b5f64"/>
+<rect x="9005" y="-1960" width="50" height="2280" fill="#5b5f64"/>
+<rect x="9275" y="-1320" width="50" height="1540" fill="#5b5f64"/>
+<rect x="9545" y="-440" width="50" height="220" fill="#5b5f64"/>
+<rect x="5940" y="-8155" width="1100" height="50" fill="#5b5f64"/>
+<rect x="5260" y="-7885" width="2320" height="50" fill="#5b5f64"/>
+<rect x="5200" y="-7615" width="2680" height="50" fill="#5b5f64"/>
+<rect x="5020" y="-7345" width="2980" height="50" fill="#5b5f64"/>
+<rect x="4880" y="-7075" width="3140" height="50" fill="#5b5f64"/>
+<rect x="4740" y="-6805" width="3320" height="50" fill="#5b5f64"/>
+<rect x="4660" y="-6535" width="3480" height="50" fill="#5b5f64"/>
+<rect x="4640" y="-6265" width="3620" height="50" fill="#5b5f64"/>
+<rect x="4640" y="-5995" width="3700" height="50" fill="#5b5f64"/>
+<rect x="4660" y="-5725" width="3760" height="50" fill="#5b5f64"/>
+<rect x="4640" y="-5455" width="3900" height="50" fill="#5b5f64"/>
+<rect x="4640" y="-5185" width="3980" height="50" fill="#5b5f64"/>
+<rect x="4580" y="-4915" width="4120" height="50" fill="#5b5f64"/>
+<rect x="4540" y="-4645" width="4220" height="50" fill="#5b5f64"/>
+<rect x="4520" y="-4375" width="4240" height="50" fill="#5b5f64"/>
+<rect x="4460" y="-4105" width="4280" height="50" fill="#5b5f64"/>
+<rect x="4440" y="-3835" width="4300" height="50" fill="#5b5f64"/>
+<rect x="4400" y="-3565" width="4300" height="50" fill="#5b5f64"/>
+<rect x="4380" y="-3295" width="4320" height="50" fill="#5b5f64"/>
+<rect x="4320" y="-3025" width="4380" height="50" fill="#5b5f64"/>
+<rect x="4300" y="-2755" width="4460" height="50" fill="#5b5f64"/>
+<rect x="4260" y="-2485" width="4600" height="50" fill="#5b5f64"/>
+<rect x="4240" y="-2215" width="4720" height="50" fill="#5b5f64"/>
+<rect x="4200" y="-1945" width="4880" height="50" fill="#5b5f64"/>
+<rect x="4200" y="-1675" width="4980" height="50" fill="#5b5f64"/>
+<rect x="4240" y="-1405" width="5040" height="50" fill="#5b5f64"/>
+<rect x="4240" y="-1135" width="5140" height="50" fill="#5b5f64"/>
+<rect x="4240" y="-865" width="5240" height="50" fill="#5b5f64"/>
+<rect x="4240" y="-595" width="5320" height="50" fill="#5b5f64"/>
+<rect x="4180" y="-325" width="5440" height="50" fill="#5b5f64"/>
+<rect x="4140" y="-55" width="5340" height="50" fill="#5b5f64"/>
+<rect x="4100" y="215" width="5120" height="50" fill="#5b5f64"/>
+<rect x="4060" y="485" width="4400" height="50" fill="#5b5f64"/>
+<rect x="4000" y="755" width="3640" height="50" fill="#5b5f64"/>
+<rect x="3980" y="1025" width="2740" height="50" fill="#5b5f64"/>
+<rect x="3900" y="1295" width="2000" height="50" fill="#5b5f64"/>
+<rect x="-19710" y="-1920" width="20" height="440" fill="#5b5f64"/>
+<rect x="-19410" y="-2620" width="20" height="1140" fill="#5b5f64"/>
+<rect x="-19110" y="-3300" width="20" height="1820" fill="#5b5f64"/>
+<rect x="-18810" y="-8620" width="20" height="7140" fill="#5b5f64"/>
+<rect x="-18510" y="-10360" width="20" height="8880" fill="#5b5f64"/>
+<rect x="-18210" y="-11000" width="20" height="9520" fill="#5b5f64"/>
+<rect x="-17910" y="-11420" width="20" height="9940" fill="#5b5f64"/>
+<rect x="-17610" y="-11800" width="20" height="10320" fill="#5b5f64"/>
+<rect x="-17310" y="-11900" width="20" height="10420" fill="#5b5f64"/>
+<rect x="-17010" y="-11940" width="20" height="10460" fill="#5b5f64"/>
+<rect x="-16710" y="-12060" width="20" height="10580" fill="#5b5f64"/>
+<rect x="-16410" y="-12220" width="20" height="10740" fill="#5b5f64"/>
+<rect x="-16110" y="-12340" width="20" height="10860" fill="#5b5f64"/>
+<rect x="-15810" y="-12440" width="20" height="11000" fill="#5b5f64"/>
+<rect x="-15510" y="-12640" width="20" height="11300" fill="#5b5f64"/>
+<rect x="-15210" y="-13060" width="20" height="11860" fill="#5b5f64"/>
+<rect x="-14910" y="-13600" width="20" height="12560" fill="#5b5f64"/>
+<rect x="-14610" y="-13940" width="20" height="13040" fill="#5b5f64"/>
+<rect x="-14310" y="-14120" width="20" height="13400" fill="#5b5f64"/>
+<rect x="-14010" y="-14180" width="20" height="13600" fill="#5b5f64"/>
+<rect x="-13710" y="-14180" width="20" height="13760" fill="#5b5f64"/>
+<rect x="-13410" y="-14240" width="20" height="14080" fill="#5b5f64"/>
+<rect x="-13110" y="-14320" width="20" height="14280" fill="#5b5f64"/>
+<rect x="-12810" y="-14400" width="20" height="14420" fill="#5b5f64"/>
+<rect x="-12510" y="-14340" width="20" height="14420" fill="#5b5f64"/>
+<rect x="-12210" y="-14280" width="20" height="14400" fill="#5b5f64"/>
+<rect x="-11910" y="-14040" width="20" height="14220" fill="#5b5f64"/>
+<rect x="-11610" y="-13780" width="20" height="14020" fill="#5b5f64"/>
+<rect x="-11310" y="-13520" width="20" height="13840" fill="#5b5f64"/>
+<rect x="-11010" y="-13240" width="20" height="13620" fill="#5b5f64"/>
+<rect x="-10710" y="-12980" width="20" height="13420" fill="#5b5f64"/>
+<rect x="-10410" y="-12720" width="20" height="13220" fill="#5b5f64"/>
+<rect x="-10110" y="-12420" width="20" height="12980" fill="#5b5f64"/>
+<rect x="-9810" y="-12080" width="20" height="12680" fill="#5b5f64"/>
+<rect x="-9510" y="-11720" width="20" height="12240" fill="#5b5f64"/>
+<rect x="-9210" y="-11460" width="20" height="11880" fill="#5b5f64"/>
+<rect x="-8910" y="-11200" width="20" height="11500" fill="#5b5f64"/>
+<rect x="-8610" y="-10980" width="20" height="11240" fill="#5b5f64"/>
+<rect x="-8310" y="-10780" width="20" height="11020" fill="#5b5f64"/>
+<rect x="-8010" y="-10540" width="20" height="10760" fill="#5b5f64"/>
+<rect x="-7710" y="-10320" width="20" height="10500" fill="#5b5f64"/>
+<rect x="-7410" y="-10100" width="20" height="10260" fill="#5b5f64"/>
+<rect x="-7110" y="-9580" width="20" height="9700" fill="#5b5f64"/>
+<rect x="-6810" y="-9560" width="20" height="9680" fill="#5b5f64"/>
+<rect x="-6510" y="-9480" width="20" height="9640" fill="#5b5f64"/>
+<rect x="-6210" y="-9360" width="20" height="9580" fill="#5b5f64"/>
+<rect x="-5910" y="-9220" width="20" height="9460" fill="#5b5f64"/>
+<rect x="-5610" y="-9080" width="20" height="320" fill="#5b5f64"/>
+<rect x="-5610" y="-8660" width="20" height="8920" fill="#5b5f64"/>
+<rect x="-5310" y="-7100" width="20" height="7340" fill="#5b5f64"/>
+<rect x="-5010" y="-40" width="20" height="220" fill="#5b5f64"/>
+<rect x="-14340" y="-14110" width="2380" height="20" fill="#5b5f64"/>
+<rect x="-14740" y="-13810" width="3080" height="20" fill="#5b5f64"/>
+<rect x="-15020" y="-13510" width="3740" height="20" fill="#5b5f64"/>
+<rect x="-15140" y="-13210" width="4220" height="20" fill="#5b5f64"/>
+<rect x="-15280" y="-12910" width="4680" height="20" fill="#5b5f64"/>
+<rect x="-15560" y="-12610" width="5300" height="20" fill="#5b5f64"/>
+<rect x="-16220" y="-12310" width="6240" height="20" fill="#5b5f64"/>
+<rect x="-16860" y="-12010" width="7140" height="20" fill="#5b5f64"/>
+<rect x="-17740" y="-11710" width="8260" height="20" fill="#5b5f64"/>
+<rect x="-17920" y="-11410" width="8760" height="20" fill="#5b5f64"/>
+<rect x="-18140" y="-11110" width="9400" height="20" fill="#5b5f64"/>
+<rect x="-18360" y="-10810" width="10000" height="20" fill="#5b5f64"/>
+<rect x="-18480" y="-10510" width="10540" height="20" fill="#5b5f64"/>
+<rect x="-18540" y="-10210" width="11000" height="20" fill="#5b5f64"/>
+<rect x="-18600" y="-9910" width="11300" height="20" fill="#5b5f64"/>
+<rect x="-18680" y="-9610" width="11560" height="20" fill="#5b5f64"/>
+<rect x="-18700" y="-9310" width="12600" height="20" fill="#5b5f64"/>
+<rect x="-18740" y="-9010" width="13260" height="20" fill="#5b5f64"/>
+<rect x="-18800" y="-8710" width="13200" height="20" fill="#5b5f64"/>
+<rect x="-18880" y="-8410" width="13400" height="20" fill="#5b5f64"/>
+<rect x="-18820" y="-8110" width="13420" height="20" fill="#5b5f64"/>
+<rect x="-18840" y="-7810" width="13500" height="20" fill="#5b5f64"/>
+<rect x="-18900" y="-7510" width="13580" height="20" fill="#5b5f64"/>
+<rect x="-18940" y="-7210" width="13620" height="20" fill="#5b5f64"/>
+<rect x="-18940" y="-6910" width="13660" height="20" fill="#5b5f64"/>
+<rect x="-18840" y="-6610" width="13560" height="20" fill="#5b5f64"/>
+<rect x="-18820" y="-6310" width="13540" height="20" fill="#5b5f64"/>
+<rect x="-18840" y="-6010" width="13580" height="20" fill="#5b5f64"/>
+<rect x="-18820" y="-5710" width="13560" height="20" fill="#5b5f64"/>
+<rect x="-18880" y="-5410" width="13620" height="20" fill="#5b5f64"/>
+<rect x="-18940" y="-5110" width="13680" height="20" fill="#5b5f64"/>
+<rect x="-18940" y="-4810" width="13720" height="20" fill="#5b5f64"/>
+<rect x="-18940" y="-4510" width="13680" height="20" fill="#5b5f64"/>
+<rect x="-19040" y="-4210" width="13780" height="20" fill="#5b5f64"/>
+<rect x="-19100" y="-3910" width="13820" height="20" fill="#5b5f64"/>
+<rect x="-19040" y="-3610" width="13760" height="20" fill="#5b5f64"/>
+<rect x="-19100" y="-3310" width="13820" height="20" fill="#5b5f64"/>
+<rect x="-19160" y="-3010" width="13880" height="20" fill="#5b5f64"/>
+<rect x="-19320" y="-2710" width="14060" height="20" fill="#5b5f64"/>
+<rect x="-19500" y="-2410" width="14280" height="20" fill="#5b5f64"/>
+<rect x="-19620" y="-2110" width="14400" height="20" fill="#5b5f64"/>
+<rect x="-19760" y="-1810" width="14560" height="20" fill="#5b5f64"/>
+<rect x="-19820" y="-1510" width="14660" height="20" fill="#5b5f64"/>
+<rect x="-15160" y="-1210" width="10020" height="20" fill="#5b5f64"/>
+<rect x="-14580" y="-910" width="9460" height="20" fill="#5b5f64"/>
+<rect x="-14040" y="-610" width="8960" height="20" fill="#5b5f64"/>
+<rect x="-13520" y="-310" width="8460" height="20" fill="#5b5f64"/>
+<rect x="-12900" y="-10" width="8020" height="20" fill="#5b5f64"/>
+<rect x="-11320" y="290" width="2380" height="20" fill="#5b5f64"/>
+<rect x="6227" y="-20000" width="26" height="9960" fill="#5b5f64"/>
+<rect x="6867" y="-20000" width="26" height="11780" fill="#5b5f64"/>
+<rect x="7507" y="-20000" width="26" height="12080" fill="#5b5f64"/>
+<rect x="8147" y="-20000" width="26" height="12500" fill="#5b5f64"/>
+<rect x="8787" y="-20000" width="26" height="12480" fill="#5b5f64"/>
+<rect x="9427" y="-20000" width="26" height="12400" fill="#5b5f64"/>
+<rect x="10067" y="-20000" width="26" height="12340" fill="#5b5f64"/>
+<rect x="10707" y="-20000" width="26" height="12260" fill="#5b5f64"/>
+<rect x="11347" y="-20000" width="26" height="12200" fill="#5b5f64"/>
+<rect x="11987" y="-20000" width="26" height="12120" fill="#5b5f64"/>
+<rect x="12627" y="-20000" width="26" height="12060" fill="#5b5f64"/>
+<rect x="13267" y="-20000" width="26" height="12000" fill="#5b5f64"/>
+<rect x="13907" y="-20000" width="26" height="12060" fill="#5b5f64"/>
+<rect x="14547" y="-20000" width="26" height="12020" fill="#5b5f64"/>
+<rect x="15187" y="-20000" width="26" height="12020" fill="#5b5f64"/>
+<rect x="15827" y="-19980" width="26" height="11980" fill="#5b5f64"/>
+<rect x="16467" y="-19480" width="26" height="11480" fill="#5b5f64"/>
+<rect x="17747" y="-18280" width="26" height="9960" fill="#5b5f64"/>
+<rect x="18387" y="-17660" width="26" height="9180" fill="#5b5f64"/>
+<rect x="19027" y="-16940" width="26" height="8280" fill="#5b5f64"/>
+<rect x="19667" y="-16220" width="26" height="7420" fill="#5b5f64"/>
+<rect x="20307" y="-15100" width="26" height="5400" fill="#5b5f64"/>
+<rect x="5640" y="-20013" width="10140" height="26" fill="#5b5f64"/>
+<rect x="5760" y="-19373" width="10820" height="26" fill="#5b5f64"/>
+<rect x="5880" y="-18733" width="11440" height="26" fill="#5b5f64"/>
+<rect x="5940" y="-18093" width="12020" height="26" fill="#5b5f64"/>
+<rect x="5960" y="-17453" width="12640" height="26" fill="#5b5f64"/>
+<rect x="5840" y="-16813" width="13320" height="26" fill="#5b5f64"/>
+<rect x="5800" y="-16173" width="13920" height="26" fill="#5b5f64"/>
+<rect x="5840" y="-15533" width="14340" height="26" fill="#5b5f64"/>
+<rect x="5900" y="-14893" width="14420" height="26" fill="#5b5f64"/>
+<rect x="5940" y="-14253" width="14380" height="26" fill="#5b5f64"/>
+<rect x="6080" y="-13613" width="14240" height="26" fill="#5b5f64"/>
+<rect x="5980" y="-12973" width="14340" height="26" fill="#5b5f64"/>
+<rect x="5980" y="-12333" width="14340" height="26" fill="#5b5f64"/>
+<rect x="6080" y="-11693" width="14240" height="26" fill="#5b5f64"/>
+<rect x="6140" y="-11053" width="14180" height="26" fill="#5b5f64"/>
+<rect x="6180" y="-10413" width="14140" height="26" fill="#5b5f64"/>
+<rect x="6280" y="-9773" width="14040" height="26" fill="#5b5f64"/>
+<rect x="6420" y="-9133" width="13680" height="26" fill="#5b5f64"/>
+<rect x="6500" y="-8493" width="11840" height="26" fill="#5b5f64"/>
+<rect x="7660" y="-7853" width="3800" height="26" fill="#5b5f64"/>
+<rect x="18349" y="-6311" width="22" height="5722" fill="#5b5f64"/>
+<rect x="-705" y="-12382" width="32" height="898" fill="#2f3236"/>
+<rect x="-705" y="-11516" width="321" height="32" fill="#2f3236"/>
+<rect x="-416" y="-11516" width="32" height="2632" fill="#2f3236"/>
+<rect x="-5616" y="-5016" width="397.6" height="32" fill="#2f3236"/>
+<rect x="-4820.8" y="-5016" width="536.8" height="32" fill="#2f3236"/>
+<rect x="3484" y="-5016" width="696.3" height="32" fill="#2f3236"/>
+<rect x="4598.1" y="-5016" width="397.9" height="32" fill="#2f3236"/>
+<rect x="17044" y="-18416" width="32" height="14932" fill="#2f3236"/>
+<rect x="17044" y="-3516" width="1332" height="32" fill="#2f3236"/>
+</g>
 <g id="superficies">
 <rect x="-18430" y="-920" width="440" height="440" fill="#3f7fa8"/>
 <rect x="-15630" y="-330" width="440" height="440" fill="#3f7fa8"/>
@@ -7538,7 +7818,7 @@
 <g id="legenda">
 <rect x="29800" y="-29200" width="15700" height="58400" rx="400" fill="#13232e" stroke="#2c4656" stroke-width="40"/>
 <text class="leg-titulo" x="30600" y="-27600" font-size="900">Metropolitan · Mapa 02</text>
-<text class="leg-nota" x="30600" y="-26295" font-size="300">Escala real, gerado dos dados do jogo (commit a228231)</text>
+<text class="leg-nota" x="30600" y="-26295" font-size="300">Escala real, gerado dos dados do jogo (commit be052b4)</text>
 <text class="leg-nota" x="30600" y="-25860" font-size="300">Círculo de 29 km de raio · ilha de costa orgânica dentro de 25,5 km</text>
 <text class="leg-sec" x="30600" y="-24925" font-size="480">Regiões</text>
 <rect x="30600" y="-24529" width="520" height="360" fill="rgb(28,86,128)"/>
@@ -7559,110 +7839,115 @@
 <text class="leg" x="31300" y="-20729" font-size="320">Coastal District (com estádio) · 6 m · 270,1 km²</text>
 <rect x="30600" y="-20529" width="520" height="360" fill="rgb(58,150,72)"/>
 <text class="leg" x="31300" y="-20229" font-size="320">Green Zone · colinas · 213,4 km²</text>
-<text class="leg-sec" x="30600" y="-19429" font-size="480">Superfícies</text>
-<rect x="30600" y="-19033" width="520" height="360" fill="#3a3d42"/>
-<text class="leg" x="31300" y="-18733" font-size="320">Pista</text>
-<rect x="30600" y="-18533" width="520" height="360" fill="#55585e"/>
-<text class="leg" x="31300" y="-18233" font-size="320">Taxiway</text>
-<rect x="30600" y="-18033" width="520" height="360" fill="#8d9096"/>
-<text class="leg" x="31300" y="-17733" font-size="320">Pátio / praça</text>
-<rect x="30600" y="-17533" width="520" height="360" fill="#f4f4f0"/>
-<text class="leg" x="31300" y="-17233" font-size="320">Marcação</text>
-<rect x="30600" y="-17033" width="520" height="360" fill="#7d7f84"/>
-<text class="leg" x="31300" y="-16733" font-size="320">Píer / cais</text>
-<rect x="30600" y="-16533" width="520" height="360" fill="#3f8f3a"/>
-<text class="leg" x="31300" y="-16233" font-size="320">Campo</text>
-<rect x="30600" y="-16033" width="520" height="360" fill="#e8d8a8"/>
-<text class="leg" x="31300" y="-15733" font-size="320">Areia</text>
-<rect x="30600" y="-15533" width="520" height="360" fill="#4a4d52"/>
-<text class="leg" x="31300" y="-15233" font-size="320">Avenida</text>
-<rect x="30600" y="-15033" width="520" height="360" fill="#5b4a3e"/>
-<text class="leg" x="31300" y="-14733" font-size="320">Ferrovia</text>
-<rect x="30600" y="-14533" width="520" height="360" fill="#b9b3a6"/>
-<text class="leg" x="31300" y="-14233" font-size="320">Praça corporativa</text>
-<rect x="30600" y="-14033" width="520" height="360" fill="#3f7fa8"/>
-<text class="leg" x="31300" y="-13733" font-size="320">Lago</text>
-<rect x="30600" y="-13533" width="520" height="360" fill="#b89d72"/>
-<text class="leg" x="31300" y="-13233" font-size="320">Trilha</text>
-<rect x="30600" y="-13033" width="520" height="360" fill="#8e9196"/>
-<text class="leg" x="31300" y="-12733" font-size="320">Quebra-mar</text>
-<text class="leg-sec" x="30600" y="-11933" font-size="480">Volumes (planta, cor do teste 0)</text>
-<rect x="30600" y="-11537" width="520" height="360" fill="#e4e8ee" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="-11237" font-size="320">Ícone (260–450 m)</text>
-<rect x="30600" y="-11037" width="520" height="360" fill="#8fa9c4" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="-10737" font-size="320">Torre comercial (80–200 m)</text>
-<rect x="30600" y="-10537" width="520" height="360" fill="#8c9096" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="-10237" font-size="320">Prédio médio (30–78 m)</text>
-<rect x="30600" y="-10037" width="520" height="360" fill="#b8aa92" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="-9737" font-size="320">Prédio baixo (18–40 m)</text>
-<rect x="30600" y="-9537" width="520" height="360" fill="#c6d4e2" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="-9237" font-size="320">Terminal</text>
-<rect x="30600" y="-9037" width="520" height="360" fill="#f2f2f2" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="-8737" font-size="320">Torre de controle</text>
-<rect x="30600" y="-8537" width="520" height="360" fill="#9a9184" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="-8237" font-size="320">Hangar / manutenção</text>
-<rect x="30600" y="-8037" width="520" height="360" fill="#a39a8c" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="-7737" font-size="320">Armazém</text>
-<rect x="30600" y="-7537" width="520" height="360" fill="#c0392b" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="-7237" font-size="320">Contêineres</text>
-<rect x="30600" y="-7037" width="520" height="360" fill="#d9541e" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="-6737" font-size="320">Guindaste portuário</text>
-<rect x="30600" y="-6537" width="520" height="360" fill="#3d4a5c" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="-6237" font-size="320">Navio</text>
-<rect x="30600" y="-6037" width="520" height="360" fill="#eeeeea" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="-5737" font-size="320">Ponte de comando</text>
-<rect x="30600" y="-5537" width="520" height="360" fill="#d8d4cc" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="-5237" font-size="320">Arquibancada</text>
-<rect x="30600" y="-5037" width="520" height="360" fill="#f6f6f2" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="-4737" font-size="320">Cobertura</text>
-<rect x="30600" y="-4537" width="520" height="360" fill="#6d7178" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="-4237" font-size="320">Torre de iluminação</text>
-<rect x="30600" y="-4037" width="520" height="360" fill="#f0e6d2" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="-3737" font-size="320">Resort (30–90 m)</text>
-<rect x="30600" y="-3537" width="520" height="360" fill="#5e6168" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="-3237" font-size="320">Tabuleiro / rampa</text>
-<rect x="30600" y="-3037" width="520" height="360" fill="#8a8d92" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="-2737" font-size="320">Pilar</text>
-<rect x="30600" y="-2537" width="520" height="360" fill="#c4472f" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="-2237" font-size="320">Torre / pilone / cabo de ponte</text>
-<rect x="30600" y="-2037" width="520" height="360" fill="#eceae4" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="-1737" font-size="320">Arco</text>
-<rect x="30600" y="-1537" width="520" height="360" fill="#d59a5a" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="-1237" font-size="320">Escritório (60–200 m)</text>
-<rect x="30600" y="-1037" width="520" height="360" fill="#e2cf86" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="-737" font-size="320">Apartamentos (3–12 andares)</text>
-<rect x="30600" y="-537" width="520" height="360" fill="#d9b98f" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="-237" font-size="320">Fileira de casas</text>
-<rect x="30600" y="-37" width="520" height="360" fill="#c97b5c" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="263" font-size="320">Escola</text>
-<rect x="30600" y="463" width="520" height="360" fill="#8a7766" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="763" font-size="320">Fábrica / galpão</text>
-<rect x="30600" y="963" width="520" height="360" fill="#cfc8b8" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="1263" font-size="320">Silo</text>
-<rect x="30600" y="1463" width="520" height="360" fill="#9b5a48" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="1763" font-size="320">Chaminé</text>
-<rect x="30600" y="1963" width="520" height="360" fill="#dedad2" stroke="#222" stroke-width="20"/>
-<text class="leg" x="31300" y="2263" font-size="320">Tanque</text>
-<rect x="30600" y="2463" width="520" height="360" fill="#2f6b34"/>
-<text class="leg" x="31300" y="2763" font-size="320">Árvores (tufos do Green Zone)</text>
-<text class="leg-sec" x="30600" y="3563" font-size="480">CheckPoint (12 portais, Airport → Harbor)</text>
-<line class="rota" x1="30600" y1="4139" x2="31120" y2="4139"/>
-<text class="leg" x="31300" y="4259" font-size="320">Rota, 44,6 km a partir do 1º portal</text>
-<circle class="portal-marca" cx="30860" cy="4639" r="230"/>
-<text class="portal-num" x="30860" y="4734" font-size="270">1</text>
-<text class="leg" x="31300" y="4759" font-size="320">Portal em pé, raio 45 m, com altitude</text>
-<text class="leg-sec" x="30600" y="5459" font-size="480">Relevo</text>
-<line class="curva" stroke-width="22" stroke-opacity="0.55" x1="30600" y1="6035" x2="31120" y2="6035"/>
-<text class="leg" x="31300" y="6155" font-size="320">Curvas de nível a cada 20 m (forte a cada 100 m)</text>
-<text class="leg-nota" x="30600" y="6655" font-size="300">Platôs planos por região, margens de 200 m até 4–10 m</text>
-<rect x="30600" y="7690" width="5000" height="180" fill="#f2f2f2"/>
-<rect x="30600" y="7690" width="2500" height="180" fill="#333"/>
-<text class="leg" x="30600" y="8290" font-size="300">0</text>
-<text class="leg" x="33000" y="8290" font-size="300">2,5</text>
-<text class="leg" x="35400" y="8290" font-size="300">5 km</text>
-<path d="M38000 6790L37620 7990L38000 7690L38380 7990z" fill="#f2f2f2"/>
-<text class="leg" x="37870" y="6640" font-size="420">N</text>
-<text class="leg-nota" x="30600" y="8990" font-size="300">Eixos do jogo: +x = leste, +z = sul (para baixo)</text>
-<text class="leg-nota" x="30600" y="9425" font-size="300">Passe o mouse num volume ou portal para ver altura e altitude</text>
+<text class="leg-sec" x="30600" y="-19429" font-size="480">Ruas e rodovias (pintadas no terreno)</text>
+<rect x="30600" y="-19033" width="520" height="360" fill="#5b5f64"/>
+<text class="leg" x="31300" y="-18733" font-size="320">Ruas e avenidas das quadras</text>
+<rect x="30600" y="-18533" width="520" height="360" fill="#2f3236"/>
+<text class="leg" x="31300" y="-18233" font-size="320">Rodovias: aeroporto, pontes e porto</text>
+<text class="leg-sec" x="30600" y="-17433" font-size="480">Superfícies</text>
+<rect x="30600" y="-17037" width="520" height="360" fill="#3a3d42"/>
+<text class="leg" x="31300" y="-16737" font-size="320">Pista</text>
+<rect x="30600" y="-16537" width="520" height="360" fill="#55585e"/>
+<text class="leg" x="31300" y="-16237" font-size="320">Taxiway</text>
+<rect x="30600" y="-16037" width="520" height="360" fill="#8d9096"/>
+<text class="leg" x="31300" y="-15737" font-size="320">Pátio / praça</text>
+<rect x="30600" y="-15537" width="520" height="360" fill="#f4f4f0"/>
+<text class="leg" x="31300" y="-15237" font-size="320">Marcação</text>
+<rect x="30600" y="-15037" width="520" height="360" fill="#7d7f84"/>
+<text class="leg" x="31300" y="-14737" font-size="320">Píer / cais</text>
+<rect x="30600" y="-14537" width="520" height="360" fill="#3f8f3a"/>
+<text class="leg" x="31300" y="-14237" font-size="320">Campo</text>
+<rect x="30600" y="-14037" width="520" height="360" fill="#e8d8a8"/>
+<text class="leg" x="31300" y="-13737" font-size="320">Areia</text>
+<rect x="30600" y="-13537" width="520" height="360" fill="#4a4d52"/>
+<text class="leg" x="31300" y="-13237" font-size="320">Avenida</text>
+<rect x="30600" y="-13037" width="520" height="360" fill="#5b4a3e"/>
+<text class="leg" x="31300" y="-12737" font-size="320">Ferrovia</text>
+<rect x="30600" y="-12537" width="520" height="360" fill="#b9b3a6"/>
+<text class="leg" x="31300" y="-12237" font-size="320">Praça corporativa</text>
+<rect x="30600" y="-12037" width="520" height="360" fill="#3f7fa8"/>
+<text class="leg" x="31300" y="-11737" font-size="320">Lago</text>
+<rect x="30600" y="-11537" width="520" height="360" fill="#b89d72"/>
+<text class="leg" x="31300" y="-11237" font-size="320">Trilha</text>
+<rect x="30600" y="-11037" width="520" height="360" fill="#8e9196"/>
+<text class="leg" x="31300" y="-10737" font-size="320">Quebra-mar</text>
+<text class="leg-sec" x="30600" y="-9937" font-size="480">Volumes (planta, cor do teste 0)</text>
+<rect x="30600" y="-9541" width="520" height="360" fill="#e4e8ee" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="-9241" font-size="320">Ícone (260–450 m)</text>
+<rect x="30600" y="-9041" width="520" height="360" fill="#8fa9c4" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="-8741" font-size="320">Torre comercial (80–200 m)</text>
+<rect x="30600" y="-8541" width="520" height="360" fill="#8c9096" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="-8241" font-size="320">Prédio médio (30–78 m)</text>
+<rect x="30600" y="-8041" width="520" height="360" fill="#b8aa92" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="-7741" font-size="320">Prédio baixo (18–40 m)</text>
+<rect x="30600" y="-7541" width="520" height="360" fill="#c6d4e2" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="-7241" font-size="320">Terminal</text>
+<rect x="30600" y="-7041" width="520" height="360" fill="#f2f2f2" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="-6741" font-size="320">Torre de controle</text>
+<rect x="30600" y="-6541" width="520" height="360" fill="#9a9184" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="-6241" font-size="320">Hangar / manutenção</text>
+<rect x="30600" y="-6041" width="520" height="360" fill="#a39a8c" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="-5741" font-size="320">Armazém</text>
+<rect x="30600" y="-5541" width="520" height="360" fill="#c0392b" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="-5241" font-size="320">Contêineres</text>
+<rect x="30600" y="-5041" width="520" height="360" fill="#d9541e" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="-4741" font-size="320">Guindaste portuário</text>
+<rect x="30600" y="-4541" width="520" height="360" fill="#3d4a5c" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="-4241" font-size="320">Navio</text>
+<rect x="30600" y="-4041" width="520" height="360" fill="#eeeeea" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="-3741" font-size="320">Ponte de comando</text>
+<rect x="30600" y="-3541" width="520" height="360" fill="#d8d4cc" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="-3241" font-size="320">Arquibancada</text>
+<rect x="30600" y="-3041" width="520" height="360" fill="#f6f6f2" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="-2741" font-size="320">Cobertura</text>
+<rect x="30600" y="-2541" width="520" height="360" fill="#6d7178" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="-2241" font-size="320">Torre de iluminação</text>
+<rect x="30600" y="-2041" width="520" height="360" fill="#f0e6d2" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="-1741" font-size="320">Resort (30–90 m)</text>
+<rect x="30600" y="-1541" width="520" height="360" fill="#5e6168" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="-1241" font-size="320">Tabuleiro / rampa</text>
+<rect x="30600" y="-1041" width="520" height="360" fill="#8a8d92" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="-741" font-size="320">Pilar</text>
+<rect x="30600" y="-541" width="520" height="360" fill="#c4472f" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="-241" font-size="320">Torre / pilone / cabo de ponte</text>
+<rect x="30600" y="-41" width="520" height="360" fill="#eceae4" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="259" font-size="320">Arco</text>
+<rect x="30600" y="459" width="520" height="360" fill="#d59a5a" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="759" font-size="320">Escritório (60–200 m)</text>
+<rect x="30600" y="959" width="520" height="360" fill="#e2cf86" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="1259" font-size="320">Apartamentos (3–12 andares)</text>
+<rect x="30600" y="1459" width="520" height="360" fill="#d9b98f" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="1759" font-size="320">Fileira de casas</text>
+<rect x="30600" y="1959" width="520" height="360" fill="#c97b5c" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="2259" font-size="320">Escola</text>
+<rect x="30600" y="2459" width="520" height="360" fill="#8a7766" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="2759" font-size="320">Fábrica / galpão</text>
+<rect x="30600" y="2959" width="520" height="360" fill="#cfc8b8" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="3259" font-size="320">Silo</text>
+<rect x="30600" y="3459" width="520" height="360" fill="#9b5a48" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="3759" font-size="320">Chaminé</text>
+<rect x="30600" y="3959" width="520" height="360" fill="#dedad2" stroke="#222" stroke-width="20"/>
+<text class="leg" x="31300" y="4259" font-size="320">Tanque</text>
+<rect x="30600" y="4459" width="520" height="360" fill="#2f6b34"/>
+<text class="leg" x="31300" y="4759" font-size="320">Árvores (tufos do Green Zone)</text>
+<text class="leg-sec" x="30600" y="5559" font-size="480">CheckPoint (12 portais, Airport → Harbor)</text>
+<line class="rota" x1="30600" y1="6135" x2="31120" y2="6135"/>
+<text class="leg" x="31300" y="6255" font-size="320">Rota, 44,6 km a partir do 1º portal</text>
+<circle class="portal-marca" cx="30860" cy="6635" r="230"/>
+<text class="portal-num" x="30860" y="6730" font-size="270">1</text>
+<text class="leg" x="31300" y="6755" font-size="320">Portal em pé, raio 45 m, com altitude</text>
+<text class="leg-sec" x="30600" y="7455" font-size="480">Relevo</text>
+<line class="curva" stroke-width="22" stroke-opacity="0.55" x1="30600" y1="8031" x2="31120" y2="8031"/>
+<text class="leg" x="31300" y="8151" font-size="320">Curvas de nível a cada 20 m (forte a cada 100 m)</text>
+<text class="leg-nota" x="30600" y="8651" font-size="300">Platôs planos por região, margens de 200 m até 4–10 m</text>
+<rect x="30600" y="9686" width="5000" height="180" fill="#f2f2f2"/>
+<rect x="30600" y="9686" width="2500" height="180" fill="#333"/>
+<text class="leg" x="30600" y="10286" font-size="300">0</text>
+<text class="leg" x="33000" y="10286" font-size="300">2,5</text>
+<text class="leg" x="35400" y="10286" font-size="300">5 km</text>
+<path d="M38000 8786L37620 9986L38000 9686L38380 9986z" fill="#f2f2f2"/>
+<text class="leg" x="37870" y="8636" font-size="420">N</text>
+<text class="leg-nota" x="30600" y="10986" font-size="300">Eixos do jogo: +x = leste, +z = sul (para baixo)</text>
+<text class="leg-nota" x="30600" y="11421" font-size="300">Passe o mouse num volume ou portal para ver altura e altitude</text>
 </g>
 </svg>
