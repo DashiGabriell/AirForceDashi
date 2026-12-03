@@ -25,14 +25,14 @@ Marque `[x]` ao concluir. Cada fase termina com um critério de "pronto" que dá
 
 Pendências pequenas, antes de começar o combate.
 
-- [ ] **Commitar o trabalho do multiplayer.** Tudo das fases 0–2 e o servidor estão só na máquina local: `packages/net-protocol`, `apps/game-server`, `game-core` (`sim/`, `net/`, `math/quat.ts`, `math/rng.ts`, `JetSimulation`), `game-render/src/net`, `apps/web/src/net`, `NetTest.tsx`, `FreeFlight.tsx`, `FlightScene.ts`. Separar dos outros trabalhos em andamento (mapas, `PauseMenu`, `Gameplay`) em commits próprios
+- [x] **Commitar o trabalho do multiplayer.** (feito em `45c6938`; origens e loadout em `ac8892f`) Tudo das fases 0–2 e o servidor estão só na máquina local: `packages/net-protocol`, `apps/game-server`, `game-core` (`sim/`, `net/`, `math/quat.ts`, `math/rng.ts`, `JetSimulation`), `game-render/src/net`, `apps/web/src/net`, `NetTest.tsx`, `FreeFlight.tsx`, `FlightScene.ts`. Separar dos outros trabalhos em andamento (mapas, `PauseMenu`, `Gameplay`) em commits próprios
 - [ ] **Teste no navegador contra a VPS.** Dois navegadores diferentes (o token fica no `localStorage`, e o mesmo jogador entrando duas vezes derruba o primeiro), Vite com `VITE_API_URL=https://airforcedashi.vercel.app/api`, página `http://localhost:5173/?mp=wss://srv1975703.hstgr.cloud/afd/`. Confirmar o modelo, a skin e a pós-combustão do jato remoto de perto e as correções em 0 no HUD de rede
-- [ ] **Teste com 4 jogadores** (2v2) na VPS: snapshots continuam a ~30/s, CPU do container abaixo de 20%
+- [x] **Teste com 4 jogadores** (2v2) na VPS: 30,1 snapshots/s, CPU do container 4,2%, 21,6 MiB de memória
 - [ ] **Sentir o voo** com o passo fixo em 60 Hz e 144 Hz
-- [ ] **Origens permitidas mais estritas.** Hoje o padrão aceita qualquer `*.vercel.app`, inclusive sites de outras pessoas. Trocar por `ALLOWED_ORIGINS` no `.env` da VPS com só `https://airforcedashi.vercel.app`, os previews do projeto (`https://airforcedashi-*-gabriells-projects-e500fc5c.vercel.app`) e localhost
-- [ ] **Conferir aeronave e armamento do `hello`.** Hoje o servidor aceita o que o cliente diz. O `/me` já devolve a frota e o inventário: guardar isso no `Authenticator` e recusar (`error: "loadout"`) avião ou arma que o jogador não tem
+- [x] **Origens permitidas mais estritas.** Verificado na VPS: origens do projeto e localhost dão 101; origens de fora dão 401. Sem `ALLOWED_ORIGINS` no `.env`: o padrão do código já é essa lista Hoje o padrão aceita qualquer `*.vercel.app`, inclusive sites de outras pessoas. Trocar por `ALLOWED_ORIGINS` no `.env` da VPS com só `https://airforcedashi.vercel.app`, os previews do projeto (`https://airforcedashi-*-gabriells-projects-e500fc5c.vercel.app`) e localhost
+- [x] **Conferir aeronave e armamento do `hello`.** Verificado na VPS: jato não possuído e arma incompatível dão `loadout` com 4003 Hoje o servidor aceita o que o cliente diz. O `/me` já devolve a frota e o inventário: guardar isso no `Authenticator` e recusar (`error: "loadout"`) avião ou arma que o jogador não tem
 - [ ] **VPS:** reiniciar quando der (o Ubuntu pede `System restart required`, 49 atualizações pendentes) e confirmar que o `afd-game` volta sozinho (`restart: unless-stopped`). Conferir o relógio (`timedatectl`: NTP ativo)
-- [ ] **Limpar os convidados de teste** no Supabase: `NETTEST`, `NETPROBE`, `PROBE-A`, `PROBE-B`
+- [x] **Limpar os convidados de teste** no Supabase: `NETTEST`, `NETPROBE`, `PROBE-A`, `PROBE-B` já não existiam; os 8 bots do teste foram apagados
 
 **Pronto quando:** duas pessoas em PCs diferentes voam juntas pela VPS, vendo uma à outra, com o código commitado.
 
