@@ -18,6 +18,26 @@ export interface ServerConfig {
    * no rewards. Ignored in dev auth (dev players are not real accounts).
    */
   gameServerSecret: string;
+  /** On SIGTERM, seconds to wait for matches under way to end (DRAIN_SECONDS, 0..900). */
+  drainSec: number;
+  /** Open sockets per client IP (MAX_CONNS_PER_IP). */
+  maxConnsPerIp: number;
+  /** Open sockets in total (MAX_CONNS). */
+  maxConns: number;
+  /** Client IP from X-Forwarded-For (TRUST_PROXY; on by default in production, behind Caddy). */
+  trustProxy: boolean;
+  /** Seconds between `stats` log lines (STATS_SECONDS, 0 = off). */
+  statsSec: number;
+}
+
+/** Default stop wait; compose.yml's stop_grace_period must be longer. */
+export const DEFAULT_DRAIN_SEC = 300;
+
+/** Integer env var clamped to [min, max]; `fallback` when unset or not a number. */
+function intEnv(raw: string | undefined, fallback: number, min: number, max: number): number {
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const n = Math.floor(Number(raw));
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 }
 
 /**
@@ -58,5 +78,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
         ? Math.min(120, Math.max(0, Math.floor(Number(env.RECONNECT_SECONDS)) || 0))
         : 20,
     gameServerSecret: (env.GAME_SERVER_SECRET ?? "").trim(),
+    drainSec: intEnv(env.DRAIN_SECONDS, DEFAULT_DRAIN_SEC, 0, 900),
+    maxConnsPerIp: intEnv(env.MAX_CONNS_PER_IP, 12, 1, 1000),
+    maxConns: intEnv(env.MAX_CONNS, 500, 1, 100_000),
+    trustProxy:
+      env.TRUST_PROXY === "1" || env.TRUST_PROXY === "true"
+        ? true
+        : env.TRUST_PROXY === "0" || env.TRUST_PROXY === "false"
+          ? false
+          : production,
+    statsSec: intEnv(env.STATS_SECONDS, 600, 0, 86_400),
   };
 }

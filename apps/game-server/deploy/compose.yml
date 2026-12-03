@@ -6,6 +6,9 @@ services:
     image: afd-game:latest
     container_name: afd-game
     restart: unless-stopped
+    # docker stop / compose up send SIGTERM: the server lets the matches under
+    # way finish (DRAIN_SECONDS, default 300) before exiting. Keep this longer.
+    stop_grace_period: 330s
     env_file: .env
     environment:
       NODE_ENV: production

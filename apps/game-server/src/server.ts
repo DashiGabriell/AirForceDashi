@@ -16,7 +16,7 @@ import type { Aircraft } from "@afd/shared-types";
 import type { Authenticator, Identity } from "./auth";
 import { Lobby } from "./lobby";
 import type { MatchReporter } from "./rewards";
-import type { Peer, Room, RoomMatchReport } from "./room";
+import type { Peer, Room, RoomMatchReport, RoomMatchStart } from "./room";
 
 export interface GameServerOptions {
   port: number;
@@ -35,14 +35,37 @@ export interface GameServerOptions {
   reconnectSec?: number;
   /** Sends finished matches to the economy (production). Unset = no rewards. */
   reportMatch?: MatchReporter;
+  /** Build id shown on /health (commit hash in the VPS bundle). */
+  version?: string;
+  /** Open sockets allowed from one IP (default 12). */
+  maxConnsPerIp?: number;
+  /** Open sockets allowed in total (default 500). */
+  maxConns?: number;
+  /**
+   * Take the client IP from X-Forwarded-For (last entry, the one the proxy
+   * added). Only behind a proxy that sets it (Caddy on the VPS); otherwise a
+   * client could pick its own IP and dodge the per-IP limit.
+   */
+  trustProxy?: boolean;
+  /** Logs a `stats` line this often while anyone is connected. 0/unset = never. */
+  statsIntervalSec?: number;
   log?: (event: string, data?: Record<string, unknown>) => void;
 }
 
 export const DEFAULT_RECONNECT_SEC = 20;
+export const DEFAULT_MAX_CONNS_PER_IP = 12;
+export const DEFAULT_MAX_CONNS = 500;
 
 export interface GameServerHandle {
   port: number;
   lobby: Lobby;
+  /**
+   * Graceful stop: no new matches, waits (up to `maxMs`) for the ones under
+   * way to end and their rewards to be sent, then closes every socket.
+   * Resolves with how many matches were still running when time ran out.
+   */
+  drain: (maxMs: number) => Promise<number>;
+  /** Hard stop: closes everything now. */
   close: () => Promise<void>;
 }
 
@@ -54,12 +77,17 @@ const MAX_MSGS_PER_SEC = 120;
 const MAX_STRIKES = 10;
 /** Seconds to send `hello` after connecting. */
 const HELLO_TIMEOUT_MS = 5000;
+/** WebSocket close code for "server restarting" (RFC 6455 1012). */
+const CLOSE_RESTART = 1012;
+/** At most one `ip_limited` log per IP in this window. */
+const IP_LOG_WINDOW_MS = 60_000;
 /** Input frames dropped (queue overflow) within this window before it is logged. */
 const INPUT_FLOOD_FRAMES = 90;
 const INPUT_FLOOD_WINDOW_MS = 10_000;
 
 interface Conn {
   ws: WebSocket;
+  ip: string;
   peer: Peer | null;
   /** Who the hello authenticated as (re-checked on in-room loadout changes). */
   who: Identity | null;
@@ -90,9 +118,37 @@ export function loadoutAllowed(
   return true;
 }
 
+/**
+ * Client IP for the per-IP limit. Behind a trusted proxy, the last
+ * X-Forwarded-For entry (the proxy appends the address it saw).
+ */
+export function clientIp(req: IncomingMessage, trustProxy: boolean): string {
+  if (trustProxy) {
+    const raw = req.headers["x-forwarded-for"];
+    const list = (Array.isArray(raw) ? raw.join(",") : raw ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const last = list[list.length - 1];
+    if (last) return last;
+  }
+  return req.socket.remoteAddress ?? "unknown";
+}
+
 export async function startGameServer(opts: GameServerOptions): Promise<GameServerHandle> {
   const log = opts.log ?? (() => {});
   const reconnectMs = Math.max(0, opts.reconnectSec ?? DEFAULT_RECONNECT_SEC) * 1000;
+  const maxPerIp = Math.max(1, opts.maxConnsPerIp ?? DEFAULT_MAX_CONNS_PER_IP);
+  const maxConns = Math.max(1, opts.maxConns ?? DEFAULT_MAX_CONNS);
+  const trustProxy = opts.trustProxy ?? false;
+  const startedAt = Date.now();
+  /** Shutting down: matches under way finish, no new ones start. */
+  let draining = false;
+  /** Match reports still being sent to the API (a stop waits for them). */
+  let pendingReports = 0;
+  /** Open sockets per client IP. */
+  const perIp = new Map<string, number>();
+  const ipLogged = new Map<string, number>();
   /** One live socket per player: a second login kicks the first. */
   const byPlayer = new Map<string, Conn>();
   /** Players who dropped mid-match: slot kept until the timer fires. */
@@ -111,7 +167,9 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
       abandoned: r.players.filter((p) => p.abandoned).map((p) => p.id),
     });
     if (!opts.reportMatch) return;
+    pendingReports++;
     void opts.reportMatch(report).then((rewards) => {
+      pendingReports--;
       if (!rewards) return;
       log("rewards", { matchId: r.matchId, paid: rewards.size });
       // Whoever is still online hears what they got (leavers included).
@@ -122,8 +180,12 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
     });
   };
 
+  const onMatchStart = (m: RoomMatchStart) => log("match_start", { ...m });
+
   const lobby = new Lobby({
     minPlayers: opts.minPlayers,
+    onMatchStart,
+    canStartMatch: () => !draining,
     spawnMode: opts.spawnMode ?? "versus",
     killLimit: opts.killLimit,
     timeLimitSec: opts.timeLimitSec,
@@ -134,7 +196,18 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
   const http: Server = createServer((req, res) => {
     if (req.url === "/health" || req.url === "/") {
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ ok: true, simHz: SIM_HZ, ...lobby.stats() }));
+      res.end(
+        JSON.stringify({
+          ok: true,
+          version: opts.version ?? "dev",
+          protocol: PROTOCOL_VERSION,
+          simHz: SIM_HZ,
+          uptimeSec: Math.floor((Date.now() - startedAt) / 1000),
+          draining,
+          conns: wss.clients.size,
+          ...lobby.stats(),
+        }),
+      );
       return;
     }
     res.writeHead(404).end();
@@ -143,10 +216,28 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
   const wss = new WebSocketServer({
     server: http,
     maxPayload: MAX_PAYLOAD,
-    verifyClient: ({ req }: { req: IncomingMessage }) => {
+    verifyClient: (
+      { req }: { req: IncomingMessage },
+      done: (ok: boolean, code?: number, message?: string) => void,
+    ) => {
       // Browsers always send Origin; non-browser tools may omit it.
       const origin = req.headers.origin;
-      return !origin || opts.allowedOrigins.test(origin);
+      if (origin && !opts.allowedOrigins.test(origin)) return done(false, 401);
+      if (wss.clients.size >= maxConns) {
+        log("server_full", { conns: wss.clients.size });
+        return done(false, 503, "server full");
+      }
+      const ip = clientIp(req, trustProxy);
+      const open = perIp.get(ip) ?? 0;
+      if (open >= maxPerIp) {
+        const now = Date.now();
+        if (now - (ipLogged.get(ip) ?? 0) >= IP_LOG_WINDOW_MS) {
+          ipLogged.set(ip, now);
+          log("ip_limited", { ip, open, max: maxPerIp });
+        }
+        return done(false, 429, "too many connections");
+      }
+      done(true);
     },
   });
 
@@ -280,6 +371,11 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
     }
 
     const peer = c.peer;
+    // Shutting down: the matches under way finish, nothing new starts.
+    if (draining && (msg.t === "create" || msg.t === "join" || (msg.t === "ready" && msg.ready))) {
+      fail(c, "draining");
+      return;
+    }
     switch (msg.t) {
       case "hello":
         return;
@@ -351,9 +447,12 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
     }
   };
 
-  wss.on("connection", (ws) => {
+  wss.on("connection", (ws, req) => {
+    const ip = clientIp(req, trustProxy);
+    perIp.set(ip, (perIp.get(ip) ?? 0) + 1);
     const c: Conn = {
       ws,
+      ip,
       peer: null,
       who: null,
       token: null,
@@ -398,6 +497,9 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
 
     ws.on("close", () => {
       clearTimeout(helloTimer);
+      const left = (perIp.get(c.ip) ?? 1) - 1;
+      if (left > 0) perIp.set(c.ip, left);
+      else perIp.delete(c.ip);
       dropConn(c);
       if (c.peer && byPlayer.get(c.peer.id) === c) byPlayer.delete(c.peer.id);
     });
@@ -422,21 +524,69 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
   };
   loop();
 
+  // Usage in the logs (docker logs afd-game), only while someone is around.
+  const statsMs = Math.max(0, opts.statsIntervalSec ?? 0) * 1000;
+  const statsTimer = statsMs
+    ? setInterval(() => {
+        const s = lobby.stats();
+        if (wss.clients.size === 0 && s.rooms === 0) return;
+        log("stats", { conns: wss.clients.size, ips: perIp.size, ...s, parked: parked.size });
+      }, statsMs)
+    : null;
+  statsTimer?.unref();
+  // Old entries of the per-IP log throttle.
+  const ipLogSweep = setInterval(() => {
+    const cutoff = Date.now() - IP_LOG_WINDOW_MS;
+    for (const [ip, t] of ipLogged) if (t < cutoff) ipLogged.delete(ip);
+  }, IP_LOG_WINDOW_MS);
+  ipLogSweep.unref();
+
   await new Promise<void>((resolve) => http.listen(opts.port, resolve));
   const port = (http.address() as AddressInfo).port;
   log("listening", { port });
 
-  return {
-    port,
-    lobby,
-    close: async () => {
-      running = false;
-      if (timer) clearTimeout(timer);
-      for (const p of parked.values()) clearTimeout(p.timer);
-      parked.clear();
+  let closed = false;
+  const close = async (code?: number) => {
+    if (closed) return;
+    closed = true;
+    running = false;
+    if (timer) clearTimeout(timer);
+    if (statsTimer) clearInterval(statsTimer);
+    clearInterval(ipLogSweep);
+    for (const p of parked.values()) clearTimeout(p.timer);
+    parked.clear();
+    for (const ws of wss.clients) {
+      if (code) ws.close(code, "server restart");
+      else ws.terminate();
+    }
+    // Sockets that ignore the close frame are cut after a moment.
+    if (code) {
+      await new Promise((r) => setTimeout(r, 300));
       for (const ws of wss.clients) ws.terminate();
-      await new Promise<void>((r) => wss.close(() => r()));
-      await new Promise<void>((r) => http.close(() => r()));
-    },
+    }
+    await new Promise<void>((r) => wss.close(() => r()));
+    await new Promise<void>((r) => http.close(() => r()));
   };
+
+  const drain = async (maxMs: number): Promise<number> => {
+    if (closed) return 0;
+    draining = true;
+    const t0 = Date.now();
+    const deadline = t0 + Math.max(0, maxMs);
+    const busy = () => lobby.stats().live + (pendingReports > 0 ? 1 : 0);
+    log("drain_start", { live: lobby.stats().live, maxSec: Math.round(maxMs / 1000) });
+    // Players in a lobby room hear it now (their "ready" would be refused anyway).
+    for (const c of byPlayer.values()) {
+      if (!c.room || !c.room.live) send(c, { t: "error", code: "draining" });
+    }
+    while (busy() > 0 && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    const cut = lobby.stats().live;
+    log("drain_done", { waitedSec: Math.round((Date.now() - t0) / 1000), cutShort: cut });
+    await close(CLOSE_RESTART);
+    return cut;
+  };
+
+  return { port, lobby, drain, close: () => close() };
 }

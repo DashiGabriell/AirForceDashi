@@ -30,9 +30,13 @@ export class Lobby {
     for (const room of this.rooms.values()) room.step();
   }
 
-  stats(): { rooms: number; players: number } {
+  stats(): { rooms: number; players: number; live: number } {
     let players = 0;
-    for (const r of this.rooms.values()) players += r.size;
-    return { rooms: this.rooms.size, players };
+    let live = 0;
+    for (const r of this.rooms.values()) {
+      players += r.size;
+      if (r.live) live++;
+    }
+    return { rooms: this.rooms.size, players, live };
   }
 }

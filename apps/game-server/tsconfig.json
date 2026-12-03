@@ -9,5 +9,5 @@
       "@afd/net-protocol": ["../../packages/net-protocol/src"]
     }
   },
-  "include": ["src"]
+  "include": ["src", "scripts/**/*.ts"]
 }

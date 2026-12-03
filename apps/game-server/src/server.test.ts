@@ -138,7 +138,7 @@ describe("game server", () => {
     b.send({ t: "ready", ready: true });
     const start = await a.next("start");
     expect(Object.keys(start.match.spawns)).toHaveLength(2);
-    expect(server!.lobby.stats()).toEqual({ rooms: 1, players: 2 });
+    expect(server!.lobby.stats()).toEqual({ rooms: 1, players: 2, live: 1 });
 
     // Fast-forward the countdown instead of waiting 5 s of wall clock.
     const room = server!.lobby.get(created.room.code)!;
@@ -152,7 +152,7 @@ describe("game server", () => {
     b.ws.close();
     await b.closed;
     await new Promise((r) => setTimeout(r, 50));
-    expect(server!.lobby.stats()).toEqual({ rooms: 1, players: 2 });
+    expect(server!.lobby.stats()).toEqual({ rooms: 1, players: 2, live: 1 });
     expect(room.phase).toBe("playing");
   });
 
@@ -418,5 +418,117 @@ describe("parseOwnedAircraft", () => {
       Aircraft.F22_RAPTOR,
     ]);
     expect(parseOwnedAircraft(undefined)).toEqual([]);
+  });
+});
+
+describe("operations", () => {
+  /** Raw socket with extra headers; resolves on open, rejects with the HTTP status. */
+  const rawConnect = (headers: Record<string, string> = {}) =>
+    new Promise<WebSocket>((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${server!.port}`, { headers });
+      sockets.push(ws);
+      ws.once("open", () => resolve(ws));
+      ws.once("unexpected-response", (_req, res) => reject(new Error(`HTTP ${res.statusCode}`)));
+      ws.once("error", reject);
+    });
+
+  it("shows the build, protocol and drain state on /health", async () => {
+    const s = await boot(devAuthenticator(), 2, { version: "abc1234" });
+    const res = await fetch(`http://127.0.0.1:${s.port}/health`);
+    expect(await res.json()).toMatchObject({
+      ok: true,
+      version: "abc1234",
+      protocol: PROTOCOL_VERSION,
+      draining: false,
+      conns: 0,
+      live: 0,
+    });
+  });
+
+  it("caps open sockets per IP and frees the slot on close", async () => {
+    await boot(devAuthenticator(), 2, { maxConnsPerIp: 2 });
+    const first = await rawConnect();
+    await rawConnect();
+    await expect(rawConnect()).rejects.toThrow(/429/);
+    const gone = new Promise((r) => first.once("close", r));
+    first.close();
+    await gone;
+    await new Promise((r) => setTimeout(r, 20));
+    await rawConnect();
+  });
+
+  it("behind a proxy, counts the X-Forwarded-For address the proxy added", async () => {
+    await boot(devAuthenticator(), 2, { maxConnsPerIp: 1, trustProxy: true });
+    await rawConnect({ "x-forwarded-for": "203.0.113.7" });
+    // A forged first entry does not dodge the limit: the last one is the proxy's.
+    await expect(rawConnect({ "x-forwarded-for": "1.2.3.4, 203.0.113.7" })).rejects.toThrow(/429/);
+    await rawConnect({ "x-forwarded-for": "198.51.100.9" });
+  });
+
+  it("refuses everyone past the total cap", async () => {
+    await boot(devAuthenticator(), 2, { maxConns: 1 });
+    await rawConnect();
+    await expect(rawConnect()).rejects.toThrow(/503/);
+  });
+
+  it("drains: the match under way finishes, nothing new starts, then 1012", async () => {
+    const events: string[] = [];
+    const s = await boot(devAuthenticator(), 2, { log: (e) => events.push(e) });
+    const a = await connect();
+    const b = await connect();
+    const idle = await connect();
+    a.send(hello("tok-a", "ALPHA"));
+    b.send(hello("tok-b", "BRAVO"));
+    idle.send(hello("tok-c", "CHARLIE"));
+    await a.next("welcome");
+    await b.next("welcome");
+    await idle.next("welcome");
+    a.send({ t: "create", teamSize: 2 });
+    const code = (await a.next("room")).room.code;
+    b.send({ t: "join", code });
+    await b.next("room");
+    a.send({ t: "ready", ready: true });
+    b.send({ t: "ready", ready: true });
+    await a.next("start");
+    expect(events).toContain("match_start");
+    const room = s.lobby.get(code)!;
+    while (room.phase === "countdown") room.step();
+
+    let done = false;
+    const drained = s.drain(10_000).then((cut) => ((done = true), cut));
+    expect((await idle.next("error")).code).toBe("draining");
+    idle.send({ t: "create", teamSize: 2 });
+    expect((await idle.next("error")).code).toBe("draining");
+    const health = await (await fetch(`http://127.0.0.1:${s.port}/health`)).json();
+    expect(health).toMatchObject({ draining: true, live: 1 });
+    await new Promise((r) => setTimeout(r, 400));
+    expect(done).toBe(false);
+
+    // The match ends (b quits): the drain finishes and everyone hears 1012.
+    b.send({ t: "leave" });
+    await a.next("end");
+    expect(await drained).toBe(0);
+    expect(await a.closed).toBe(1012);
+    expect(await idle.closed).toBe(1012);
+    expect(events).toContain("drain_done");
+  });
+
+  it("drain gives up after the limit and reports the matches it cut", async () => {
+    const s = await boot();
+    const a = await connect();
+    const b = await connect();
+    a.send(hello("tok-a", "ALPHA"));
+    b.send(hello("tok-b", "BRAVO"));
+    await a.next("welcome");
+    await b.next("welcome");
+    a.send({ t: "create", teamSize: 2 });
+    const code = (await a.next("room")).room.code;
+    b.send({ t: "join", code });
+    await b.next("room");
+    a.send({ t: "ready", ready: true });
+    b.send({ t: "ready", ready: true });
+    await a.next("start");
+    expect(await s.drain(300)).toBe(1);
+    expect(await a.closed).toBe(1012);
   });
 });

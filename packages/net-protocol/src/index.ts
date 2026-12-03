@@ -240,7 +240,9 @@ export type ErrorCode =
   | "bad_message"
   | "not_in_room"
   /** hello pediu um jato que o jogador não tem, ou arma incompatível com o jato. */
-  | "loadout";
+  | "loadout"
+  /** O servidor vai reiniciar: termina as partidas em andamento, mas não começa novas. */
+  | "draining";
 
 /** What the economy paid this player for the last match (sent after `end`). */
 export interface MatchReward {

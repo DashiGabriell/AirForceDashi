@@ -133,6 +133,7 @@ export function Lobby({
           loadout: "Jato ou armas inválidos. Verifique seu hangar.",
           not_in_room: "Você não está em uma sala.",
           bad_message: "Erro de comunicação com o servidor.",
+          draining: "O servidor vai reiniciar em instantes. Tente de novo daqui a pouco.",
         };
         setMsg(errorMessages[code] || `Erro: ${code}${m ? ` (${m})` : ""}`);
         setBusy(false);

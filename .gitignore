@@ -43,3 +43,4 @@ supabase/.temp
 
 # game-server bundle (built by npm run build -w @afd/game-server)
 apps/game-server/deploy/server.mjs
+apps/game-server/deploy/loadtest.mjs

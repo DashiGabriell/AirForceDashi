@@ -1,6 +1,6 @@
 # Servidor multiplayer: o que falta
 
-**Atualizado em:** 2026-12-03 (Fase 4 verificada na VPS; Fase 5 implementada, falta configurar o segredo e publicar)
+**Atualizado em:** 2026-12-03 (Fase 5 publicada; Fase 6 implementada, falta o deploy, o teste de carga na VPS e o alerta no n8n)
 **Plano geral:** `docs/multiplayer-tvt-v1.md` (fases 0 a 6 do TvT). Este arquivo detalha só o lado do **servidor** e o que ainda falta para o TvT ficar jogável e seguro.
 
 Marque `[x]` ao concluir. Cada fase termina com um critério de "pronto" que dá para testar.
@@ -17,7 +17,8 @@ Marque `[x]` ao concluir. Cada fase termina com um critério de "pronto" que dá
 | Login | `AUTH_MODE=api`: valida o token com `GET https://airforcedashi.vercel.app/api/me` e confere se o jato e as armas do `hello` são do jogador (senão `loadout`, 4003) |
 | Origens aceitas | localhost, `https://airforcedashi.vercel.app` e os previews `airforcedashi-*-gabriells-projects-e500fc5c.vercel.app`; qualquer outro site é recusado (401). A API da Vercel tem o mesmo CORS |
 | Testes de ponta a ponta na VPS | 1v1: ~32 snapshots/s, 101 de 101 inputs confirmados, RTT 5–9 ms. 2v2: 30,1 snapshots/s, CPU do container 4,2%, 21,6 MiB |
-| Recompensas e reconexão (Fase 5) | Prontas no código: o servidor manda o resultado para a API com `GAME_SERVER_SECRET` e guarda a vaga por 20 s. Em produção falta o segredo na Vercel e no `.env` da VPS |
+| Recompensas e reconexão (Fase 5) | Prontas no código: o servidor manda o resultado para a API com `GAME_SERVER_SECRET` e guarda a vaga por 20 s. Código publicado na Vercel (`618f2dc`); falta o segredo no `.env` da VPS |
+| Operação (Fase 6) | Script de deploy, versão no `/health`, restart que espera as partidas, limites por IP, logs de uso e teste de carga com bots. Falta mandar para a VPS |
 | Cliente | Lobby real conectado ao servidor, HUD de combate completo (placar, tempo, kills, vida, proteção, kill feed), tela de resultado |
 
 ---
@@ -150,20 +151,32 @@ Quem venceu uma partida TvT agora só o servidor do jogo diz. Ao fim de cada par
 
 ---
 
-## Fase 6: operação na VPS
+## Fase 6: operação na VPS ✅ (falta rodar na VPS)
 
-O deploy básico está feito. Falta tornar a operação repetível e observável.
+Atualizar o servidor virou um comando, o `/health` diz qual versão está no ar, e um restart não derruba as partidas em andamento.
 
-- [ ] **Script de deploy** (`apps/game-server/deploy/deploy.ps1`): gera o bundle, envia `server.mjs`, `Dockerfile` e `compose.yml` com `scp`, e mostra os comandos de `docker compose up -d --build` para rodar na VPS
-- [ ] **Versão do servidor no `/health`** (hash do commit e `PROTOCOL_VERSION`), para saber o que está rodando
-- [ ] **Atualizar sem derrubar partidas:** ao receber SIGTERM, parar de aceitar salas novas, esperar as partidas em andamento terminarem (com um limite de tempo) e só então sair
-- [ ] **Monitoramento:** um alerta simples de queda (por exemplo um workflow do n8n que chama `https://srv1975703.hstgr.cloud/afd/health` a cada minuto e avisa no WhatsApp/Telegram)
-- [ ] **Logs:** o servidor já escreve JSON por linha. Acrescentar eventos de partida (início, fim, placar, abandono) para ver o uso real com `docker logs afd-game`
-- [ ] **Teste de carga com bots:** um script que abre N clientes sem tela (base: o teste de partida usado no deploy) em salas 4v4. Medir CPU, memória e banda com 4, 8 e 16 salas. O container tem 1 CPU e 512 MB; o n8n e o Postgres não podem sentir
-- [ ] **Limites por IP** no servidor (conexões abertas por IP), contra alguém abrindo centenas de sockets
-- [ ] Revisar se `MIN_PLAYERS=2` continua certo depois do lobby (pode ser 2 para testes e 2 por time em produção)
+- [x] **Script de deploy** (`apps/game-server/deploy/deploy.ps1`): roda os testes do servidor, gera o pacote, envia `Dockerfile`, `compose.yml`, `server.mjs` e `loadtest.mjs` com `scp` (sua chave `id_ed25519_vps`) e mostra o hash e os comandos para rodar na VPS. O restart continua com você, na VPS
+- [x] **Versão no `/health`:** o build (`scripts/build.mjs`) grava o commit no pacote (`-dirty` se havia mudança sem commit). O `/health` mostra `version`, `protocol`, `uptimeSec`, `draining`, `conns`, `rooms`, `players` e `live` (partidas em andamento); a linha `config` do log também traz a versão
+- [x] **Atualizar sem derrubar partidas:** no SIGTERM (`docker stop`, `docker compose up` depois de um build) o servidor para de aceitar salas novas (`create`, `join` e `ready` respondem `error: "draining"`, e o lobby mostra "O servidor vai reiniciar em instantes"), espera as partidas em andamento e o envio das recompensas acabarem, até `DRAIN_SECONDS` (padrão 300), e fecha os sockets com 1012. Quem cair no meio continua podendo voltar durante a espera. O `compose.yml` dá 330 s (`stop_grace_period`) antes do Docker matar o processo. Um segundo sinal, ou Ctrl+C, para na hora
+- [x] **Logs:** além de `match_end`, `rewards` e os de abuso, agora há `match_start` (sala, matchId, tamanho, jogadores), `stats` a cada 10 min enquanto houver alguém conectado (`STATS_SECONDS`), `ip_limited`, `server_full`, `drain_start` e `drain_done` (quanto esperou, quantas partidas cortou)
+- [x] **Limites por IP:** até 12 sockets abertos por IP (`MAX_CONNS_PER_IP`, recusa com HTTP 429) e 500 no total (`MAX_CONNS`, 503). O IP vem do `X-Forwarded-For` que o Caddy acrescenta (o último da lista, então um cabeçalho forjado pelo cliente não escapa do limite); ligado por padrão em produção (`TRUST_PROXY`). 12 deixa uma casa com vários jogadores e reconexões jogar junto
+- [x] **Teste de carga com bots** (`apps/game-server/scripts/loadtest.ts`, empacotado em `deploy/loadtest.mjs`): abre N salas 4v4 de bots que voam e atiram e mede snapshots/s por bot, atraso do input e banda. No PC (2026-12-03): 4 salas (32 bots) e 16 salas (128 bots) a 30,0 snapshots/s por bot, atraso de 0,6 quadro, sem quedas; 128 jogadores geram ~6 MB/s de download (~45 KB/s por jogador)
+- [ ] **Teste de carga na VPS:** medir com 4, 8 e 16 salas num container separado com o mesmo limite de 1 CPU e 512 MB (comandos abaixo), olhando `docker stats` e se o n8n continua respondendo
+- [ ] **Alerta de queda no n8n:** workflow pronto em `apps/game-server/deploy/n8n-alerta-health.json` (importar no n8n, escolher a credencial do Gmail, trocar o destinatário e ativar). A cada minuto consulta `https://srv1975703.hstgr.cloud/afd/health` (timeout 5 s); manda e-mail quando falha 2 vezes seguidas e outro quando volta, nunca repetido. O estado fica no *Static Data*, que só é salvo com o workflow ativo. Limite: se a VPS inteira cair, o n8n cai junto e não avisa
+- [x] **`MIN_PLAYERS=2` revisado:** fica 2. Com poucos jogadores ainda, deixar uma sala 2v2 ou 4v4 começar como 1v1 é o que permite jogar; as duas equipes precisam ter alguém. Aumentar quando houver gente para encher salas
 
-**Pronto quando:** atualizar o servidor é um comando, uma queda gera aviso, e o teste de carga mostra quantas salas a VPS aguenta.
+### Teste de carga na VPS
+
+Com o `loadtest.mjs` já em `/opt/afd-game` (o `deploy.ps1` envia), suba um servidor de teste separado, sem login e sem limite por IP, com os mesmos limites de CPU e memória:
+
+```bash
+docker run -d --name afd-game-load --network n8n-stack_default --cpus 1 -m 512m   -e NODE_ENV=development -e AUTH_MODE=dev -e MAX_CONNS_PER_IP=1000 -e STATS_SECONDS=0 afd-game:latest
+docker run --rm --network n8n-stack_default -v /opt/afd-game/loadtest.mjs:/app/loadtest.mjs:ro   node:22-alpine node /app/loadtest.mjs ws://afd-game-load:2567 --rooms 4 --seconds 60
+```
+
+Repita com `--rooms 8` e `--rooms 16`. Em outro terminal, `docker stats afd-game-load` mostra CPU e memória. No fim, `docker rm -f afd-game-load`. O resultado é bom enquanto a média ficar perto de 30 snapshots/s e nenhum socket for fechado.
+
+**Pronto quando:** atualizar o servidor é um comando, uma queda gera aviso, e o teste de carga mostra quantas salas a VPS aguenta. O comando e o restart sem derrubar partidas estão prontos; faltam o teste na VPS e o alerta.
 
 ---
 
@@ -179,14 +192,19 @@ Matchmaking por habilidade, ranking competitivo, salas públicas listadas, chat,
 | --- | --- |
 | Servidor local | `npm run game-server` (frente a frente) ou `npm run game-server:formation` (lado a lado) |
 | Testes do servidor | `npm run test -w @afd/game-server` |
-| Bundle para a VPS | `npm run build -w @afd/game-server` → `apps/game-server/deploy/server.mjs` |
+| Bundle para a VPS | `npm run build -w @afd/game-server` → `apps/game-server/deploy/server.mjs` e `loadtest.mjs` |
+| Deploy (PC) | `powershell -ExecutionPolicy Bypass -File apps/game-server/deploy/deploy.ps1` (testes, build, `scp`, mostra os comandos da VPS) |
+| Teste de carga local | `npm run loadtest -w @afd/game-server -- ws://localhost:2567 --rooms 4` (servidor com `MAX_CONNS_PER_IP=1000`) |
 | Enviar para a VPS (PC) | `scp -i $env:USERPROFILE\.ssh\id_ed25519_vps apps/game-server/deploy/Dockerfile apps/game-server/deploy/compose.yml apps/game-server/deploy/server.mjs root@82.25.68.209:/opt/afd-game/` |
-| Subir na VPS | `cd /opt/afd-game && docker compose up -d --build` |
+| Subir na VPS | `cd /opt/afd-game && docker compose build && docker compose up -d` (espera as partidas em andamento acabarem, até 5 min) |
 | Recriar com `.env` novo | `docker compose up -d --force-recreate` |
 | Logs | `docker logs afd-game --tail 50` |
 | Saúde | `curl -s https://srv1975703.hstgr.cloud/afd/health` |
 | Regras da partida | `KILL_LIMIT` (padrão 10) e `MATCH_SECONDS` (padrão 600) no `/opt/afd-game/.env` |
 | Recompensas | `GAME_SERVER_SECRET` igual na Vercel e no `/opt/afd-game/.env` (16+ caracteres) |
 | Reconexão | `RECONNECT_SECONDS` (padrão 20, 0 desliga) no `/opt/afd-game/.env` |
+| Restart sem derrubar partidas | `DRAIN_SECONDS` (padrão 300, menor que o `stop_grace_period` de 330 s do `compose.yml`) |
+| Limites de conexão | `MAX_CONNS_PER_IP` (padrão 12) e `MAX_CONNS` (padrão 500) |
+| Qual versão está no ar | `curl -s https://srv1975703.hstgr.cloud/afd/health` → `version` |
 | Lado a lado na VPS | `SPAWN_MODE=formation` no `/opt/afd-game/.env` e recriar |
 | Voltar o Caddy | `cat /opt/n8n-stack/Caddyfile.bak-afd > /opt/n8n-stack/Caddyfile` e `caddy reload` |

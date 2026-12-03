@@ -149,6 +149,18 @@ export interface RoomOptions {
   newMatchId?: (() => string) | undefined;
   /** Called once per finished match, with each player's jet (for the economy report). */
   onMatchEnd?: ((report: RoomMatchReport) => void) | undefined;
+  /** Called when a countdown begins (the match id is fixed from here). */
+  onMatchStart?: ((info: RoomMatchStart) => void) | undefined;
+  /** False while the server is shutting down: rooms may not start a new match. */
+  canStartMatch?: (() => boolean) | undefined;
+}
+
+/** A match that just began its countdown (for the logs). */
+export interface RoomMatchStart {
+  code: string;
+  matchId: string;
+  teamSize: TeamSize;
+  players: number;
 }
 
 /** A finished match as the server hands it to the economy. */
@@ -220,6 +232,11 @@ export class Room {
 
   get empty(): boolean {
     return this.slots.size === 0;
+  }
+
+  /** A match is under way (countdown or playing). */
+  get live(): boolean {
+    return this.phase === "countdown" || this.phase === "playing";
   }
 
   has(id: PlayerId): boolean {
@@ -441,6 +458,7 @@ export class Room {
   }
 
   private canStart(): boolean {
+    if (this.opts.canStartMatch && !this.opts.canStartMatch()) return false;
     if (this.slots.size < Math.max(1, this.opts.minPlayers)) return false;
     for (const s of this.slots.values()) if (!s.ready) return false;
     // Solo test rooms (minPlayers 1) may start with one team empty.
@@ -509,6 +527,12 @@ export class Room {
       s.combat = this.makeCombat(s.peer, spawns[s.peer.id]!, (seed + ++i * 0x9e3779b1) >>> 0);
       s.peer.send({ t: "start", match: this.match });
     }
+    this.opts.onMatchStart?.({
+      code: this.code,
+      matchId: this.match.matchId,
+      teamSize: this.teamSize,
+      players: this.slots.size,
+    });
   }
 
   private makeCombat(peer: Peer, spawn: Spawn, flareSeed: number): Combat {
