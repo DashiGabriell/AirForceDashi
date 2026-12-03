@@ -25,7 +25,12 @@ export interface NetHello {
   skinId: string;
   aaWeaponId: string;
   agWeaponId: string;
+  /** Pilot portrait shown to the others in the room. */
+  avatarId: number;
 }
+
+/** Jet, weapons and portrait; sent again after a trip to the hangar. */
+export type NetLoadout = Omit<NetHello, "token" | "callsign">;
 
 export interface NetClientEvents {
   room: (room: RoomState) => void;
@@ -137,6 +142,14 @@ export class NetClient implements FlightNetLink {
   }
   leave(): void {
     this.send({ t: "leave" });
+  }
+  /** New loadout while waiting in the room (the server re-checks ownership). */
+  setLoadout(loadout: NetLoadout): void {
+    this.send({ t: "loadout", ...loadout });
+  }
+  /** False once the socket is closing or closed. */
+  get open(): boolean {
+    return this.ws.readyState === WebSocket.OPEN;
   }
   close(): void {
     this.stopPing();

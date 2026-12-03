@@ -173,6 +173,8 @@ export interface RadarHudContact {
   y: number;
   z: number;
   primary?: boolean;
+  /** Multiplayer jets: same team or not (radar colour). */
+  side?: "ally" | "enemy";
 }
 
 export interface FlightFrameState {
@@ -1514,9 +1516,15 @@ export async function createFlightScene(
       remotePoses = others;
       const flying = others.filter((o) => (o.flags & JetFlag.DEAD) === 0);
       if (flying.length) {
+        const myTeam = net?.playerInfo(net.selfId)?.team;
         radarContacts = [
           ...radarContacts,
-          ...flying.map((o) => ({ x: o.px, y: o.py, z: o.pz })),
+          ...flying.map((o): RadarHudContact => ({
+            x: o.px,
+            y: o.py,
+            z: o.pz,
+            side: net?.playerInfo(o.id)?.team === myTeam ? "ally" : "enemy",
+          })),
         ];
       }
     }

@@ -58,6 +58,8 @@ export interface PlayerInfo {
   /** `Aircraft` enum value from @afd/shared-types. */
   aircraft: number;
   skinId: string;
+  /** Pilot portrait (0..5); 0 when an older client did not send one. */
+  avatarId: number;
   ready: boolean;
 }
 
@@ -171,6 +173,17 @@ export type ClientMessage =
       /** Loadout ids: the server needs them for the same handling the client flies. */
       aaWeaponId: string;
       agWeaponId: string;
+      /** Pilot portrait (0..5). Optional: older clients leave it out. */
+      avatarId?: number;
+    }
+  /** Change jet/weapons/portrait while waiting in a room (lobby phase only). */
+  | {
+      t: "loadout";
+      aircraft: number;
+      skinId: string;
+      aaWeaponId: string;
+      agWeaponId: string;
+      avatarId: number;
     }
   | { t: "create"; teamSize: TeamSize }
   | { t: "join"; code: string }
@@ -368,6 +381,13 @@ const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 const MAX_FRAME_BYTES = 16 * 1024;
+/** Pilot portraits the client ships (ids 0..MAX_AVATAR_ID). */
+export const MAX_AVATAR_ID = 5;
+
+function avatarIdOf(v: unknown): number {
+  if (typeof v !== "number" || !Number.isFinite(v)) return 0;
+  return Math.min(MAX_AVATAR_ID, Math.max(0, Math.trunc(v)));
+}
 
 /**
  * Parse an untrusted client frame. Returns null for anything malformed;
@@ -398,6 +418,18 @@ export function decodeClient(raw: string): ClientMessage | null {
         skinId: m.skinId.slice(0, 32),
         aaWeaponId: m.aaWeaponId.slice(0, 48),
         agWeaponId: m.agWeaponId.slice(0, 48),
+        avatarId: avatarIdOf(m.avatarId),
+      };
+    case "loadout":
+      if (typeof m.skinId !== "string" || typeof m.aircraft !== "number") return null;
+      if (typeof m.aaWeaponId !== "string" || typeof m.agWeaponId !== "string") return null;
+      return {
+        t: "loadout",
+        aircraft: Math.trunc(m.aircraft),
+        skinId: m.skinId.slice(0, 32),
+        aaWeaponId: m.aaWeaponId.slice(0, 48),
+        agWeaponId: m.agWeaponId.slice(0, 48),
+        avatarId: avatarIdOf(m.avatarId),
       };
     case "create":
       return m.teamSize === 2 || m.teamSize === 4

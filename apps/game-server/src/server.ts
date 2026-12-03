@@ -48,6 +48,8 @@ const HELLO_TIMEOUT_MS = 5000;
 interface Conn {
   ws: WebSocket;
   peer: Peer | null;
+  /** Who the hello authenticated as (re-checked on in-room loadout changes). */
+  who: Identity | null;
   room: Room | null;
   authing: boolean;
   strikes: number;
@@ -156,8 +158,10 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
         skinId: msg.skinId,
         aaWeaponId: msg.aaWeaponId,
         agWeaponId: msg.agWeaponId,
+        avatarId: msg.avatarId ?? 0,
         send: (m) => send(c, m),
       };
+      c.who = who;
       send(c, { t: "welcome", id: who.playerId, simHz: SIM_HZ });
       log("hello", { player: who.playerId });
       return;
@@ -202,6 +206,17 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
       fail(c, "not_in_room");
       return;
     }
+    if (msg.t === "loadout") {
+      // Same ownership check as hello; a refusal keeps the old loadout and the socket.
+      if (!c.who || !loadoutAllowed(c.who, msg)) {
+        log("loadout_refused", { player: peer.id, aircraft: msg.aircraft });
+        fail(c, "loadout");
+        return;
+      }
+      const { t: _t, ...loadout } = msg;
+      if (!room.setLoadout(peer.id, loadout)) fail(c, "loadout", "match already started");
+      return;
+    }
     if (msg.t === "ready") room.setReady(peer.id, msg.ready);
     else if (msg.t === "team") room.setTeam(peer.id, msg.team);
     else if (msg.t === "input") room.pushInputs(peer.id, msg.frames);
@@ -211,6 +226,7 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
     const c: Conn = {
       ws,
       peer: null,
+      who: null,
       room: null,
       authing: false,
       strikes: 0,

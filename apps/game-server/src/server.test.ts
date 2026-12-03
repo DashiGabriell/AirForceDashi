@@ -229,6 +229,35 @@ describe("game server", () => {
       expect(await c.closed).toBe(4003);
     });
 
+    it("changes the loadout in the room without dropping the socket", async () => {
+      await boot(apiAuthenticator("http://api.test", fleetFetch([{ aircraftId: "f22" }, { aircraftId: "f15" }])));
+      const c = await connect();
+      c.send(loadoutHello({ avatarId: 2 }));
+      await c.next("welcome");
+      c.send({ t: "create", teamSize: 2 });
+      expect((await c.next("room")).room.players[0]!.avatarId).toBe(2);
+      const change = {
+        t: "loadout",
+        aircraft: Aircraft.F15_EAGLE,
+        skinId: "factory",
+        aaWeaponId: "aim-9-sidewinder",
+        agWeaponId: "",
+        avatarId: 4,
+      } as const;
+      c.send(change);
+      expect((await c.next("room")).room.players[0]).toMatchObject({
+        aircraft: Aircraft.F15_EAGLE,
+        avatarId: 4,
+      });
+      // A jet outside the fleet is refused, but the player stays connected and in the room.
+      c.send({ ...change, aircraft: Aircraft.B2 });
+      expect((await c.next("error")).code).toBe("loadout");
+      c.send({ t: "ready", ready: true });
+      const room = (await c.next("room")).room;
+      expect(room.players[0]).toMatchObject({ aircraft: Aircraft.F15_EAGLE, ready: true });
+      expect(c.ws.readyState).toBe(WebSocket.OPEN);
+    });
+
     it("accepts an owned jet with fitting weapons and an empty weapon slot", async () => {
       await boot(apiAuthenticator("http://api.test", fleetFetch([{ aircraftId: "f22" }])));
       const c = await connect();

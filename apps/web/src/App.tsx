@@ -40,7 +40,7 @@ import { Settings } from "./Settings";
 import { Shop } from "./Shop";
 import { HubFx } from "./HubFx";
 import { TitleBgCycle } from "./TitleBgCycle";
-import { NetTest } from "./NetTest";
+import { closeLobbySession } from "./net/lobbySession";
 
 type Screen =
   | "menu"
@@ -67,10 +67,6 @@ export function App() {
   const [playerId, setPlayerId] = useState<string | null>(null);
   /** null = convidado (ou offline). */
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
-  /** `?mp` opens the multiplayer test bench (docs/multiplayer-tvt-v1.md, Fase 2). */
-  const [netTest, setNetTest] = useState(() =>
-    new URLSearchParams(location.search).has("mp"),
-  );
   const [careerTab, setCareerTab] = useState<"ops" | "season" | "rank" | "board">(
     "ops",
   );
@@ -119,6 +115,11 @@ export function App() {
       cancelAnimationFrame(raf);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen]);
+
+  // A multiplayer room survives a trip to the hangar (Loadout); anywhere else drops it.
+  useEffect(() => {
+    if (screen !== "lobby" && screen !== "hangar") closeLobbySession();
   }, [screen]);
 
   /** Última versão das configurações confirmada no perfil (null = enviar). */
@@ -309,29 +310,6 @@ export function App() {
     );
   }
 
-  if (netTest) {
-    return (
-      <NetTest
-        apiToken={apiToken}
-        callsign={progress.callsign}
-        aircraft={progress.aircraft}
-        skinId={progress.skinId}
-        aaWeaponId={currentLoadout(progress).aaWeaponId}
-        agWeaponId={currentLoadout(progress).agWeaponId}
-        settings={progress.settings}
-        onSettingsChange={(partial: Partial<PlayerSettings>) => {
-          setProgress((prev) => {
-            const next = updateSettings(prev, partial);
-            saveProgress(next);
-            gameAudio.applyPlayerSettings(next.settings);
-            return next;
-          });
-        }}
-        onExit={() => setNetTest(false)}
-      />
-    );
-  }
-
   if (screen === "free") {
     return (
       <FreeFlight
@@ -459,11 +437,20 @@ export function App() {
       <Lobby
         apiToken={apiToken}
         callsign={progress.callsign}
+        progress={progress}
         credits={progress.credits}
         dashiCoins={dashiCoins}
         onCredits={(credits) => updateProgress({ ...progress, credits })}
         onNavigate={goHub}
         onBack={() => setScreen("pre")}
+        onSettingsChange={(partial: Partial<PlayerSettings>) => {
+          setProgress((prev) => {
+            const next = updateSettings(prev, partial);
+            saveProgress(next);
+            gameAudio.applyPlayerSettings(next.settings);
+            return next;
+          });
+        }}
       />,
       { veil: "tela__bg-veil--lobby", mod: "tela--hub tela--lobby" },
     );

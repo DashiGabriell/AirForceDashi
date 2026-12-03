@@ -55,8 +55,15 @@ export interface Peer {
   skinId: string;
   aaWeaponId: string;
   agWeaponId: string;
+  avatarId: number;
   send: (msg: ServerMessage) => void;
 }
+
+/** What a player may change while waiting in the room. */
+export type PeerLoadout = Pick<
+  Peer,
+  "aircraft" | "skinId" | "aaWeaponId" | "agWeaponId" | "avatarId"
+>;
 
 interface Spawn {
   x: number;
@@ -264,6 +271,18 @@ export class Room {
     this.broadcastRoom();
   }
 
+  /**
+   * New jet/weapons/portrait from the hangar. Only before the countdown: the
+   * match spawns with whatever the slot holds then. Returns false if refused.
+   */
+  setLoadout(id: PlayerId, loadout: PeerLoadout): boolean {
+    const s = this.slots.get(id);
+    if (!s || this.phase !== "lobby") return false;
+    Object.assign(s.peer, loadout);
+    this.broadcastRoom();
+    return true;
+  }
+
   setTeam(id: PlayerId, team: TeamId): void {
     const s = this.slots.get(id);
     if (!s || this.phase !== "lobby" || s.team === team) return;
@@ -349,6 +368,7 @@ export class Room {
         team: s.team,
         aircraft: s.peer.aircraft,
         skinId: s.peer.skinId,
+        avatarId: s.peer.avatarId,
         ready: s.ready,
       });
     }

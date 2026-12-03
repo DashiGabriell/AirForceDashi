@@ -15,6 +15,7 @@ function peer(id: string): TestPeer {
     skinId: "factory",
     aaWeaponId: "aim-9-sidewinder",
     agWeaponId: "jdam",
+    avatarId: 0,
     send: (m) => inbox.push(m),
     inbox,
   };

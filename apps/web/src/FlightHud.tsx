@@ -455,6 +455,7 @@ interface RadarTarget {
   y: number;
   z: number;
   primary?: boolean;
+  side?: "ally" | "enemy";
 }
 
 function polyToRadarPoints(
@@ -596,7 +597,14 @@ function MissionRadar({
             const cy = RADAR_R + b.y;
             return (
               <g key={i}>
-                {showTerrain ? (
+                {t.side ? (
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r={4}
+                    className={`fhud__radar-jet fhud__radar-jet--${t.side}`}
+                  />
+                ) : showTerrain ? (
                   <circle cx={cx} cy={cy} r={2.2} className="fhud__radar-traffic" />
                 ) : (
                   <>

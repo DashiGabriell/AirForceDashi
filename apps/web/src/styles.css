@@ -2175,31 +2175,6 @@ button {
   }
 }
 
-/* Multiplayer test bench (?mp) — Fase 2 only, replaced by the Lobby in Fase 4. */
-.net-test {
-  position: fixed;
-  inset: 0;
-  overflow: auto;
-  padding: 32px;
-  background: #0d1218;
-  color: #d8e2ec;
-  font: 14px/1.5 ui-monospace, Consolas, monospace;
-}
-.net-test h1 { font-size: 20px; margin: 0 0 16px; }
-.net-test__row { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
-.net-test input, .net-test button {
-  font: inherit;
-  padding: 6px 10px;
-  background: #18212b;
-  color: inherit;
-  border: 1px solid #33414f;
-}
-.net-test button { cursor: pointer; }
-.net-test button:hover { border-color: #6f8aa3; }
-.net-test__code { font-size: 22px; letter-spacing: 3px; color: #ffd166; }
-.net-test__teams { display: flex; gap: 48px; }
-.net-test__teams ul { list-style: none; padding: 0; min-width: 200px; }
-.net-test__msg { color: #8fa3b5; }
 .net-hud {
   position: fixed;
   top: 8px;
@@ -2303,3 +2278,36 @@ button {
 .match-result h2 { margin: 0 0 6px; }
 .match-result table { width: 100%; border-collapse: collapse; }
 .match-result td, .match-result th { padding: 2px 6px; text-align: left; }
+
+/* Multiplayer jets on the radar (Fase 4): allies blue, enemies red. */
+.fhud__radar-jet { stroke: rgba(0, 0, 0, 0.6); stroke-width: 1; }
+.fhud__radar-jet--ally { fill: #6fb6ff; }
+.fhud__radar-jet--enemy { fill: #ff5a4f; }
+
+/* Lobby (Fase 4): status line above the dock, last result as an overlay. */
+.lobby-msg {
+  position: fixed;
+  left: 50%;
+  bottom: 76px;
+  transform: translateX(-50%);
+  z-index: 20;
+  margin: 0;
+  padding: 6px 14px;
+  background: rgba(8, 8, 10, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #e6edf3;
+  font-size: 0.9rem;
+  pointer-events: none;
+}
+.match-result--lobby {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 40;
+  max-width: 560px;
+  width: calc(100% - 48px);
+  padding: 20px 24px;
+  background: rgba(4, 10, 18, 0.95);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+}

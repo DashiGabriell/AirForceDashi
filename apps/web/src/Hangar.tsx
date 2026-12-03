@@ -31,6 +31,7 @@ import { fetchMastery, purchaseAircraftApi, type MasteryRow } from "./api/econom
 import { FleetCardThumb } from "./FleetCardThumb";
 import type { HubId } from "./HubNav";
 import { MenuTop } from "./MenuTop";
+import { lobbySession } from "./net/lobbySession";
 import { StatRadar, type StatRadarPoint } from "./StatRadar";
 
 type Tab = "fleet" | "equip" | "mastery";
@@ -297,6 +298,8 @@ export function Hangar({
   const masteryLv = activeMastery?.level ?? 4;
   const masteryXp = activeMastery?.xp ?? 1240;
   const masteryNext = 3000;
+  // Came from a multiplayer room (Loadout): back returns there, still connected.
+  const backToRoom = !!lobbySession()?.room;
   const masteryPct = Math.min(100, Math.round((masteryXp / masteryNext) * 100));
 
   return (
@@ -307,7 +310,9 @@ export function Hangar({
         title="Hangar"
         credits={progress.credits}
         dashiCoins={dashiCoins}
-        onBack={() => onNavigate("menu")}
+        {...(backToRoom
+          ? { backLabel: "← Sala", onBack: () => onNavigate("lobby") }
+          : { onBack: () => onNavigate("menu") })}
         onNavigate={onNavigate}
       />
 

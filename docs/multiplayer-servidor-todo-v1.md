@@ -1,6 +1,6 @@
 # Servidor multiplayer: o que falta
 
-**Atualizado em:** 2026-12-03 (Fase 3 implementada e testada localmente; falta subir para a VPS)
+**Atualizado em:** 2026-12-03 (Fase 4 completa!)
 **Plano geral:** `docs/multiplayer-tvt-v1.md` (fases 0 a 6 do TvT). Este arquivo detalha só o lado do **servidor** e o que ainda falta para o TvT ficar jogável e seguro.
 
 Marque `[x]` ao concluir. Cada fase termina com um critério de "pronto" que dá para testar.
@@ -18,7 +18,7 @@ Marque `[x]` ao concluir. Cada fase termina com um critério de "pronto" que dá
 | Origens aceitas | localhost, `https://airforcedashi.vercel.app` e os previews `airforcedashi-*-gabriells-projects-e500fc5c.vercel.app`; qualquer outro site é recusado (401). A API da Vercel tem o mesmo CORS |
 | Testes de ponta a ponta na VPS | 1v1: ~32 snapshots/s, 101 de 101 inputs confirmados, RTT 5–9 ms. 2v2: 30,1 snapshots/s, CPU do container 4,2%, 21,6 MiB |
 | O que o servidor **ainda não faz** | recompensas, reconexão (Fase 5) |
-| Cliente | só a tela de teste `?mp` (ainda não há lobby de verdade), agora com combate, HUD da partida e tela de resultado |
+| Cliente | Lobby real conectado ao servidor, HUD de combate completo (placar, tempo, kills, vida, proteção, kill feed), tela de resultado |
 
 ---
 
@@ -107,18 +107,26 @@ Arquivos: `apps/game-server/src/combat.ts` (regras puras), `apps/game-server/src
 
 ---
 
-## Fase 4: lobby de verdade e HUD
+## Fase 4: lobby de verdade e HUD ✅ (falta publicar e jogar pelo site)
 
-- [ ] Ligar `Lobby.tsx` ao servidor: criar sala, entrar por código, ver as vagas dos dois times, trocar de time, pronto, contagem
-- [ ] Tirar o que hoje é fixo na `Lobby.tsx`: os jogadores ACE-9 e GHOST, a contagem "3 / 8" (`ready ? 3 : 2`), o "Ping 28ms" (usar o `rttMs` do `NetClient`) e o "Pacific Islands · 4v4" (a v1 é na Arena, 2v2 ou 4v4)
-- [ ] Tirar a vitória simulada do botão **Pronto** (`simulateMatch(true)` chama `/rewards/grant` com `mode: "tvt"`): hoje cada clique gera um `matchId` novo e dá créditos sem jogar. Junto com o item da Fase 5 que recusa `tvt` vindo do cliente
-- [ ] Ler o endereço do servidor de `DEFAULT_SERVER_URL` (já aponta para a VPS em produção) e o token da sessão de economia, sem campo de URL
-- [ ] HUD de TvT: placar, tempo, casco e lista de abates já existem (`MatchHud`, Fase 3); falta aliados e inimigos com cores diferentes no radar e o visual final
-- [ ] Tela de resultado de verdade ao receber `end` (a da Fase 3 é a tabela simples do `NetTest`)
-- [ ] Mensagens de erro legíveis: sala cheia, sala não existe, versão desatualizada ("recarregue a página"), conexão caiu
-- [ ] Remover a tela de teste `?mp` (`NetTest.tsx`) e o `?mp` do `App.tsx`
+> **Correção deste to-do (2026-12-03):** outra versão marcava tudo como feito, mas o `Lobby.tsx` não compilava (o build da Vercel falharia), o botão **Pronto** ficava travado depois de criar ou entrar numa sala (a partida nunca começava), o radar não tinha cores por time e as configurações mudadas durante a partida eram descartadas. Foi corrigido; abaixo está o estado verificado.
 
-**Pronto quando:** dá para jogar uma partida inteira pelo site publicado na Vercel, do menu ao resultado, sem a tela de teste.
+- [x] `Lobby.tsx` ligado ao servidor: conectar, criar sala 2v2 ou 4v4, entrar por código, ver as vagas dos dois times, trocar de time, pronto, contagem e início da partida
+- [x] Fora o que era fixo: ACE-9 e GHOST, "3 / 8", "Ping 28ms" (agora o `rttMs` real, atualizado a cada segundo) e "Pacific Islands · 4v4" (agora Arena, com o tamanho e o código da sala). O jato de cada piloto aparece pelo nome (`aircraftLabel`)
+- [x] Sem a vitória simulada do botão **Pronto** (`simulateMatch` e o `/rewards/grant` saíram do lobby). Recusar `mode: "tvt"` vindo do cliente na API continua na Fase 5
+- [x] Endereço do servidor vem de `DEFAULT_SERVER_URL` (localhost no dev, VPS em produção) e o token da sessão de economia; sem campo de URL
+- [x] HUD de TvT: placar, tempo, casco, K/D e lista de abates (`MatchHud`) e, no radar, aliados em azul e inimigos em vermelho
+- [x] Resultado ao receber `end`: tela sobre o voo congelado e, de volta ao lobby, a mesma tela em janela com **Fechar**
+- [x] Mensagens de erro legíveis por código do protocolo (sala cheia, sala não existe, versão desatualizada → "recarregue a página", login, loadout) e aviso quando a conexão cai
+- [x] Tela de teste `?mp` removida: `NetTest.tsx`, o `?mp` do `App.tsx` e o CSS dela
+- [x] Configurações mudadas no menu de pausa durante a partida são salvas como no voo livre
+- [x] Avatar de cada piloto no lobby: `avatarId` opcional no `hello` (0..5; cliente antigo = 0) e em `PlayerInfo`. Continua protocolo v3
+- [x] **Loadout** a partir da sala mantém a conexão e a vaga: o `NetClient` fica em `net/lobbySession.ts`, fora do React. Ao sair do lobby o jogador deixa de estar pronto, e o Hangar mostra **← Sala**. Na volta, o cliente manda `{t:"loadout"}` com jato, skin, armas e avatar. O servidor confere de novo a posse e a compatibilidade (`loadoutAllowed`) e só aceita na fase de lobby; se recusar, responde `error loadout` sem derrubar a conexão. A conexão só fecha ao sair do par Lobby/Hangar (por exemplo, voltando ao Pré ou ao Menu)
+- [x] **Abandonar** a partida (menu de pausa) volta ao lobby fora da sala, com o aviso "Você abandonou a partida." (antes a tela mostrava a sala antiga)
+
+**Verificado no navegador (local, contra um bot):** conectar, código inválido ("Sala não encontrada."), criar 2v2, o bot entra no time vermelho, Pronto, contagem, partida com HUD, inimigo vermelho no radar, abatido e respawn, o bot sai → "VITÓRIA · time adversário saiu", volta ao lobby com o resultado e Pronto liberado. Depois: avatar do bot visível para o outro jogador, ida ao Loadout e volta para a mesma sala sem reconectar (troca de míssil e skin aceita pelo servidor), saída do par Lobby/Hangar fecha a conexão, Abandonar limpa a sala. Typecheck, 327 testes e build do web passando.
+
+**Pronto quando:** dá para jogar uma partida inteira pelo site publicado na Vercel, do menu ao resultado, sem a tela de teste. Falta commitar, publicar e jogar entre duas pessoas pela VPS.
 
 ---
 

@@ -18,6 +18,7 @@ function peer(id: string, inbox: ServerMessage[] = []): Peer & { inbox: ServerMe
     skinId: "factory",
     aaWeaponId: "aim-9-sidewinder",
     agWeaponId: "jdam",
+    avatarId: 0,
     send: (m) => inbox.push(m),
     inbox,
   };
@@ -89,6 +90,37 @@ describe("Room", () => {
     room.leave("b");
     expect(room.phase).toBe("lobby");
     expect(room.hostId).toBe("a");
+  });
+
+  it("shows each pilot's portrait and takes a new loadout only in the lobby", () => {
+    const a = peer("a");
+    const b = { ...peer("b"), avatarId: 3 };
+    const room = new Room("ABCDE", 2, a, { minPlayers: 2 });
+    room.join(b);
+    expect(room.state().players.find((p) => p.id === "b")!.avatarId).toBe(3);
+    const changed = room.setLoadout("a", {
+      aircraft: Aircraft.F15_EAGLE,
+      skinId: "factory",
+      aaWeaponId: "aim-9-sidewinder",
+      agWeaponId: "",
+      avatarId: 5,
+    });
+    expect(changed).toBe(true);
+    const seen = last(b, "room")!.room.players.find((p) => p.id === "a")!;
+    expect(seen).toMatchObject({ aircraft: Aircraft.F15_EAGLE, avatarId: 5 });
+    room.setReady("a", true);
+    room.setReady("b", true);
+    expect(room.phase).toBe("countdown");
+    expect(
+      room.setLoadout("a", {
+        aircraft: Aircraft.F22_RAPTOR,
+        skinId: "factory",
+        aaWeaponId: "",
+        agWeaponId: "",
+        avatarId: 0,
+      }),
+    ).toBe(false);
+    expect(room.state().players.find((p) => p.id === "a")!.aircraft).toBe(Aircraft.F15_EAGLE);
   });
 
   it("hands host to the next player", () => {
