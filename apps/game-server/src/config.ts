@@ -11,6 +11,13 @@ export interface ServerConfig {
   timeLimitSec: number;
   /** Browser origins allowed to open a socket. */
   allowedOrigins: RegExp;
+  /** Seconds a dropped player keeps the slot mid-match (RECONNECT_SECONDS, 0..120). */
+  reconnectSec: number;
+  /**
+   * Shared with the API (GAME_SERVER_SECRET) to report match results. Empty =
+   * no rewards. Ignored in dev auth (dev players are not real accounts).
+   */
+  gameServerSecret: string;
 }
 
 /**
@@ -46,5 +53,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     killLimit: Math.max(1, Math.floor(Number(env.KILL_LIMIT)) || 10),
     timeLimitSec: Math.max(30, Math.floor(Number(env.MATCH_SECONDS)) || 600),
     allowedOrigins: new RegExp(env.ALLOWED_ORIGINS || DEFAULT_ORIGINS, "i"),
+    reconnectSec:
+      env.RECONNECT_SECONDS !== undefined && env.RECONNECT_SECONDS !== ""
+        ? Math.min(120, Math.max(0, Math.floor(Number(env.RECONNECT_SECONDS)) || 0))
+        : 20,
+    gameServerSecret: (env.GAME_SERVER_SECRET ?? "").trim(),
   };
 }

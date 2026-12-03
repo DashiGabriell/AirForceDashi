@@ -7,7 +7,7 @@ import {
   type LocalProgress,
   type PlayerSettings,
 } from "@afd/game-core";
-import type { MatchResult, RoomState, TeamId } from "@afd/net-protocol";
+import type { MatchResult, MatchReward, RoomState, TeamId } from "@afd/net-protocol";
 import type { Aircraft } from "@afd/shared-types";
 import type { HubId } from "./HubNav";
 import { MenuTop } from "./MenuTop";
@@ -37,14 +37,20 @@ export function Lobby({
   callsign,
   progress,
   credits = 0,
+  onCredits,
   onNavigate,
   onBack,
   onSettingsChange,
 }: Props) {
+  // Handlers live as long as the client; they must call the latest callback.
+  const onCreditsRef = useRef(onCredits);
+  onCreditsRef.current = onCredits;
   const [client, setClient] = useState<NetClient | null>(null);
   const [room, setRoom] = useState<RoomState | null>(null);
   const [flying, setFlying] = useState(false);
   const [result, setResult] = useState<MatchResult | null>(null);
+  const [reward, setReward] = useState<MatchReward | null>(null);
+  const [reconnecting, setReconnecting] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -95,12 +101,28 @@ export function Lobby({
       }),
       client.on("start", () => {
         setResult(null);
+        setReward(null);
         setFlying(true);
         setMsg(null);
       }),
       client.on("end", (r) => {
         setResult(r);
-        // TODO Phase 5: Send match result to server for rewards
+      }),
+      // The game server reports the match to the economy and tells us what it paid.
+      client.on("reward", (r) => {
+        setReward(r);
+        onCreditsRef.current(r.balance);
+        if (r.penalty > 0) {
+          setMsg(`Partida abandonada: −${r.penalty} CR`);
+        }
+      }),
+      client.on("reconnecting", (on) => setReconnecting(on)),
+      client.on("resumed", (inRoom) => {
+        if (inRoom) return;
+        setRoom(null);
+        setFlying(false);
+        setResult(null);
+        setMsg("A conexão caiu e a vaga na partida expirou.");
       }),
       client.on("error", (code, m) => {
         const errorMessages: Record<string, string> = {
@@ -125,11 +147,19 @@ export function Lobby({
         setClient(null);
         setRoom(null);
         setFlying(false);
+        setReconnecting(false);
         setBusy(false);
         setCreating(false);
         setJoining(false);
       }),
     ];
+    // Messages that came before these handlers (a reconnection right after
+    // welcome sends the room and the running match at once).
+    if (client.room) setRoom({ ...client.room });
+    if (client.match && (client.room?.phase === "countdown" || client.room?.phase === "playing")) {
+      setFlying(true);
+    }
+    setReconnecting(client.reconnecting);
     return () => {
       for (const off of offs) off();
       // Leaving for the hangar (or anywhere): never sit "ready" while away.
@@ -225,12 +255,18 @@ export function Lobby({
             setMsg("Você abandonou a partida.");
           }}
         />
+        {reconnecting && !result ? (
+          <div className="match-hud__down net-reconnect" role="status">
+            <p className="match-hud__down-title">CONEXÃO PERDIDA</p>
+            <p>Reconectando… seu jato segue no último comando.</p>
+          </div>
+        ) : null}
         {result ? (
           <div
             className="match-hud__down"
             style={{ background: "rgba(4,10,18,0.95)", padding: "2rem" }}
           >
-            <MatchResultView result={result} selfId={client.selfId} />
+            <MatchResultView result={result} selfId={client.selfId} reward={reward} />
           </div>
         ) : null}
       </>
@@ -483,7 +519,7 @@ export function Lobby({
             role="dialog"
             aria-label="Resultado"
           >
-            <MatchResultView result={result} selfId={client.selfId} lobby />
+            <MatchResultView result={result} selfId={client.selfId} reward={reward} lobby />
             <p style={{ textAlign: "center", marginTop: "1rem" }}>
               <button
                 type="button"
@@ -597,10 +633,13 @@ const REASON: Record<MatchResult["reason"], string> = {
 function MatchResultView({
   result,
   selfId,
+  reward,
   lobby = false,
 }: {
   result: MatchResult;
   selfId: string;
+  /** What the economy paid; shown once it arrives for this match. */
+  reward: MatchReward | null;
   /** Shown back in the lobby (last match), not over the frozen flight. */
   lobby?: boolean;
 }) {
@@ -620,6 +659,13 @@ function MatchResultView({
       <p style={{ fontSize: "1.5rem", marginBottom: "2rem" }}>
         {teamName(0)} {result.score[0]} × {result.score[1]} {teamName(1)}
       </p>
+      {reward && reward.matchId === result.matchId ? (
+        <p className="match-result__reward" data-match-reward>
+          {reward.penalty > 0
+            ? `Abandono: −${reward.penalty} CR`
+            : `+${reward.credits} CR · +${reward.xp} XP`}
+        </p>
+      ) : null}
       <p style={{ opacity: 0.7, marginBottom: "2rem" }}>
         {REASON[result.reason]} · {Math.floor(result.durationSec / 60)}:
         {String(result.durationSec % 60).padStart(2, "0")}

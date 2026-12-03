@@ -90,6 +90,7 @@ describe("net-protocol", () => {
     const end = {
       t: "end" as const,
       result: {
+        matchId: "m-1",
         winner: 0 as const,
         reason: "kills" as const,
         score: [10, 4] as [number, number],
@@ -98,6 +99,39 @@ describe("net-protocol", () => {
       },
     };
     expect(decodeServer(encodeServer(end))).toEqual(end);
+  });
+
+  it("round-trips the reward and a resumed welcome", () => {
+    const reward = {
+      t: "reward" as const,
+      reward: { matchId: "m-1", won: true, credits: 190, xp: 145, penalty: 0, balance: 690 },
+    };
+    expect(decodeServer(encodeServer(reward))).toEqual(reward);
+    const welcome = { t: "welcome" as const, id: "p", simHz: 30, resumed: true };
+    expect(decodeServer(encodeServer(welcome))).toEqual(welcome);
+  });
+
+  it("parses the avatar in hello and the in-room loadout, clamped", () => {
+    const base = {
+      t: "hello",
+      v: 3,
+      token: null,
+      callsign: "A",
+      aircraft: 0,
+      skinId: "factory",
+      aaWeaponId: "",
+      agWeaponId: "",
+    };
+    expect(decodeClient(JSON.stringify({ ...base, avatarId: 4 }))).toMatchObject({ avatarId: 4 });
+    expect(decodeClient(JSON.stringify(base))).toMatchObject({ avatarId: 0 });
+    expect(decodeClient(JSON.stringify({ ...base, avatarId: 99 }))).toMatchObject({ avatarId: 5 });
+    const { v: _v, token: _t, callsign: _c, ...rest } = base;
+    expect(decodeClient(JSON.stringify({ ...rest, t: "loadout", avatarId: 2.7 }))).toEqual({
+      ...rest,
+      t: "loadout",
+      avatarId: 2,
+    });
+    expect(decodeClient(JSON.stringify({ t: "loadout", aircraft: "x" }))).toBeNull();
   });
 
   it("round-trips and clamps input frames", () => {

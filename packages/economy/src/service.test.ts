@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { ITEM_CATALOG } from "./catalog";
-import { EconomyService } from "./service";
+import {
+  EconomyService,
+  TVT_ABANDON_PENALTY,
+  TVT_MIN_FORFEIT_WIN_SEC,
+  type ServerMatchReport,
+} from "./service";
 
 describe("EconomyService", () => {
   it("creates guest with starter F-22 and wallet", () => {
@@ -208,16 +213,94 @@ describe("EconomyService", () => {
     expect(claim.ok).toBe(true);
   });
 
-  it("tvt grant pays victory bonus", () => {
+  it("refuses a TvT reward claimed by the client", () => {
     const eco = new EconomyService();
     const g = eco.authGuest();
-    const before = g.wallet.credits;
-    const r = eco.grantMatchReward(g.playerId, {
-      matchId: "tvt1",
-      mode: "tvt",
-      won: true,
+    expect(() =>
+      eco.grantMatchReward(g.playerId, { matchId: "tvt1", mode: "tvt", won: true }),
+    ).toThrow("tvt_server_only");
+    expect(eco.getSnapshot(g.playerId).wallet.credits).toBe(g.wallet.credits);
+  });
+
+  describe("grantServerMatch", () => {
+    const setup = () => {
+      const eco = new EconomyService();
+      const a = eco.authGuest("A");
+      const b = eco.authGuest("B");
+      const report = (over: Partial<ServerMatchReport> = {}): ServerMatchReport => ({
+        matchId: "m-1",
+        winner: 0,
+        reason: "kills",
+        durationSec: 300,
+        players: [
+          { playerId: a.playerId, team: 0, kills: 1, deaths: 0, abandoned: false },
+          { playerId: b.playerId, team: 1, kills: 0, deaths: 1, abandoned: false },
+        ],
+        ...over,
+      });
+      // authGuest hands back the live wallet: keep the starting balances as numbers.
+      const start = { a: a.wallet.credits, b: b.wallet.credits };
+      return { eco, a, b, report, start };
+    };
+
+    it("pays each player once, the winners more", () => {
+      const { eco, a, b, report, start } = setup();
+      const out = eco.grantServerMatch(report());
+      const oa = out.find((o) => o.playerId === a.playerId)!;
+      const ob = out.find((o) => o.playerId === b.playerId)!;
+      expect(oa).toMatchObject({ status: "paid", won: true });
+      expect(ob).toMatchObject({ status: "paid", won: false });
+      expect(oa.credited).toBeGreaterThanOrEqual(190);
+      expect(ob.credited).toBeGreaterThan(0);
+      expect(oa.credited).toBeGreaterThan(ob.credited);
+      // Few kills (small bonus) still never gives the winner less XP than the loser.
+      expect(oa.xp).toBeGreaterThanOrEqual(ob.xp);
+      expect(oa.balance).toBe(start.a + oa.credited);
+      // The server retries: nothing is paid twice.
+      const again = eco.grantServerMatch(report());
+      expect(again.every((o) => o.status === "repeat" && o.credited === 0)).toBe(true);
+      expect(eco.getSnapshot(a.playerId).wallet.credits).toBe(oa.balance);
     });
-    expect(r.credited).toBeGreaterThanOrEqual(190);
-    expect(r.wallet.credits).toBeGreaterThan(before);
+
+    it("fines a player who abandons, never below zero", () => {
+      const { eco, a, b, report, start } = setup();
+      const out = eco.grantServerMatch(
+        report({
+          reason: "forfeit",
+          players: [
+            { playerId: a.playerId, team: 0, kills: 0, deaths: 0, abandoned: false },
+            { playerId: b.playerId, team: 1, kills: 0, deaths: 0, abandoned: true },
+          ],
+        }),
+      );
+      const ob = out.find((o) => o.playerId === b.playerId)!;
+      expect(ob).toMatchObject({ status: "paid", won: false, credited: 0, xp: 0, penalty: TVT_ABANDON_PENALTY });
+      expect(ob.balance).toBe(start.b - TVT_ABANDON_PENALTY);
+      // Broke player: the fine stops at zero.
+      eco.store.getWallet(b.playerId)!.credits = 10;
+      const broke = eco.grantServerMatch(
+        report({
+          matchId: "m-2",
+          players: [{ playerId: b.playerId, team: 1, kills: 0, deaths: 0, abandoned: true }],
+        }),
+      );
+      expect(broke[0]).toMatchObject({ penalty: 10, balance: 0 });
+    });
+
+    it("an early forfeit is not a win, and unknown players are skipped", () => {
+      const { eco, a, report } = setup();
+      const out = eco.grantServerMatch(
+        report({
+          reason: "forfeit",
+          durationSec: TVT_MIN_FORFEIT_WIN_SEC - 1,
+          players: [
+            { playerId: a.playerId, team: 0, kills: 0, deaths: 0, abandoned: false },
+            { playerId: "nobody", team: 1, kills: 0, deaths: 0, abandoned: true },
+          ],
+        }),
+      );
+      expect(out[0]).toMatchObject({ status: "paid", won: false });
+      expect(out[1]).toMatchObject({ status: "unknown", balance: null });
+    });
   });
 });

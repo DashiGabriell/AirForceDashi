@@ -7,4 +7,12 @@ export * from "./retention";
 export * from "./monetization";
 export * from "./settings";
 export { EconomyStore, CURRENT_SEASON_ID } from "./store";
-export { EconomyService, EconomyError, type GrantMatchInput } from "./service";
+export {
+  EconomyService,
+  EconomyError,
+  TVT_ABANDON_PENALTY,
+  TVT_MIN_FORFEIT_WIN_SEC,
+  type GrantMatchInput,
+  type ServerMatchOutcome,
+  type ServerMatchReport,
+} from "./service";

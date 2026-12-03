@@ -45,9 +45,14 @@ export class SupabaseEconomyPersist {
     return this.hydrateAccount(store, "email", email);
   }
 
+  /** For the game server's match report: it knows players by id, not token. */
+  async hydrateByPlayerId(store: EconomyStore, playerId: string): Promise<string | null> {
+    return this.hydrateAccount(store, "player_id", playerId);
+  }
+
   private async hydrateAccount(
     store: EconomyStore,
-    column: "token" | "email",
+    column: "token" | "email" | "player_id",
     value: string,
   ): Promise<string | null> {
     const { data: account, error } = await this.db

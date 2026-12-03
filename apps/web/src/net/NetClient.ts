@@ -10,6 +10,7 @@ import {
   type JetSnapshot,
   type KillEvent,
   type MatchResult,
+  type MatchReward,
   type MatchStart,
   type RoomState,
   type ServerMessage,
@@ -37,7 +38,13 @@ export interface NetClientEvents {
   start: (match: MatchStart) => void;
   /** Match over (the room goes back to lobby a few seconds later). */
   end: (result: MatchResult) => void;
+  /** What the economy paid for the last match (a moment after `end`). */
+  reward: (reward: MatchReward) => void;
   error: (code: ErrorCode, message?: string) => void;
+  /** Connection lost mid-match: true while trying to get back, false when that ends. */
+  reconnecting: (on: boolean) => void;
+  /** Back online after a drop; `inRoom` false when the slot was already gone. */
+  resumed: (inRoom: boolean) => void;
   close: (code: number, reason: string) => void;
 }
 
@@ -47,6 +54,19 @@ export const DEFAULT_SERVER_URL =
   (import.meta.env.PROD ? "wss://srv1975703.hstgr.cloud/afd/" : "ws://localhost:2567");
 
 const PING_EVERY_MS = 2000;
+/** Close codes where trying again is pointless: we left, or the server refused us. */
+const NO_RETRY = new Set([1000, 4000, 4001, 4002, 4003, 4008]);
+/** Keep trying a bit less than the server keeps the slot (20 s). */
+const RECONNECT_WINDOW_MS = 18_000;
+const RECONNECT_EVERY_MS = 1500;
+/** One attempt (socket + hello + welcome) may take this long. */
+const ATTEMPT_TIMEOUT_MS = 5000;
+
+/** Handshake in progress on a socket: who hears the outcome. */
+interface Handshake {
+  ok: (welcome: Extract<ServerMessage, { t: "welcome" }>) => void;
+  fail: (code: number, message: string) => void;
+}
 
 /**
  * WebSocket client for the match server. Also the FlightNetLink the flight
@@ -60,6 +80,10 @@ export class NetClient implements FlightNetLink {
   rttMs = 0;
   /** Result of the last finished match. */
   result: MatchResult | null = null;
+  /** What the last match paid (null until the server says). */
+  reward: MatchReward | null = null;
+  /** True while getting back after a drop mid-match (the jet is held). */
+  reconnecting = false;
   private view: NetCombatView | null = null;
   private kills: KillEvent[] = [];
   private readonly buffer = new SnapshotBuffer();
@@ -68,12 +92,22 @@ export class NetClient implements FlightNetLink {
     room: [],
     start: [],
     end: [],
+    reward: [],
     error: [],
+    reconnecting: [],
+    resumed: [],
     close: [],
   };
   private pingTimer: ReturnType<typeof setInterval> | null = null;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  /** close() was called: never reconnect. */
+  private closing = false;
 
-  private constructor(private readonly ws: WebSocket) {}
+  private constructor(
+    private readonly url: string,
+    private hello: NetHello,
+    private ws: WebSocket,
+  ) {}
 
   /** Opens the socket, sends hello and resolves after `welcome`. */
   static connect(url: string, hello: NetHello, timeoutMs = 6000): Promise<NetClient> {
@@ -85,38 +119,125 @@ export class NetClient implements FlightNetLink {
         reject(e);
         return;
       }
-      const client = new NetClient(ws);
+      const client = new NetClient(url, hello, ws);
       const timer = setTimeout(() => {
         ws.close();
         reject(new Error("Servidor não respondeu"));
       }, timeoutMs);
-      ws.addEventListener("open", () => {
-        client.send({ t: "hello", v: PROTOCOL_VERSION, ...hello });
-      });
-      ws.addEventListener("message", (e) => {
-        const msg = decodeServer(String(e.data));
-        if (!msg) return;
-        if (msg.t === "welcome") {
+      client.attach(ws, {
+        ok: () => {
           clearTimeout(timer);
-          client.selfId = msg.id;
-          client.startPing();
           resolve(client);
-          return;
-        }
-        if (msg.t === "error" && !client.selfId) {
+        },
+        fail: (code, message) => {
           clearTimeout(timer);
-          reject(new Error(msg.message ?? msg.code));
-          return;
-        }
-        client.onMessage(msg);
-      });
-      ws.addEventListener("close", (e) => {
-        clearTimeout(timer);
-        client.stopPing();
-        if (!client.selfId) reject(new Error(`Conexão recusada (${e.code})`));
-        for (const h of client.handlers.close) h(e.code, e.reason);
+          reject(new Error(message || `Conexão recusada (${code})`));
+        },
       });
     });
+  }
+
+  /** Wires a socket: hello on open, `hs` hears welcome or refusal, then normal traffic. */
+  private attach(ws: WebSocket, hs: Handshake | null): void {
+    let pending = hs;
+    let welcomed = false;
+    ws.addEventListener("open", () => {
+      if (ws === this.ws) this.send({ t: "hello", v: PROTOCOL_VERSION, ...this.hello });
+    });
+    ws.addEventListener("message", (e) => {
+      if (ws !== this.ws) return;
+      const msg = decodeServer(String(e.data));
+      if (!msg) return;
+      if (msg.t === "welcome") {
+        welcomed = true;
+        this.selfId = msg.id;
+        this.startPing();
+        const p = pending;
+        pending = null;
+        p?.ok(msg);
+        return;
+      }
+      if (msg.t === "error" && !welcomed && pending) {
+        const p = pending;
+        pending = null;
+        p.fail(0, msg.message ?? msg.code);
+        return;
+      }
+      this.onMessage(msg);
+    });
+    ws.addEventListener("close", (e) => {
+      if (ws !== this.ws) return;
+      this.stopPing();
+      if (pending) {
+        const p = pending;
+        pending = null;
+        p.fail(e.code, "");
+        return;
+      }
+      if (!welcomed) return;
+      const midMatch = this.room?.phase === "countdown" || this.room?.phase === "playing";
+      if (!this.closing && midMatch && !NO_RETRY.has(e.code)) {
+        this.startReconnect(e.code, e.reason);
+        return;
+      }
+      this.emitClose(e.code, e.reason);
+    });
+  }
+
+  /** Mid-match drop: hold the jet and try again until the server's grace runs out. */
+  private startReconnect(code: number, reason: string): void {
+    this.reconnecting = true;
+    for (const h of this.handlers.reconnecting) h(true);
+    const deadline = Date.now() + RECONNECT_WINDOW_MS;
+    const giveUp = (c: number, r: string) => {
+      this.reconnecting = false;
+      for (const h of this.handlers.reconnecting) h(false);
+      this.emitClose(c, r);
+    };
+    const attempt = () => {
+      this.retryTimer = null;
+      if (this.closing) return;
+      if (Date.now() > deadline) {
+        giveUp(code, reason || "reconnect");
+        return;
+      }
+      let ws: WebSocket;
+      try {
+        ws = new WebSocket(this.url);
+      } catch {
+        this.retryTimer = setTimeout(attempt, RECONNECT_EVERY_MS);
+        return;
+      }
+      this.ws = ws;
+      const timer = setTimeout(() => ws.close(), ATTEMPT_TIMEOUT_MS);
+      this.attach(ws, {
+        ok: (welcome) => {
+          clearTimeout(timer);
+          this.reconnecting = false;
+          for (const h of this.handlers.reconnecting) h(false);
+          if (!welcome.resumed) {
+            // The slot is gone (grace over, or the server restarted).
+            this.room = null;
+            this.match = null;
+          }
+          for (const h of this.handlers.resumed) h(!!welcome.resumed);
+        },
+        fail: (c) => {
+          clearTimeout(timer);
+          // Refused (login, loadout, replaced): no point in trying again.
+          if (NO_RETRY.has(c) && c !== 1000) {
+            giveUp(c, "refused");
+            return;
+          }
+          this.retryTimer = setTimeout(attempt, RECONNECT_EVERY_MS);
+        },
+      });
+    };
+    attempt();
+  }
+
+  private emitClose(code: number, reason: string): void {
+    for (const h of this.handlers.close) h(code, reason);
   }
 
   on<K extends keyof NetClientEvents>(event: K, fn: NetClientEvents[K]): () => void {
@@ -145,13 +266,19 @@ export class NetClient implements FlightNetLink {
   }
   /** New loadout while waiting in the room (the server re-checks ownership). */
   setLoadout(loadout: NetLoadout): void {
+    // A reconnection says hello with the current loadout.
+    this.hello = { ...this.hello, ...loadout };
     this.send({ t: "loadout", ...loadout });
   }
-  /** False once the socket is closing or closed. */
+  /** False once the connection is gone for good (true while reconnecting). */
   get open(): boolean {
-    return this.ws.readyState === WebSocket.OPEN;
+    return !this.closing && (this.reconnecting || this.ws.readyState === WebSocket.OPEN);
   }
   close(): void {
+    this.closing = true;
+    this.reconnecting = false;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
     this.stopPing();
     this.ws.close(1000, "bye");
   }
@@ -162,7 +289,8 @@ export class NetClient implements FlightNetLink {
     return this.match?.spawns[this.selfId] ?? { x: 0, y: 2200, z: -4000, heading: Math.PI };
   }
 
-  live = (): boolean => this.room?.phase === "playing";
+  /** False while reconnecting too: the scene holds the jet until the server is back. */
+  live = (): boolean => this.room?.phase === "playing" && !this.reconnecting;
 
   sendInputs = (frames: InputFrame[]): void => {
     // Larger catch-ups (tab was hidden) go in chunks the server accepts.
@@ -206,7 +334,13 @@ export class NetClient implements FlightNetLink {
         this.match = null;
         return;
       case "start":
+        // Back after a drop, same match: keep the buffers and the scene going.
+        if (msg.match.matchId && msg.match.matchId === this.match?.matchId) {
+          this.match = msg.match;
+          return;
+        }
         this.match = msg.match;
+        this.reward = null;
         this.buffer.clear();
         this.selfState = null;
         this.view = null;
@@ -235,6 +369,10 @@ export class NetClient implements FlightNetLink {
       case "end":
         this.result = msg.result;
         for (const h of this.handlers.end) h(msg.result);
+        return;
+      case "reward":
+        this.reward = msg.reward;
+        for (const h of this.handlers.reward) h(msg.reward);
         return;
       case "pong": {
         const rtt = performance.now() - msg.c;

@@ -2268,6 +2268,14 @@ button {
 }
 .match-hud__down p { margin: 0; }
 .match-hud__down-title { font-size: 26px; letter-spacing: 4px; color: #ff6f6f; }
+.net-reconnect { z-index: 45; }
+.net-reconnect .match-hud__down-title { color: #ffc857; }
+.match-result__reward {
+  margin: -1rem 0 1.5rem;
+  font-size: 1.25rem;
+  letter-spacing: 2px;
+  color: #7fe0a0;
+}
 .match-result {
   max-width: 520px;
   margin: 0 auto 16px;

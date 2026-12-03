@@ -51,6 +51,48 @@ export interface GrantMatchInput {
   score?: number;
   /** Authored course map (e.g. "metropolitan" for its CheckPoint). */
   mapId?: string;
+  /**
+   * The result came from the game server (shared secret), not from the client.
+   * TvT is only paid this way: a client could claim any victory.
+   */
+  trusted?: boolean;
+}
+
+/** Credits taken from a TvT player who leaves before the end (never below 0). */
+export const TVT_ABANDON_PENALTY = 25;
+/**
+ * A forfeit this early (a team left within the first minute) pays only
+ * participation: two friends cannot farm wins by having one leave at once.
+ */
+export const TVT_MIN_FORFEIT_WIN_SEC = 60;
+
+/** One finished TvT match as the game server reports it. */
+export interface ServerMatchReport {
+  /** Unique per match (the game server makes it). */
+  matchId: string;
+  winner: 0 | 1 | null;
+  reason: "kills" | "time" | "forfeit";
+  durationSec: number;
+  players: {
+    playerId: string;
+    team: 0 | 1;
+    kills: number;
+    deaths: number;
+    abandoned: boolean;
+    aircraftId?: AircraftId;
+  }[];
+}
+
+export interface ServerMatchOutcome {
+  playerId: string;
+  /** paid: reward (or abandon penalty) applied · repeat: this match was already applied · unknown: no such player. */
+  status: "paid" | "repeat" | "unknown";
+  won: boolean;
+  credited: number;
+  xp: number;
+  penalty: number;
+  /** Credits after the grant (null for an unknown player). */
+  balance: number | null;
 }
 
 export class EconomyService {
@@ -172,13 +214,52 @@ export class EconomyService {
     return settings;
   }
 
+  /**
+   * Pays every player of a TvT match the game server reported. Each player is
+   * keyed on (matchId, playerId), so a resent report never pays twice.
+   */
+  grantServerMatch(report: ServerMatchReport): ServerMatchOutcome[] {
+    const earlyForfeit =
+      report.reason === "forfeit" && report.durationSec < TVT_MIN_FORFEIT_WIN_SEC;
+    return report.players.map((p) => {
+      const won =
+        !p.abandoned && !earlyForfeit && report.winner !== null && p.team === report.winner;
+      if (!this.store.accounts.has(p.playerId) || !this.store.getWallet(p.playerId)) {
+        return { playerId: p.playerId, status: "unknown", won, credited: 0, xp: 0, penalty: 0, balance: null };
+      }
+      const r = this.grantMatchReward(p.playerId, {
+        matchId: `tvt:${report.matchId}:${p.playerId}`,
+        mode: "tvt",
+        won,
+        abandoned: p.abandoned,
+        kills: p.kills,
+        trusted: true,
+        ...(p.aircraftId ? { aircraftId: p.aircraftId } : {}),
+      });
+      return {
+        playerId: p.playerId,
+        status: r.idempotent ? "repeat" : "paid",
+        won,
+        credited: r.credited,
+        xp: r.xp,
+        penalty: r.penalty,
+        balance: r.wallet.credits,
+      };
+    });
+  }
+
   grantMatchReward(playerId: string, input: GrantMatchInput) {
+    if (input.mode === "tvt" && !input.trusted) {
+      // Only the game server knows who won a TvT match.
+      throw new EconomyError("tvt_server_only", 403);
+    }
     if (this.store.grantIds.has(input.matchId)) {
       return {
         idempotent: true as const,
         wallet: this.store.getWallet(playerId)!,
         credited: 0,
         xp: 0,
+        penalty: 0,
         masteryXp: 0,
         seasonXp: 0,
         medalsUnlocked: [] as string[],
@@ -188,11 +269,16 @@ export class EconomyService {
 
     if (input.abandoned) {
       this.store.grantIds.add(input.matchId);
+      // Leaving a TvT match hurts the team left behind: a small fine.
+      const credits = this.store.getWallet(playerId)?.credits ?? 0;
+      const penalty = input.mode === "tvt" ? Math.min(TVT_ABANDON_PENALTY, credits) : 0;
+      if (penalty > 0) this.store.appendTx(playerId, -penalty, "tvt_abandon", input.matchId);
       return {
         idempotent: false as const,
         wallet: this.store.getWallet(playerId)!,
         credited: 0,
         xp: 0,
+        penalty,
         masteryXp: 0,
         seasonXp: 0,
         medalsUnlocked: [] as string[],
@@ -219,7 +305,8 @@ export class EconomyService {
 
     // Defeat still pays base participation — no economic penalty
     let credits = cfg.baseCredits + (input.won ? bonus : Math.min(10, bonus));
-    let xp = cfg.baseXp + (input.won ? Math.floor(bonus * 0.5) : 5);
+    // A loss earns +5 XP; a win never earns less than that.
+    let xp = cfg.baseXp + (input.won ? Math.max(5, Math.floor(bonus * 0.5)) : 5);
     if (input.mode === "tvt" && input.won) {
       credits += 30;
     }
@@ -266,6 +353,7 @@ export class EconomyService {
       wallet: this.store.getWallet(playerId)!,
       credited: credits,
       xp,
+      penalty: 0,
       masteryXp,
       seasonXp,
       medalsUnlocked,

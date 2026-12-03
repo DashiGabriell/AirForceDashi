@@ -1,6 +1,6 @@
 # Servidor multiplayer: o que falta
 
-**Atualizado em:** 2026-12-03 (Fase 4 completa!)
+**Atualizado em:** 2026-12-03 (Fase 4 verificada na VPS; Fase 5 implementada, falta configurar o segredo e publicar)
 **Plano geral:** `docs/multiplayer-tvt-v1.md` (fases 0 a 6 do TvT). Este arquivo detalha só o lado do **servidor** e o que ainda falta para o TvT ficar jogável e seguro.
 
 Marque `[x]` ao concluir. Cada fase termina com um critério de "pronto" que dá para testar.
@@ -11,13 +11,13 @@ Marque `[x]` ao concluir. Cada fase termina com um critério de "pronto" que dá
 
 | Item | Estado |
 | --- | --- |
-| Servidor (`apps/game-server`) | Node + `ws`, 30 Hz, autoritativo para o **voo e o combate** (lock, mísseis, flares, dano, morte, placar). A VPS ainda roda a versão da Fase A (protocolo 2) |
+| Servidor (`apps/game-server`) | Node + `ws`, 30 Hz, autoritativo para o **voo e o combate** (lock, mísseis, flares, dano, morte, placar). Protocolo 3. A VPS roda a versão da Fase 4 |
 | Hospedagem | VPS Hostinger São Paulo, container `afd-game` em `/opt/afd-game`, rede `n8n-stack_default` |
 | Endereço | `wss://srv1975703.hstgr.cloud/afd/` (Caddy, `handle_path /afd/*`) |
 | Login | `AUTH_MODE=api`: valida o token com `GET https://airforcedashi.vercel.app/api/me` e confere se o jato e as armas do `hello` são do jogador (senão `loadout`, 4003) |
 | Origens aceitas | localhost, `https://airforcedashi.vercel.app` e os previews `airforcedashi-*-gabriells-projects-e500fc5c.vercel.app`; qualquer outro site é recusado (401). A API da Vercel tem o mesmo CORS |
 | Testes de ponta a ponta na VPS | 1v1: ~32 snapshots/s, 101 de 101 inputs confirmados, RTT 5–9 ms. 2v2: 30,1 snapshots/s, CPU do container 4,2%, 21,6 MiB |
-| O que o servidor **ainda não faz** | recompensas, reconexão (Fase 5) |
+| Recompensas e reconexão (Fase 5) | Prontas no código: o servidor manda o resultado para a API com `GAME_SERVER_SECRET` e guarda a vaga por 20 s. Em produção falta o segredo na Vercel e no `.env` da VPS |
 | Cliente | Lobby real conectado ao servidor, HUD de combate completo (placar, tempo, kills, vida, proteção, kill feed), tela de resultado |
 
 ---
@@ -38,7 +38,7 @@ Não bloqueiam a Fase 3, mas dependem de alguém na frente do jogo ou da VPS:
 
 - [ ] **Teste no navegador contra a VPS:** dois navegadores diferentes (o token fica no `localStorage`, e o mesmo jogador entrando duas vezes derruba o primeiro), Vite com `VITE_API_URL=https://airforcedashi.vercel.app/api`, página `http://localhost:5173/?mp=wss://srv1975703.hstgr.cloud/afd/`. Confirmar de perto o modelo, a skin e a pós-combustão do jato remoto, e as correções em 0 no HUD de rede
 - [ ] **Sentir o voo** com o passo fixo em monitores de 60 Hz e 144 Hz
-- [ ] **VPS:** reiniciar quando der (o Ubuntu pede `System restart required`, 49 atualizações pendentes), confirmar que o `afd-game` volta sozinho (`restart: unless-stopped`) e conferir o relógio (`timedatectl`: NTP ativo)
+- [ ] **VPS:** reiniciar quando der (o Ubuntu pede `System restart required`, 49 atualizações pendentes), confirmar que o `afd-game` volta sozinho (`restart: unless-stopped`) (relógio conferido em 03/12/2026: NTP ativo e sincronizado)
 
 **Pronto quando:** duas pessoas em PCs diferentes voam juntas pela VPS, vendo uma à outra, com o código commitado. O código e a VPS estão prontos; falta só o teste com pessoas.
 
@@ -107,13 +107,13 @@ Arquivos: `apps/game-server/src/combat.ts` (regras puras), `apps/game-server/src
 
 ---
 
-## Fase 4: lobby de verdade e HUD ✅ (falta publicar e jogar pelo site)
+## Fase 4: lobby de verdade e HUD ✅
 
 > **Correção deste to-do (2026-12-03):** outra versão marcava tudo como feito, mas o `Lobby.tsx` não compilava (o build da Vercel falharia), o botão **Pronto** ficava travado depois de criar ou entrar numa sala (a partida nunca começava), o radar não tinha cores por time e as configurações mudadas durante a partida eram descartadas. Foi corrigido; abaixo está o estado verificado.
 
 - [x] `Lobby.tsx` ligado ao servidor: conectar, criar sala 2v2 ou 4v4, entrar por código, ver as vagas dos dois times, trocar de time, pronto, contagem e início da partida
 - [x] Fora o que era fixo: ACE-9 e GHOST, "3 / 8", "Ping 28ms" (agora o `rttMs` real, atualizado a cada segundo) e "Pacific Islands · 4v4" (agora Arena, com o tamanho e o código da sala). O jato de cada piloto aparece pelo nome (`aircraftLabel`)
-- [x] Sem a vitória simulada do botão **Pronto** (`simulateMatch` e o `/rewards/grant` saíram do lobby). Recusar `mode: "tvt"` vindo do cliente na API continua na Fase 5
+- [x] Sem a vitória simulada do botão **Pronto** (`simulateMatch` e o `/rewards/grant` saíram do lobby). A API recusa `mode: "tvt"` vindo do cliente desde a Fase 5
 - [x] Endereço do servidor vem de `DEFAULT_SERVER_URL` (localhost no dev, VPS em produção) e o token da sessão de economia; sem campo de URL
 - [x] HUD de TvT: placar, tempo, casco, K/D e lista de abates (`MatchHud`) e, no radar, aliados em azul e inimigos em vermelho
 - [x] Resultado ao receber `end`: tela sobre o voo congelado e, de volta ao lobby, a mesma tela em janela com **Fechar**
@@ -126,21 +126,27 @@ Arquivos: `apps/game-server/src/combat.ts` (regras puras), `apps/game-server/src
 
 **Verificado no navegador (local, contra um bot):** conectar, código inválido ("Sala não encontrada."), criar 2v2, o bot entra no time vermelho, Pronto, contagem, partida com HUD, inimigo vermelho no radar, abatido e respawn, o bot sai → "VITÓRIA · time adversário saiu", volta ao lobby com o resultado e Pronto liberado. Depois: avatar do bot visível para o outro jogador, ida ao Loadout e volta para a mesma sala sem reconectar (troca de míssil e skin aceita pelo servidor), saída do par Lobby/Hangar fecha a conexão, Abandonar limpa a sala. Typecheck, 327 testes e build do web passando.
 
-**Pronto quando:** dá para jogar uma partida inteira pelo site publicado na Vercel, do menu ao resultado, sem a tela de teste. Falta commitar, publicar e jogar entre duas pessoas pela VPS.
+**Pronto quando:** dá para jogar uma partida inteira pelo site publicado na Vercel, do menu ao resultado, sem a tela de teste. Feito: `d43197c` publicado, servidor na VPS conferido pelo hash, partida entre duas pessoas pelo site sem problemas (2026-12-03).
 
 ---
 
-## Fase 5: recompensas e integridade
+## Fase 5: recompensas e integridade ✅ (falta o segredo em produção)
 
-- [ ] **Recompensa dada pelo servidor.** Hoje `/rewards/grant` aceita o que o cliente manda (incluindo `mode: "tvt"`, `won` e `kills`). Criar uma rota só para o servidor do jogo, por exemplo `POST /api/server/match-result`, protegida por um segredo compartilhado (`GAME_SERVER_SECRET` na Vercel e no `.env` da VPS), com o resultado de todos os jogadores da partida
-- [ ] Recusar `mode: "tvt"` vindo do cliente em `/rewards/grant`
-- [ ] `matchId` gerado pelo servidor e único, para a API não pagar a mesma partida duas vezes
-- [ ] Penalidade para quem abandona (`abandoned: true` já existe na economia)
-- [ ] **Reconexão:** se a conexão cair, o jogador tem alguns segundos (ex.: 20 s) para voltar com o mesmo token e retomar o mesmo jato; o servidor mantém a vaga e voa o jato sozinho nesse meio tempo (já faz isso após 200 ms sem input)
-- [ ] Guardar em cache o resultado do `/me` por alguns minutos, para reconexões e entradas repetidas não chamarem a API toda vez (agora o `/me` também alimenta a conferência de loadout)
-- [ ] Validações extras de input: o servidor já limita valores e cadência; registrar no log quem passa dos limites com frequência
+Quem venceu uma partida TvT agora só o servidor do jogo diz. Ao fim de cada partida ele manda o resultado de todos para a API, que paga cada jogador uma única vez.
 
-**Pronto quando:** o cliente não consegue mais dar recompensa de TvT para si mesmo, e cair a internet por alguns segundos não tira o jogador da partida.
+- [x] **Recompensa dada pelo servidor.** Rota `POST /server/match-result` na API, que só aceita o segredo `GAME_SERVER_SECRET` (comparação em tempo constante; sem segredo, ou com menos de 16 caracteres, a rota responde 503 e o servidor não manda nada). O corpo é validado (`parseMatchReport`: id, vencedor, motivo, até 8 jogadores, sem repetidos, números inteiros). O servidor envia com limite de 8 s e tenta de novo em 1 s, 4 s e 15 s; recusa (4xx) não é repetida. Cada jogador online recebe `{t:"reward"}` com créditos, XP, multa e saldo, e o lobby mostra "+160 CR · +145 XP" na tela de resultado e atualiza os créditos do topo
+- [x] `/rewards/grant` recusa `mode: "tvt"` (403 `tvt_server_only`), e a própria economia só paga TvT marcado como vindo do servidor (`trusted`)
+- [x] `matchId` é um UUID gerado pelo servidor no início da partida (vai no `start` e no `end`). A economia grava `tvt:<matchId>:<playerId>`, então reenviar o mesmo resultado não paga ninguém de novo
+- [x] **Abandono:** quem sai antes do fim não ganha nada e perde 25 CR (`TVT_ABANDON_PENALTY`, nunca abaixo de zero). Contra combinar vitória: uma desistência do outro time antes de 60 s (`TVT_MIN_FORFEIT_WIN_SEC`) não conta como vitória, só como participação
+- [x] **Reconexão:** se a conexão cai no meio da partida (ou na contagem), o servidor guarda a vaga por `RECONNECT_SECONDS` (20 s; 0 desliga) e voa o jato no último comando. O cliente tenta voltar sozinho a cada 1,5 s por até 18 s, mostra "CONEXÃO PERDIDA · Reconectando…" e segura o jato na tela. Na volta o `welcome` diz `resumed: true`, o servidor manda a sala e a partida de novo, e o jogador segue com o mesmo jato, vida e placar. Um segundo login com o socket antigo ainda pendurado também assume a vaga. Passado o prazo, o jogador sai como abandono (o time pode perder por desistência). No lobby, cair continua tirando da sala na hora
+- [x] Cache do `/me` por 5 min (até 2000 tokens; só respostas boas). Se o jato ou a arma for recusado, o servidor pergunta de novo à API antes de recusar: quem comprou um jato no Hangar com a sala aberta não fica preso no cache
+- [x] Logs de abuso e de partida (JSON por linha): `rate_limited`, `bad_messages`, `input_flood` (mais de 90 quadros de input descartados em 10 s), `player_dropped`, `player_resumed`, `reconnect_timeout`, `match_end` (placar, duração, quem abandonou), `rewards` e `reward_*` (erros e novas tentativas)
+- [x] Correção na economia: vencer nunca dá menos XP que perder (antes, com poucos abates, o vencedor ganhava 144 XP e o perdedor 145)
+- [ ] **Produção:** gerar um segredo longo, colocar `GAME_SERVER_SECRET` nas variáveis da Vercel (Production) e no `/opt/afd-game/.env`, publicar o site e atualizar o servidor da VPS. Sem isso as partidas funcionam, mas ninguém recebe recompensa (o servidor registra `rewards_off`)
+
+**Verificado localmente (2026-12-03):** API só em memória (porta 8788, sem Supabase) e servidor em modo `api` (porta 2568) com segredo de teste. Script com dois jogadores reais: TvT pelo cliente recusado (403), partida até o limite de abates com os dois pagos e carteiras batendo, queda e volta na mesma vaga e na mesma partida com inputs aceitos, queda sem volta → desistência, abandono e multa de 25 CR, desistência cedo sem vitória. No navegador: aviso de reconexão, volta automática, "+160 CR · +145 XP" no resultado, créditos do topo atualizados (660 → 820) e "Partida abandonada: −25 CR" (820 → 795). Typecheck, 349 testes e builds (site, servidor e API da Vercel) passando.
+
+**Pronto quando:** o cliente não consegue mais dar recompensa de TvT para si mesmo, e cair a internet por alguns segundos não tira o jogador da partida. O código faz as duas coisas; falta o segredo em produção.
 
 ---
 
@@ -180,5 +186,7 @@ Matchmaking por habilidade, ranking competitivo, salas públicas listadas, chat,
 | Logs | `docker logs afd-game --tail 50` |
 | Saúde | `curl -s https://srv1975703.hstgr.cloud/afd/health` |
 | Regras da partida | `KILL_LIMIT` (padrão 10) e `MATCH_SECONDS` (padrão 600) no `/opt/afd-game/.env` |
+| Recompensas | `GAME_SERVER_SECRET` igual na Vercel e no `/opt/afd-game/.env` (16+ caracteres) |
+| Reconexão | `RECONNECT_SECONDS` (padrão 20, 0 desliga) no `/opt/afd-game/.env` |
 | Lado a lado na VPS | `SPAWN_MODE=formation` no `/opt/afd-game/.env` e recriar |
 | Voltar o Caddy | `cat /opt/n8n-stack/Caddyfile.bak-afd > /opt/n8n-stack/Caddyfile` e `caddy reload` |

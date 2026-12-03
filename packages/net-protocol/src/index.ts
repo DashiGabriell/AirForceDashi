@@ -149,6 +149,8 @@ export interface MatchPlayerResult {
 }
 
 export interface MatchResult {
+  /** Same id as {@link MatchStart.matchId}; the economy pays each player once per id. */
+  matchId: string;
   /** Winning team, or null for a draw. */
   winner: TeamId | null;
   /** kills: a team reached the kill limit · time: clock ran out · forfeit: a team left. */
@@ -204,6 +206,8 @@ export interface RoomState {
 }
 
 export interface MatchStart {
+  /** Unique per match, made by the server (rewards are keyed on it). */
+  matchId: string;
   /** Seed for every seeded system (flares etc.). */
   seed: number;
   /** Server tick the match starts on. */
@@ -238,8 +242,29 @@ export type ErrorCode =
   /** hello pediu um jato que o jogador não tem, ou arma incompatível com o jato. */
   | "loadout";
 
+/** What the economy paid this player for the last match (sent after `end`). */
+export interface MatchReward {
+  matchId: string;
+  won: boolean;
+  credits: number;
+  xp: number;
+  /** Credits taken for leaving before the end. */
+  penalty: number;
+  /** Wallet credits after the grant. */
+  balance: number;
+}
+
 export type ServerMessage =
-  | { t: "welcome"; id: PlayerId; simHz: number }
+  | {
+      t: "welcome";
+      id: PlayerId;
+      simHz: number;
+      /**
+       * True when the player was put back in the room it dropped from
+       * (reconnection within the grace period). Older servers leave it out.
+       */
+      resumed?: boolean;
+    }
   | { t: "room"; room: RoomState }
   | { t: "left" }
   | { t: "start"; match: MatchStart }
@@ -247,7 +272,8 @@ export type ServerMessage =
   | { t: "pong"; c: number; s: number }
   | { t: "error"; code: ErrorCode; message?: string }
   | { t: "kill"; kill: KillEvent }
-  | { t: "end"; result: MatchResult };
+  | { t: "end"; result: MatchResult }
+  | { t: "reward"; reward: MatchReward };
 
 // ── Encoding ─────────────────────────────────────────────────────────────
 

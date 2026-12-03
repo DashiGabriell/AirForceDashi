@@ -7,7 +7,9 @@ import {
   isValidPassword,
   normalizeCallsign,
   normalizeEmail,
+  type ServerMatchReport,
 } from "@afd/economy";
+import { timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { burnPasswordCheck, hashPassword, verifyPassword } from "./auth/password";
@@ -17,7 +19,11 @@ import { SupabaseEconomyPersist } from "./supabase/persist";
 
 export function createApiApp(
   eco = new EconomyService(),
-  options?: { persist?: SupabaseEconomyPersist | null },
+  options?: {
+    persist?: SupabaseEconomyPersist | null;
+    /** Shared with the game server; defaults to GAME_SERVER_SECRET. Unset = route off. */
+    gameServerSecret?: string;
+  },
 ) {
   const app = new Hono();
   // Por instância: e-mail (8 falhas/15min), IP (40 falhas/15min), cadastros por IP (10/h).
@@ -265,6 +271,8 @@ export function createApiApp(
           ? body.mode
           : null;
       if (!mode) return c.json({ error: "invalid_mode" }, 400);
+      // TvT results come only from the game server (/server/match-result).
+      if (mode === "tvt") return c.json({ error: "tvt_server_only" }, 403);
       const result = eco.grantMatchReward(playerId, {
         matchId: String(body.matchId),
         mode,
@@ -279,6 +287,39 @@ export function createApiApp(
       });
       await afterWrite(playerId);
       return c.json(result);
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
+  /**
+   * The game server reports a finished TvT match; every player is paid (or
+   * fined for leaving) here. Authenticated with GAME_SERVER_SECRET, never with
+   * a player token. Each player is keyed on (matchId, playerId): a resent
+   * report pays nobody twice.
+   */
+  app.post("/server/match-result", async (c) => {
+    const secret = options?.gameServerSecret ?? process.env.GAME_SERVER_SECRET ?? "";
+    if (secret.length < 16) return c.json({ error: "disabled" }, 503);
+    if (!sameSecret(bearer(c.req.header("Authorization")), secret)) {
+      return c.json({ error: "unauthorized" }, 401);
+    }
+    try {
+      await ensureBoot();
+      const report = parseMatchReport(await c.req.json().catch(() => null));
+      if (!report) return c.json({ error: "invalid_body" }, 400);
+      if (persist) {
+        for (const p of report.players) {
+          if (!eco.store.accounts.has(p.playerId)) {
+            await persist.hydrateByPlayerId(eco.store, p.playerId);
+          }
+        }
+      }
+      const players = eco.grantServerMatch(report);
+      for (const p of players) {
+        if (p.status === "paid") await afterWrite(p.playerId);
+      }
+      return c.json({ matchId: report.matchId, players });
     } catch (e) {
       return err(c, e);
     }
@@ -507,6 +548,61 @@ const ALLOWED_VERCEL_ORIGIN =
 function clientIp(req: Request): string {
   const fwd = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
   return fwd || req.headers.get("x-real-ip") || "local";
+}
+
+/** Constant-time compare, so the secret cannot be guessed byte by byte. */
+function sameSecret(given: string, secret: string): boolean {
+  const a = Buffer.from(given);
+  const b = Buffer.from(secret);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+const MAX_MATCH_PLAYERS = 8;
+
+/** Validates the game server's report; null when anything is off. */
+export function parseMatchReport(raw: unknown): ServerMatchReport | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.matchId !== "string" || !/^[A-Za-z0-9-]{8,64}$/.test(r.matchId)) return null;
+  if (r.winner !== 0 && r.winner !== 1 && r.winner !== null) return null;
+  if (r.reason !== "kills" && r.reason !== "time" && r.reason !== "forfeit") return null;
+  const durationSec = Number(r.durationSec);
+  if (!Number.isFinite(durationSec) || durationSec < 0 || durationSec > 3 * 3600) return null;
+  if (!Array.isArray(r.players) || !r.players.length || r.players.length > MAX_MATCH_PLAYERS) {
+    return null;
+  }
+  const count = (v: unknown) => {
+    const n = Number(v);
+    return Number.isInteger(n) && n >= 0 && n <= 1000 ? n : null;
+  };
+  const players: ServerMatchReport["players"] = [];
+  const seen = new Set<string>();
+  for (const raw of r.players) {
+    if (!raw || typeof raw !== "object") return null;
+    const p = raw as Record<string, unknown>;
+    if (typeof p.playerId !== "string" || !p.playerId || p.playerId.length > 64) return null;
+    if (seen.has(p.playerId)) return null;
+    seen.add(p.playerId);
+    if (p.team !== 0 && p.team !== 1) return null;
+    const kills = count(p.kills);
+    const deaths = count(p.deaths);
+    if (kills === null || deaths === null) return null;
+    players.push({
+      playerId: p.playerId,
+      team: p.team,
+      kills,
+      deaths,
+      abandoned: p.abandoned === true,
+      ...(isAircraftId(p.aircraftId) ? { aircraftId: p.aircraftId } : {}),
+    });
+  }
+  return {
+    matchId: r.matchId,
+    winner: r.winner,
+    reason: r.reason,
+    durationSec: Math.round(durationSec),
+    players,
+  };
 }
 
 function bearer(header: string | undefined): string {

@@ -33,6 +33,7 @@ import {
   type TeamId,
   type TeamSize,
 } from "@afd/net-protocol";
+import { randomUUID } from "node:crypto";
 import type { Aircraft } from "@afd/shared-types";
 import {
   Arsenal,
@@ -144,6 +145,18 @@ export interface RoomOptions {
   timeLimitSec?: number | undefined;
   /** Seconds the result screen stays before the room goes back to lobby (default 8). */
   endScreenSec?: number | undefined;
+  /** Makes the match id (default: random UUID). */
+  newMatchId?: (() => string) | undefined;
+  /** Called once per finished match, with each player's jet (for the economy report). */
+  onMatchEnd?: ((report: RoomMatchReport) => void) | undefined;
+}
+
+/** A finished match as the server hands it to the economy. */
+export interface RoomMatchReport {
+  code: string;
+  result: MatchResult;
+  /** `Aircraft` each player flew (leavers included). */
+  aircraft: Record<PlayerId, number>;
 }
 
 export const DEFAULT_KILL_LIMIT = 10;
@@ -182,6 +195,8 @@ export class Room {
   private score: [number, number] = [0, 0];
   /** Players who left mid-match (result keeps them, flagged abandoned). */
   private departed: MatchPlayerResult[] = [];
+  /** Jet each player started the match with (leavers keep theirs for the report). */
+  private matchAircraft: Record<PlayerId, number> = {};
   private readonly killLimit: number;
   private readonly timeLimitSec: number;
   private readonly endScreenTicks: number;
@@ -283,6 +298,32 @@ export class Room {
     return true;
   }
 
+  /**
+   * A player who dropped comes back on a new socket: same slot, same jet,
+   * same score. Input tracking restarts (a reloaded client counts from seq 1).
+   * Returns the slot's peer, now sending to `send`; null if not in the room.
+   */
+  reattach(id: PlayerId, send: Peer["send"]): Peer | null {
+    const s = this.slots.get(id);
+    if (!s) return null;
+    s.peer.send = send;
+    s.inputs = [];
+    s.ack = 0;
+    s.last = { seq: 0, bank: s.last.bank, pitch: s.last.pitch, buttons: s.last.buttons & ~PULSE_BUTTONS };
+    s.budget = 0;
+    return s.peer;
+  }
+
+  /** Room state (and the running match) to one player, e.g. after a reconnection. */
+  sendStateTo(id: PlayerId): void {
+    const s = this.slots.get(id);
+    if (!s) return;
+    s.peer.send({ t: "room", room: this.state() });
+    if (this.match && (this.phase === "countdown" || this.phase === "playing")) {
+      s.peer.send({ t: "start", match: this.match });
+    }
+  }
+
   setTeam(id: PlayerId, team: TeamId): void {
     const s = this.slots.get(id);
     if (!s || this.phase !== "lobby" || s.team === team) return;
@@ -292,10 +333,14 @@ export class Room {
     this.broadcastRoom();
   }
 
-  /** Queue client inputs. Stale or duplicate seqs are ignored. */
-  pushInputs(id: PlayerId, frames: InputFrame[]): void {
+  /**
+   * Queue client inputs. Stale or duplicate seqs are ignored. Returns how many
+   * frames were thrown away because the queue overflowed (a client running
+   * ahead of real time); the server logs players who do it a lot.
+   */
+  pushInputs(id: PlayerId, frames: InputFrame[]): number {
     const s = this.slots.get(id);
-    if (!s || this.phase !== "playing") return;
+    if (!s || this.phase !== "playing") return 0;
     let newest = s.inputs.length ? s.inputs[s.inputs.length - 1]!.seq : s.ack;
     for (const f of frames) {
       if (f.seq <= newest) continue;
@@ -303,8 +348,11 @@ export class Room {
       newest = f.seq;
     }
     if (s.inputs.length > MAX_QUEUED_INPUTS) {
-      s.inputs.splice(0, s.inputs.length - MAX_QUEUED_INPUTS);
+      const dropped = s.inputs.length - MAX_QUEUED_INPUTS;
+      s.inputs.splice(0, dropped);
+      return dropped;
     }
+    return 0;
   }
 
   /** One sim tick (see the class doc for the order). */
@@ -439,7 +487,10 @@ export class Room {
       s.starved = 0;
     }
     const seed = (this.opts.seed?.() ?? Math.floor(Math.random() * 2 ** 32)) >>> 0;
+    this.matchAircraft = {};
+    for (const s of this.slots.values()) this.matchAircraft[s.peer.id] = s.peer.aircraft;
     this.match = {
+      matchId: this.opts.newMatchId?.() ?? randomUUID(),
       seed,
       tick: this.tick + this.countdownLeft,
       mapId: "arena",
@@ -821,6 +872,7 @@ export class Room {
     }
     players.push(...this.departed);
     const result: MatchResult = {
+      matchId: this.match?.matchId ?? "",
       winner,
       reason,
       score: this.teamScore,
@@ -830,6 +882,7 @@ export class Room {
     this.lastResult = result;
     this.broadcast({ t: "end", result });
     this.broadcastRoom();
+    this.opts.onMatchEnd?.({ code: this.code, result, aircraft: { ...this.matchAircraft } });
   }
 
   /** Result of the last finished match (tests / Fase 5 rewards). */

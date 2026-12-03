@@ -178,3 +178,98 @@ describe("API routes", () => {
     expect(board.entries.length).toBeGreaterThan(0);
   });
 });
+
+describe("TvT rewards", () => {
+  const SECRET = "test-secret-0123456789";
+  const guest = async (app: ReturnType<typeof createApiApp>["app"], callsign: string) => {
+    const res = await app.request("/auth/guest", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ callsign }),
+    });
+    return (await res.json()) as { token: string; playerId: string; wallet: { credits: number } };
+  };
+  const report = (a: string, b: string, over: Record<string, unknown> = {}) => ({
+    matchId: "0f8c2d4e-1111-4a2b-9c3d-123456789abc",
+    winner: 0,
+    reason: "kills",
+    durationSec: 240,
+    players: [
+      { playerId: a, team: 0, kills: 2, deaths: 0, abandoned: false, aircraftId: "f22" },
+      { playerId: b, team: 1, kills: 0, deaths: 2, abandoned: false },
+    ],
+    ...over,
+  });
+  const post = (app: ReturnType<typeof createApiApp>["app"], body: unknown, secret = SECRET) =>
+    app.request("/server/match-result", {
+      method: "POST",
+      headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  it("a client can no longer grant itself a TvT reward", async () => {
+    const { app } = createApiApp(undefined, { persist: null, gameServerSecret: SECRET });
+    const g = await guest(app, "CHEAT");
+    const res = await app.request("/rewards/grant", {
+      method: "POST",
+      headers: { authorization: `Bearer ${g.token}`, "content-type": "application/json" },
+      body: JSON.stringify({ matchId: "fake", mode: "tvt", won: true, kills: 99 }),
+    });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "tvt_server_only" });
+  });
+
+  it("refuses the report without the right secret, or when no secret is set", async () => {
+    const { app } = createApiApp(undefined, { persist: null, gameServerSecret: SECRET });
+    const a = await guest(app, "A");
+    const b = await guest(app, "B");
+    expect((await post(app, report(a.playerId, b.playerId), "wrong-secret-0123456789")).status).toBe(401);
+    // A player's own token is not the server secret.
+    expect((await post(app, report(a.playerId, b.playerId), a.token)).status).toBe(401);
+    const off = createApiApp(undefined, { persist: null, gameServerSecret: "" });
+    expect((await post(off.app, report(a.playerId, b.playerId))).status).toBe(503);
+  });
+
+  it("rejects a malformed report", async () => {
+    const { app } = createApiApp(undefined, { persist: null, gameServerSecret: SECRET });
+    const a = await guest(app, "A");
+    const b = await guest(app, "B");
+    for (const bad of [
+      report(a.playerId, b.playerId, { matchId: "x" }),
+      report(a.playerId, b.playerId, { winner: 2 }),
+      report(a.playerId, b.playerId, { players: [] }),
+      report(a.playerId, b.playerId, {
+        players: [
+          { playerId: a.playerId, team: 0, kills: 1, deaths: 0 },
+          { playerId: a.playerId, team: 1, kills: 1, deaths: 0 },
+        ],
+      }),
+      report(a.playerId, b.playerId, {
+        players: [{ playerId: a.playerId, team: 0, kills: -1, deaths: 0 }],
+      }),
+    ]) {
+      expect((await post(app, bad)).status).toBe(400);
+    }
+  });
+
+  it("pays both players once; a resent report pays nobody again", async () => {
+    const { app } = createApiApp(undefined, { persist: null, gameServerSecret: SECRET });
+    const a = await guest(app, "A");
+    const b = await guest(app, "B");
+    const startA = a.wallet.credits;
+    const res = await post(app, report(a.playerId, b.playerId));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      players: { playerId: string; status: string; won: boolean; credited: number; balance: number }[];
+    };
+    const pa = body.players.find((p) => p.playerId === a.playerId)!;
+    const pb = body.players.find((p) => p.playerId === b.playerId)!;
+    expect(pa).toMatchObject({ status: "paid", won: true });
+    expect(pb).toMatchObject({ status: "paid", won: false });
+    expect(pa.balance).toBe(startA + pa.credited);
+    const again = (await (await post(app, report(a.playerId, b.playerId))).json()) as typeof body;
+    expect(again.players.every((p) => p.status === "repeat" && p.credited === 0)).toBe(true);
+    const wallet = await app.request("/wallet", { headers: { authorization: `Bearer ${a.token}` } });
+    expect(((await wallet.json()) as { credits: number }).credits).toBe(pa.balance);
+  });
+});
