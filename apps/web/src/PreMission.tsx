@@ -371,10 +371,14 @@ export function PreMission({
         </section>
       </main>
 
-      <footer className="pre-dock">
-        <div className="pre-dock__ac">
-          <p className="pre-col__label">2 · Aeronave</p>
-          <div className="pre-ac-row" role="listbox" aria-label="Aeronave">
+      <footer className="pdock" aria-label="Aeronave e decolagem">
+        <div className="pdock__fleet">
+          <p className="pdock__label">2 · Aeronave</p>
+          <div
+            className={`pdock__jets${dockFleet.length > 3 ? " is-overflow" : ""}`}
+            role="listbox"
+            aria-label="Aeronave"
+          >
             {dockFleet.map((entry) => {
               const owned = progress.ownedAircraft.includes(entry.aircraft);
               const active = progress.aircraft === entry.aircraft;
@@ -382,26 +386,34 @@ export function PreMission({
                 <button
                   key={entry.id}
                   type="button"
-                  className={`hangar__card glitch-el${
-                    active ? " hangar__card--on" : ""
-                  }${owned ? "" : " hangar__card--locked"}`}
+                  role="option"
+                  aria-selected={active}
+                  className={`pdock-jet${active ? " is-on" : ""}${owned ? "" : " is-locked"}`}
                   disabled={!owned}
                   data-sfx={owned ? "select" : "deny"}
+                  title={owned ? entry.tierLabel : `Desbloqueie por ${entry.unlockCost.toLocaleString("pt-BR")} CR`}
                   onClick={() =>
                     owned &&
                     onProgress({ ...progress, aircraft: entry.aircraft })
                   }
                 >
-                  <span className="hangar__name">{entry.label}</span>
-                  <span className="hangar__meta">
-                    {owned
-                      ? active
-                        ? "Equipada"
-                        : "Owned"
-                      : `Meta · ${entry.unlockCost.toLocaleString("pt-BR")} CR`}
-                  </span>
-                  <span className={`tag ${owned ? "tag--ok" : "tag--warn"}`}>
-                    {owned ? "READY" : "LOCKED"}
+                  <JetGlyph />
+                  <span className="pdock-jet__body">
+                    <span className="pdock-jet__name">{entry.label}</span>
+                    <span className="pdock-jet__state">
+                      {owned ? (
+                        <>
+                          <span className="pdock-jet__dot" aria-hidden="true" />
+                          {active ? "Equipada" : "Pronta"}
+                        </>
+                      ) : (
+                        <>
+                          <LockGlyph />
+                          <img className="pdock-jet__cr" src="/ui/currency/icon_cr.png" alt="" />
+                          {entry.unlockCost.toLocaleString("pt-BR")}
+                        </>
+                      )}
+                    </span>
                   </span>
                 </button>
               );
@@ -409,30 +421,102 @@ export function PreMission({
           </div>
         </div>
 
-        <div className="pre-dock__cta">
-          <p className="pre-dock__summary">
-            <span>{modeMeta.name.toUpperCase()}</span>
-            {" · "}
-            <span>{acLabel}</span>
-            {" · "}
-            <span>{sortiePerf.roleLabel}</span>
+        <div className="pdock__sortie" title={sortiePerf.limitations}>
+          <p className="pdock__headline">
+            <span className="pdock__mode">{modeMeta.name}</span>
+            <span className="pdock__jet">{acLabel}</span>
+            <span className="pdock__role">{sortiePerf.roleLabel}</span>
           </p>
-          <p className="pre-dock__loadout meta" title={sortiePerf.limitations}>
-            {sortiePerf.loadoutSummary}
-          </p>
-          <p className="pre-dock__loadout meta" title={sortieGunLine}>
-            {sortieGunLine}
-          </p>
-          <button
-            type="button"
-            className="btn btn--primary pre-play glitch-el"
-            data-sfx="confirm"
-            onClick={play}
-          >
-            Play
-          </button>
+          <ul className="pdock__kit" aria-label="Armamento">
+            <li title={sortiePerf.aa ? `Ar-ar · ${sortiePerf.aa.category.toUpperCase()}` : "Sem míssil ar-ar"}>
+              <KitGlyph kind="aa" />
+              {sortiePerf.aa ? (
+                <>
+                  {sortiePerf.aa.shortLabel}
+                  <small>{sortiePerf.aa.category.toUpperCase()}</small>
+                </>
+              ) : (
+                <span className="pdock__none">—</span>
+              )}
+            </li>
+            <li title={sortiePerf.ag ? "Ar-solo" : "Sem armamento ar-solo"}>
+              <KitGlyph kind="ag" />
+              {sortiePerf.ag ? (
+                <>
+                  {sortiePerf.ag.shortLabel}
+                  <small>AG</small>
+                </>
+              ) : (
+                <span className="pdock__none">—</span>
+              )}
+            </li>
+            <li title={sortieGunLine}>
+              <KitGlyph kind="gun" />
+              {sortieGun && sortieGunMount ? (
+                <>
+                  {sortieGun.label}
+                  <small>{sortieGunMount.rounds}</small>
+                </>
+              ) : (
+                <span className="pdock__none">Sem canhão</span>
+              )}
+            </li>
+            <li className="pdock__load" title={`Carga externa: ${Math.round(sortiePerf.loadFraction * 100)}%`}>
+              <span className="pdock__load-label">Carga</span>
+              <span className="pdock__load-bar" aria-hidden="true">
+                <span style={{ width: `${Math.round(Math.min(1, sortiePerf.loadFraction) * 100)}%` }} />
+              </span>
+              <small>{Math.round(sortiePerf.loadFraction * 100)}%</small>
+            </li>
+          </ul>
         </div>
+
+        <button
+          type="button"
+          className="pdock__play"
+          data-sfx="confirm"
+          onClick={play}
+        >
+          <span className="pdock__play-label">Play</span>
+          <span className="pdock__play-chev" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+        </button>
       </footer>
     </>
+  );
+}
+
+/** Top-view jet silhouette for the aircraft cards. */
+function JetGlyph() {
+  return (
+    <svg className="pdock-jet__glyph" viewBox="0 0 32 32" aria-hidden="true">
+      <path d="M16 1.5c.9 0 1.6 2.2 1.8 5.2l.2 6.3 11 7.4v2.7l-11-3.3-.4 5.9 3.6 2.8V31L16 29.6 10.8 31v-2.5l3.6-2.8-.4-5.9-11 3.3v-2.7L14 13l.2-6.3c.2-3 .9-5.2 1.8-5.2z" />
+    </svg>
+  );
+}
+
+function LockGlyph() {
+  return (
+    <svg className="pdock-jet__lock" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2h.8c.4 0 .7.3.7.7v6.6c0 .4-.3.7-.7.7H3.7a.7.7 0 0 1-.7-.7V7.7c0-.4.3-.7.7-.7zm1.6 0h3.8V5a1.9 1.9 0 0 0-3.8 0z" />
+    </svg>
+  );
+}
+
+/** Loadout slot icons: air-to-air missile, ground bomb, cannon. */
+function KitGlyph({ kind }: { kind: "aa" | "ag" | "gun" }) {
+  return (
+    <svg className={`pdock__glyph pdock__glyph--${kind}`} viewBox="0 0 24 12" aria-hidden="true">
+      {kind === "aa" ? (
+        <path d="M2 5h15l5 1-5 1H2zM2 5 0 2h3l2 3zM2 7 0 10h3l2-3zM12 5l1.5-2h2L14.5 5zM12 7l1.5 2h2l-1-2z" />
+      ) : kind === "ag" ? (
+        <path d="M5 3.2h11c3 0 6 1.3 6 2.8s-3 2.8-6 2.8H5zM5 3.2 1.5 1H0v10h1.5L5 8.8z" />
+      ) : (
+        <path d="M0 3h6l1.4 1.4v3.2L6 9H0zM7.5 3.7h11v1.2h-11zM7.5 5.4h12v1.2h-12zM7.5 7.1h11v1.2h-11zM20.5 5h3.5v2h-3.5z" />
+      )}
+    </svg>
   );
 }

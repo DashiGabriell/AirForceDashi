@@ -2737,15 +2737,6 @@ html {
   fill: #f22e29;
 }
 
-.pre-dock__loadout {
-  margin: 4px 0 0;
-  max-width: min(42ch, 100%);
-  line-height: 1.35;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .empty-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
