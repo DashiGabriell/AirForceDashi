@@ -20,13 +20,13 @@
     },
     {
       "parameters": {
-        "url": "https://srv1975703.hstgr.cloud/afd/health",
+        "url": "http://afd-game:2567/health",
         "options": {
           "response": {
             "response": {
               "fullResponse": true,
               "neverError": true,
-              "responseFormat": "json"
+              "responseFormat": "text"
             }
           },
           "timeout": 5000

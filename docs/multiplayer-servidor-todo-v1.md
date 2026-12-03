@@ -1,6 +1,6 @@
 # Servidor multiplayer: o que falta
 
-**Atualizado em:** 2026-12-03 (Fase 5 publicada; Fase 6 implementada, falta o deploy, o teste de carga na VPS e o alerta no n8n)
+**Atualizado em:** 2026-12-03 (Fase 6 no ar na VPS, `be052b4-dirty`, recompensas ligadas; falta o teste de carga)
 **Plano geral:** `docs/multiplayer-tvt-v1.md` (fases 0 a 6 do TvT). Este arquivo detalha só o lado do **servidor** e o que ainda falta para o TvT ficar jogável e seguro.
 
 Marque `[x]` ao concluir. Cada fase termina com um critério de "pronto" que dá para testar.
@@ -11,14 +11,14 @@ Marque `[x]` ao concluir. Cada fase termina com um critério de "pronto" que dá
 
 | Item | Estado |
 | --- | --- |
-| Servidor (`apps/game-server`) | Node + `ws`, 30 Hz, autoritativo para o **voo e o combate** (lock, mísseis, flares, dano, morte, placar). Protocolo 3. A VPS roda a versão da Fase 4 |
+| Servidor (`apps/game-server`) | Node + `ws`, 30 Hz, autoritativo para o **voo e o combate** (lock, mísseis, flares, dano, morte, placar). Protocolo 3. A VPS roda a Fase 6 (`version` `be052b4-dirty` no `/health`) |
 | Hospedagem | VPS Hostinger São Paulo, container `afd-game` em `/opt/afd-game`, rede `n8n-stack_default` |
 | Endereço | `wss://srv1975703.hstgr.cloud/afd/` (Caddy, `handle_path /afd/*`) |
 | Login | `AUTH_MODE=api`: valida o token com `GET https://airforcedashi.vercel.app/api/me` e confere se o jato e as armas do `hello` são do jogador (senão `loadout`, 4003) |
 | Origens aceitas | localhost, `https://airforcedashi.vercel.app` e os previews `airforcedashi-*-gabriells-projects-e500fc5c.vercel.app`; qualquer outro site é recusado (401). A API da Vercel tem o mesmo CORS |
 | Testes de ponta a ponta na VPS | 1v1: ~32 snapshots/s, 101 de 101 inputs confirmados, RTT 5–9 ms. 2v2: 30,1 snapshots/s, CPU do container 4,2%, 21,6 MiB |
-| Recompensas e reconexão (Fase 5) | Prontas no código: o servidor manda o resultado para a API com `GAME_SERVER_SECRET` e guarda a vaga por 20 s. Código publicado na Vercel (`618f2dc`); falta o segredo no `.env` da VPS |
-| Operação (Fase 6) | Script de deploy, versão no `/health`, restart que espera as partidas, limites por IP, logs de uso e teste de carga com bots. Falta mandar para a VPS |
+| Recompensas e reconexão (Fase 5) | No ar: o log `config` da VPS traz `"rewards": true` e o segredo no container tem 16 caracteres, igual ao `.env` local e ao mínimo da API |
+| Operação (Fase 6) | Publicada na VPS em 2026-12-03. O `/health` mostra `version`, `protocol`, `draining` e `live`. Falta o teste de carga com bots |
 | Cliente | Lobby real conectado ao servidor, HUD de combate completo (placar, tempo, kills, vida, proteção, kill feed), tela de resultado |
 
 ---
@@ -45,7 +45,7 @@ Não bloqueiam a Fase 3, mas dependem de alguém na frente do jogo ou da VPS:
 
 ---
 
-## Fase 3: combate no servidor ✅ (falta o teste na VPS)
+## Fase 3: combate no servidor ✅
 
 O servidor é dono de tudo o que decide quem acerta quem. O cliente só manda os botões, prevê o próprio voo e desenha o que o servidor diz.
 
@@ -102,9 +102,9 @@ Arquivos: `apps/game-server/src/combat.ts` (regras puras), `apps/game-server/src
 - [x] `room.combat.test.ts` (11): trava e mata com mísseis guiados e conta o abate; mísseis no snapshot; morto não voa; respawn com proteção; atirar tira a proteção; flare salva; aliado nunca travado nem atingido; fim por abates e volta ao lobby; fim por tempo (empate); W.O. com abandono; lock no snapshot
 - [x] `combat.net.test.ts`: dois clientes sem tela por socket de verdade: um trava e dispara, o outro morre, os dois recebem `kill` e `end`, a sala volta ao lobby
 - [x] Teste no navegador (local, contra um bot): o bot trava e dispara, o míssil aparece, o jato explode, "ABATIDO por BOT", lista de abates e placar 0–1 corretos
-- [ ] **Na VPS, com duas pessoas:** subir o servidor novo (protocolo 3; o site publicado precisa do cliente novo ao mesmo tempo) e jogar um 1v1 até o fim
+- [x] **Na VPS, com duas pessoas:** subir o servidor novo (protocolo 3; o site publicado precisa do cliente novo ao mesmo tempo) e jogar um 1v1 até o fim (feito junto com o teste da Fase 4, 2026-12-03)
 
-**Pronto quando:** numa sala 1v1 pela VPS, um jogador trava, dispara, o outro solta flare ou morre, renasce, e a partida termina com vencedor. O código está pronto e testado localmente; falta o deploy e o teste com pessoas.
+**Pronto quando:** numa sala 1v1 pela VPS, um jogador trava, dispara, o outro solta flare ou morre, renasce, e a partida termina com vencedor. Verificado na VPS com duas pessoas.
 
 ---
 
@@ -143,17 +143,17 @@ Quem venceu uma partida TvT agora só o servidor do jogo diz. Ao fim de cada par
 - [x] Cache do `/me` por 5 min (até 2000 tokens; só respostas boas). Se o jato ou a arma for recusado, o servidor pergunta de novo à API antes de recusar: quem comprou um jato no Hangar com a sala aberta não fica preso no cache
 - [x] Logs de abuso e de partida (JSON por linha): `rate_limited`, `bad_messages`, `input_flood` (mais de 90 quadros de input descartados em 10 s), `player_dropped`, `player_resumed`, `reconnect_timeout`, `match_end` (placar, duração, quem abandonou), `rewards` e `reward_*` (erros e novas tentativas)
 - [x] Correção na economia: vencer nunca dá menos XP que perder (antes, com poucos abates, o vencedor ganhava 144 XP e o perdedor 145)
-- [ ] **Produção:** gerar um segredo longo, colocar `GAME_SERVER_SECRET` nas variáveis da Vercel (Production) e no `/opt/afd-game/.env`, publicar o site e atualizar o servidor da VPS. Sem isso as partidas funcionam, mas ninguém recebe recompensa (o servidor registra `rewards_off`)
+- [x] **Produção:** `GAME_SERVER_SECRET` está na Vercel e no `/opt/afd-game/.env` (16 caracteres, o mesmo valor dos dois lados). Em 2026-12-03 o container foi recriado com a Fase 6 e o log `config` saiu com `"rewards": true` (antes era `rewards_off`)
 
 **Verificado localmente (2026-12-03):** API só em memória (porta 8788, sem Supabase) e servidor em modo `api` (porta 2568) com segredo de teste. Script com dois jogadores reais: TvT pelo cliente recusado (403), partida até o limite de abates com os dois pagos e carteiras batendo, queda e volta na mesma vaga e na mesma partida com inputs aceitos, queda sem volta → desistência, abandono e multa de 25 CR, desistência cedo sem vitória. No navegador: aviso de reconexão, volta automática, "+160 CR · +145 XP" no resultado, créditos do topo atualizados (660 → 820) e "Partida abandonada: −25 CR" (820 → 795). Typecheck, 349 testes e builds (site, servidor e API da Vercel) passando.
 
-**Pronto quando:** o cliente não consegue mais dar recompensa de TvT para si mesmo, e cair a internet por alguns segundos não tira o jogador da partida. O código faz as duas coisas; falta o segredo em produção.
+**Pronto quando:** o cliente não consegue mais dar recompensa de TvT para si mesmo, e cair a internet por alguns segundos não tira o jogador da partida. Os dois valem em produção: a API recusa TvT vindo do cliente, e o servidor da VPS está com `"rewards": true`.
 
 ---
 
-## Fase 6: operação na VPS ✅ (falta rodar na VPS)
+## Fase 6: operação na VPS ✅ (no ar; falta o teste de carga)
 
-Atualizar o servidor virou um comando, o `/health` diz qual versão está no ar, e um restart não derruba as partidas em andamento.
+Atualizar o servidor virou um comando, o `/health` diz qual versão está no ar, e um restart não derruba as partidas em andamento. Deploy de 2026-12-03: hash `84bbfb63e211c9231198c90dd53e73df74088f0e72214a261c593d376da7308c`, `/health` com `"version": "be052b4-dirty"`. O sufixo `-dirty` vem só de uma alteração local em `n8n-alerta-health.json`; o código do servidor é o commit `be052b4`, que inclui a Fase 6 (`3a93567`).
 
 - [x] **Script de deploy** (`apps/game-server/deploy/deploy.ps1`): roda os testes do servidor, gera o pacote, envia `Dockerfile`, `compose.yml`, `server.mjs` e `loadtest.mjs` com `scp` (sua chave `id_ed25519_vps`) e mostra o hash e os comandos para rodar na VPS. O restart continua com você, na VPS
 - [x] **Versão no `/health`:** o build (`scripts/build.mjs`) grava o commit no pacote (`-dirty` se havia mudança sem commit). O `/health` mostra `version`, `protocol`, `uptimeSec`, `draining`, `conns`, `rooms`, `players` e `live` (partidas em andamento); a linha `config` do log também traz a versão
@@ -162,7 +162,7 @@ Atualizar o servidor virou um comando, o `/health` diz qual versão está no ar,
 - [x] **Limites por IP:** até 12 sockets abertos por IP (`MAX_CONNS_PER_IP`, recusa com HTTP 429) e 500 no total (`MAX_CONNS`, 503). O IP vem do `X-Forwarded-For` que o Caddy acrescenta (o último da lista, então um cabeçalho forjado pelo cliente não escapa do limite); ligado por padrão em produção (`TRUST_PROXY`). 12 deixa uma casa com vários jogadores e reconexões jogar junto
 - [x] **Teste de carga com bots** (`apps/game-server/scripts/loadtest.ts`, empacotado em `deploy/loadtest.mjs`): abre N salas 4v4 de bots que voam e atiram e mede snapshots/s por bot, atraso do input e banda. No PC (2026-12-03): 4 salas (32 bots) e 16 salas (128 bots) a 30,0 snapshots/s por bot, atraso de 0,6 quadro, sem quedas; 128 jogadores geram ~6 MB/s de download (~45 KB/s por jogador)
 - [ ] **Teste de carga na VPS:** medir com 4, 8 e 16 salas num container separado com o mesmo limite de 1 CPU e 512 MB (comandos abaixo), olhando `docker stats` e se o n8n continua respondendo
-- [ ] **Alerta de queda no n8n:** workflow pronto em `apps/game-server/deploy/n8n-alerta-health.json` (importar no n8n, escolher a credencial do Gmail, trocar o destinatário e ativar). A cada minuto consulta `https://srv1975703.hstgr.cloud/afd/health` (timeout 5 s); manda e-mail quando falha 2 vezes seguidas e outro quando volta, nunca repetido. O estado fica no *Static Data*, que só é salvo com o workflow ativo. Limite: se a VPS inteira cair, o n8n cai junto e não avisa
+- [x] **Alerta de queda no n8n:** configurado em 2026-12-03 (o n8n alcança o servidor: `200`, `"ok": true`). Workflow em `apps/game-server/deploy/n8n-alerta-health.json` (importar no n8n, escolher a credencial do Gmail, trocar o destinatário e ativar). A cada minuto consulta `http://afd-game:2567/health` pela rede Docker (timeout 5 s; de dentro do container do n8n o domínio público resolve para 127.0.1.1 e dá ECONNREFUSED); manda e-mail quando falha 2 vezes seguidas e outro quando volta, nunca repetido. O estado fica no *Static Data*, que só é salvo com o workflow ativo. Limite: se a VPS inteira cair, o n8n cai junto e não avisa. Teste rápido do e-mail: URL `/health-teste`, `FALHAS_PARA_ALERTAR = 1`, *Execute workflow*, e desfazer as duas mudanças
 - [x] **`MIN_PLAYERS=2` revisado:** fica 2. Com poucos jogadores ainda, deixar uma sala 2v2 ou 4v4 começar como 1v1 é o que permite jogar; as duas equipes precisam ter alguém. Aumentar quando houver gente para encher salas
 
 ### Teste de carga na VPS
@@ -176,7 +176,7 @@ docker run --rm --network n8n-stack_default -v /opt/afd-game/loadtest.mjs:/app/l
 
 Repita com `--rooms 8` e `--rooms 16`. Em outro terminal, `docker stats afd-game-load` mostra CPU e memória. No fim, `docker rm -f afd-game-load`. O resultado é bom enquanto a média ficar perto de 30 snapshots/s e nenhum socket for fechado.
 
-**Pronto quando:** atualizar o servidor é um comando, uma queda gera aviso, e o teste de carga mostra quantas salas a VPS aguenta. O comando e o restart sem derrubar partidas estão prontos; faltam o teste na VPS e o alerta.
+**Pronto quando:** atualizar o servidor é um comando, uma queda gera aviso, e o teste de carga mostra quantas salas a VPS aguenta. O comando, o restart sem derrubar partidas, o alerta e o deploy estão prontos; falta o teste de carga na VPS.
 
 ---
 
