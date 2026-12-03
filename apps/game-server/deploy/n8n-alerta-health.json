@@ -1,5 +1,4 @@
 {
-  "name": "AFD - alerta do servidor do jogo",
   "nodes": [
     {
       "parameters": {
@@ -12,11 +11,14 @@
           ]
         }
       },
-      "id": "6c1f6a3e-1b1a-4f43-9d0e-0a1f2b3c4d01",
+      "id": "57b3295f-aad1-467b-90d8-2909f3387407",
       "name": "A cada minuto",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [0, 0]
+      "position": [
+        -112,
+        32
+      ]
     },
     {
       "parameters": {
@@ -26,33 +28,37 @@
             "response": {
               "fullResponse": true,
               "neverError": true,
-              "responseFormat": "text"
+              "responseFormat": "json"
             }
           },
           "timeout": 5000
         }
       },
-      "id": "6c1f6a3e-1b1a-4f43-9d0e-0a1f2b3c4d02",
+      "id": "cad83959-bc76-4e24-a0e5-b4016edf476c",
       "name": "Consultar /health",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [220, 0],
+      "position": [
+        112,
+        32
+      ],
       "onError": "continueRegularOutput"
     },
     {
       "parameters": {
         "jsCode": "// Decide se manda e-mail: só quando o estado muda.\n// Caiu = 2 falhas seguidas (um restart rápido do container não gera aviso).\n// O estado fica no Static Data do workflow, que só é salvo com o workflow ATIVO\n// (execuções manuais não guardam).\nconst FALHAS_PARA_ALERTAR = 2;\nconst st = $getWorkflowStaticData('global');\nconst r = $input.first().json || {};\nlet body = r.body;\nif (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = null; } }\nconst ok = !r.error && r.statusCode === 200 && body && body.ok === true;\nconst agora = new Date();\nconst hora = (d) => new Date(d).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });\nconst motivo = r.error\n  ? (r.error.message || JSON.stringify(r.error))\n  : (r.statusCode !== 200 ? `HTTP ${r.statusCode}` : 'resposta sem ok: true');\n\nif (ok) {\n  const estavaFora = st.down === true;\n  const desde = st.since;\n  st.fails = 0;\n  st.down = false;\n  st.since = null;\n  if (!estavaFora) return [];\n  const minutos = desde ? Math.round((agora - new Date(desde)) / 60000) : null;\n  return [{ json: {\n    subject: '✅ AFD: servidor do jogo voltou',\n    text: `O servidor do jogo voltou a responder em ${hora(agora)}.` +\n      (minutos !== null ? `\\nFicou fora por cerca de ${minutos} min (desde ${hora(desde)}).` : '') +\n      `\\n\\nVersão: ${body.version ?? '?'}\\nSalas: ${body.rooms ?? 0} · jogadores: ${body.players ?? 0} · partidas em andamento: ${body.live ?? 0}` +\n      `\\n\\nhttps://srv1975703.hstgr.cloud/afd/health`,\n  } }];\n}\n\nst.fails = (st.fails || 0) + 1;\nif (st.fails === 1) st.since = agora.toISOString();\nif (st.down === true || st.fails < FALHAS_PARA_ALERTAR) return [];\nst.down = true;\nreturn [{ json: {\n  subject: '🚨 AFD: servidor do jogo fora do ar',\n  text: `O /health do servidor do jogo falhou ${st.fails} vezes seguidas (desde ${hora(st.since)}).` +\n    `\\nÚltimo erro: ${motivo}` +\n    `\\n\\nPara ver na VPS:\\n  docker ps --filter name=afd-game\\n  docker logs afd-game --tail 50\\n  cd /opt/afd-game && docker compose up -d` +\n    `\\n\\nVocê recebe outro e-mail quando ele voltar.`,\n} }];\n"
       },
-      "id": "6c1f6a3e-1b1a-4f43-9d0e-0a1f2b3c4d03",
+      "id": "e0489324-3ad4-4e5e-b52e-0bcf12009ba0",
       "name": "Mudou de estado?",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [440, 0]
+      "position": [
+        336,
+        32
+      ]
     },
     {
       "parameters": {
-        "resource": "message",
-        "operation": "send",
         "sendTo": "SEU_EMAIL@gmail.com",
         "subject": "={{ $json.subject }}",
         "emailType": "text",
@@ -61,27 +67,58 @@
           "appendAttribution": false
         }
       },
-      "id": "6c1f6a3e-1b1a-4f43-9d0e-0a1f2b3c4d04",
+      "id": "bc99696a-13b6-4ad1-8d67-1a6f30cda07d",
       "name": "Enviar e-mail (Gmail)",
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
-      "position": [660, 0]
+      "position": [
+        560,
+        32
+      ]
     }
   ],
   "connections": {
     "A cada minuto": {
-      "main": [[{ "node": "Consultar /health", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Consultar /health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Consultar /health": {
-      "main": [[{ "node": "Mudou de estado?", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Mudou de estado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Mudou de estado?": {
-      "main": [[{ "node": "Enviar e-mail (Gmail)", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Enviar e-mail (Gmail)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "name": "AFD - alerta do servidor do jogo",
   "settings": {
     "executionOrder": "v1",
     "saveDataSuccessExecution": "none"
-  },
-  "pinData": {}
+  }
 }
