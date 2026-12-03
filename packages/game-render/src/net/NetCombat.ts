@@ -33,8 +33,39 @@ export interface NetCombatHud {
   /** Who shot us down (callsign), while dead. */
   killedBy: string | null;
   /** Recent kills, newest first (callsigns), for a short feed. */
-  feed: { killer: string; victim: string; mine: boolean; ageSec: number }[];
+  feed: NetKillFeedEntry[];
 }
+
+/** How a jet went down: missile, cannon, or a crash nobody is credited for. */
+export type KillWeapon = "missile" | "gun" | "crash";
+
+export interface NetKillFeedEntry {
+  /** Stable id (React key), so a new kill does not replay older rows' animation. */
+  id: number;
+  /** Killer callsign; null for a crash. */
+  killer: string | null;
+  victim: string;
+  /** Team 0 (blue) / 1 (red); null when unknown. */
+  killerTeam: number | null;
+  victimTeam: number | null;
+  weapon: KillWeapon;
+  /** We shot this one down. */
+  mine: boolean;
+  /** We were the one shot down. */
+  died: boolean;
+  /** Pushed out by newer kills: play the exit animation now. */
+  leaving: boolean;
+  ageSec: number;
+}
+
+/** Missile, cannon (`gun:<id>`) or crash (no killer) from a server kill event. */
+export function killWeapon(k: Pick<KillEvent, "killerId" | "weaponId">): KillWeapon {
+  if (!k.killerId) return "crash";
+  return k.weaponId.startsWith("gun:") ? "gun" : "missile";
+}
+
+/** Callsign and team for a player id (team null when unknown). */
+export type NetWho = (id: string) => { callsign: string; team: number | null };
 
 export interface NetMissileSlot {
   active: boolean;
@@ -48,7 +79,11 @@ export interface NetMissileSlot {
 
 /** How far ahead of the last snapshot a missile is drawn, at most (s). */
 const MAX_AHEAD = 0.15;
-const FEED_SEC = 6;
+/** Kill-feed row lifetime: 5 s on screen plus the 0.5 s exit animation. */
+export const FEED_SEC = 5.5;
+const FEED_MAX = 5;
+/** How long a row pushed out of the feed lingers for its exit animation (ms). */
+const FEED_LEAVE_MS = 500;
 
 /**
  * Client side of server combat: keeps server missiles in stable render slots
@@ -59,18 +94,17 @@ export class NetCombatTracker {
   readonly slots: NetMissileSlot[];
   private readonly slotOf = new Map<number, number>();
   private readonly flaring = new Set<string>();
-  private readonly feed: {
-    killer: string;
-    victim: string;
-    mine: boolean;
+  private readonly feed: (Omit<NetKillFeedEntry, "ageSec" | "leaving"> & {
     at: number;
-  }[] = [];
+    leftAt: number | null;
+  })[] = [];
+  private nextFeedId = 1;
   private killedBy: string | null = null;
 
   constructor(
     capacity: number,
     private readonly selfId: string,
-    private readonly callsign: (id: string) => string,
+    private readonly who: NetWho,
   ) {
     this.slots = Array.from({ length: capacity }, () => ({
       active: false,
@@ -135,16 +169,24 @@ export class NetCombatTracker {
   }
 
   onKill(k: KillEvent, nowMs: number): void {
-    const killer = k.killerId ? this.callsign(k.killerId) : "—";
-    const victim = this.callsign(k.victimId);
+    const killer = k.killerId ? this.who(k.killerId) : null;
+    const victim = this.who(k.victimId);
     this.feed.unshift({
-      killer,
-      victim,
-      mine: k.killerId === this.selfId,
+      id: this.nextFeedId++,
+      killer: killer?.callsign ?? null,
+      victim: victim.callsign,
+      killerTeam: killer?.team ?? null,
+      victimTeam: victim.team,
+      weapon: killWeapon(k),
+      mine: k.killerId !== null && k.killerId === this.selfId,
+      died: k.victimId === this.selfId,
       at: nowMs,
+      leftAt: null,
     });
-    this.feed.length = Math.min(this.feed.length, 5);
-    if (k.victimId === this.selfId) this.killedBy = killer;
+    // Rows past FEED_MAX play their exit animation before going away.
+    for (let i = FEED_MAX; i < this.feed.length; i++) this.feed[i]!.leftAt ??= nowMs;
+    this.feed.length = Math.min(this.feed.length, FEED_MAX + 2);
+    if (k.victimId === this.selfId) this.killedBy = killer?.callsign ?? "—";
   }
 
   /** RWR inputs: an enemy seeker on us, or an enemy radar on us. */
@@ -160,11 +202,11 @@ export class NetCombatTracker {
     const me = view.self;
     const dead = !!me && (me.flags & JetFlag.DEAD) !== 0;
     if (!dead) this.killedBy = null;
-    while (
-      this.feed.length &&
-      nowMs - this.feed[this.feed.length - 1]!.at > FEED_SEC * 1000
-    ) {
-      this.feed.pop();
+    for (let i = this.feed.length - 1; i >= 0; i--) {
+      const f = this.feed[i]!;
+      const expired = nowMs - f.at > FEED_SEC * 1000;
+      const left = f.leftAt !== null && nowMs - f.leftAt > FEED_LEAVE_MS;
+      if (expired || left) this.feed.splice(i, 1);
     }
     return {
       health: me?.health ?? 1,
@@ -177,11 +219,10 @@ export class NetCombatTracker {
       score: view.score,
       timeLeft: view.timeLeft,
       killedBy: dead ? this.killedBy : null,
-      feed: this.feed.map((f) => ({
-        killer: f.killer,
-        victim: f.victim,
-        mine: f.mine,
-        ageSec: (nowMs - f.at) / 1000,
+      feed: this.feed.map(({ at, leftAt, ...f }) => ({
+        ...f,
+        leaving: leftAt !== null,
+        ageSec: (nowMs - at) / 1000,
       })),
     };
   }

@@ -15,7 +15,7 @@
     "build:vercel": "npm run build -w @afd/web && npm run build:api:vercel",
     "preview": "npm run preview -w @afd/web",
     "typecheck": "npm run typecheck -w @afd/web && npm run typecheck -w @afd/game-core && npm run typecheck -w @afd/game-render && npm run typecheck -w @afd/shared-types && npm run typecheck -w @afd/economy && npm run typecheck -w @afd/api && npm run typecheck -w @afd/net-protocol && npm run typecheck -w @afd/game-server",
-    "test": "npm run test -w @afd/game-core && npm run test -w @afd/economy && npm run test -w @afd/api && npm run test -w @afd/net-protocol && npm run test -w @afd/game-server",
+    "test": "npm run test -w @afd/game-core && npm run test -w @afd/economy && npm run test -w @afd/api && npm run test -w @afd/net-protocol && npm run test -w @afd/game-render && npm run test -w @afd/game-server",
     "game-server": "npm run dev -w @afd/game-server",
     "game-server:formation": "npm run dev -w @afd/game-server -- --formation",
     "budget": "node tools/measure-bundle.mjs"

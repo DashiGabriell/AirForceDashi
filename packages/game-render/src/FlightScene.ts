@@ -680,7 +680,10 @@ export async function createFlightScene(
   // Server combat (Fase 3): missiles, hits and deaths are decided by the match
   // server; the client only sends FIRE / FLARE pulses and draws the result.
   const netCombat = net
-    ? new NetCombatTracker(12, net.selfId, (id) => net.playerInfo(id)?.callsign ?? id)
+    ? new NetCombatTracker(12, net.selfId, (id) => {
+        const p = net.playerInfo(id);
+        return { callsign: p?.callsign ?? id, team: p?.team ?? null };
+      })
     : null;
   let pendingFire = false;
   let pendingFlare = false;

@@ -2237,21 +2237,141 @@ button {
 .match-hud__hp.is-low .match-hud__hp-bar { background: rgba(255, 77, 64, 0.7); }
 .match-hud__hp-text { position: relative; padding-left: 6px; font-size: 10px; }
 .match-hud__shield { color: #6fb6ff; }
-.match-hud__feed {
+/* Kill feed, CS style: KILLER [arma] VÍTIMA. Cada linha entra deslizando
+   com um "scan" de luz, fica 5 s e sai com o mesmo efeito ao contrário.
+   NetCombat tira a linha do DOM em 5,5 s, depois da saída. */
+.kill-feed {
   position: fixed;
   top: 70px;
   right: 16px;
   z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   margin: 0;
   padding: 0;
   list-style: none;
-  font: 12px/1.6 ui-monospace, Consolas, monospace;
+  font: 600 13px/1 ui-monospace, Consolas, monospace;
   color: #e6f2ff;
-  text-align: right;
   pointer-events: none;
 }
-.match-hud__feed li { background: rgba(0, 0, 0, 0.45); padding: 0 8px; margin-bottom: 2px; }
-.match-hud__feed li.is-mine { color: #ffd166; }
+.kill-feed__row {
+  max-height: 34px;
+  margin-bottom: 4px;
+  overflow: hidden;
+  animation:
+    kf-row-in 240ms ease-out both,
+    kf-row-out 300ms ease-in 5150ms forwards;
+}
+.kill-feed__inner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 12px;
+  overflow: hidden;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.62) 22%);
+  border: 1px solid transparent;
+  border-radius: 3px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  animation:
+    kf-in 420ms cubic-bezier(0.2, 1.25, 0.4, 1) both,
+    kf-out 420ms cubic-bezier(0.6, 0, 0.8, 0.4) 5000ms forwards;
+}
+/* faixa de luz que varre a linha na entrada e na saída */
+.kill-feed__inner::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    rgba(255, 214, 150, 0.55) 48%,
+    rgba(255, 255, 255, 0.85) 52%,
+    transparent 80%
+  );
+  transform: translateX(-110%);
+  opacity: 0;
+  animation:
+    kf-scan 560ms ease-out 120ms both,
+    kf-scan 420ms ease-in 4980ms forwards reverse;
+}
+.kill-feed__row.is-mine .kill-feed__inner {
+  border-color: rgba(255, 77, 64, 0.9);
+  box-shadow: 0 0 8px rgba(255, 77, 64, 0.35) inset;
+}
+.kill-feed__row.is-died .kill-feed__inner {
+  background: linear-gradient(90deg, rgba(90, 0, 0, 0.3), rgba(130, 12, 12, 0.72) 22%);
+}
+.kill-feed__name--blue { color: #6fb6ff; }
+.kill-feed__name--red { color: #ff6f6f; }
+.kill-feed__weapon { display: inline-flex; align-items: center; }
+.kill-feed__icon {
+  width: 40px;
+  height: 14px;
+  fill: #f1f4f8;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8));
+  animation: kf-pop 480ms cubic-bezier(0.3, 1.6, 0.5, 1) 160ms both;
+}
+.kill-feed__icon--crash { width: 15px; fill: #ff9a3c; }
+.kill-feed__tracer { fill: #ffcf5a; }
+.kill-feed__flame { fill: #ff9a3c; }
+.kill-feed__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* empurrada por abates novos: sai já, com o mesmo efeito */
+.kill-feed__row.is-leaving { animation: kf-row-out 300ms ease-in 150ms forwards; }
+.kill-feed__row.is-leaving .kill-feed__inner {
+  animation: kf-out 420ms cubic-bezier(0.6, 0, 0.8, 0.4) forwards;
+}
+.kill-feed__row.is-leaving .kill-feed__inner::after {
+  animation: kf-scan 420ms ease-in forwards reverse;
+}
+@keyframes kf-row-in {
+  from { max-height: 0; margin-bottom: 0; }
+}
+@keyframes kf-row-out {
+  to { max-height: 0; margin-bottom: 0; }
+}
+@keyframes kf-in {
+  0% { transform: translateX(115%) skewX(-14deg); opacity: 0; }
+  55% { transform: translateX(-5%) skewX(5deg); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes kf-out {
+  0% { transform: none; opacity: 1; }
+  45% { transform: translateX(-5%) skewX(5deg); opacity: 1; }
+  100% { transform: translateX(115%) skewX(-14deg); opacity: 0; }
+}
+@keyframes kf-scan {
+  0% { transform: translateX(-110%); opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translateX(110%); opacity: 0; }
+}
+@keyframes kf-pop {
+  0% { transform: scale(0.3); opacity: 0; }
+  60% { transform: scale(1.35); opacity: 1; filter: drop-shadow(0 0 6px rgba(255, 190, 90, 0.95)); }
+  100% { transform: scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kill-feed__row,
+  .kill-feed__row.is-leaving { animation: none; }
+  .kill-feed__inner { animation: kf-fade 250ms both, kf-fade 400ms 5000ms forwards reverse; }
+  .kill-feed__row.is-leaving .kill-feed__inner { animation: kf-fade 300ms forwards reverse; }
+  .kill-feed__inner::after,
+  .kill-feed__row.is-leaving .kill-feed__inner::after { animation: none; }
+  .kill-feed__icon { animation: none; }
+}
+@keyframes kf-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 .match-hud__down {
   position: fixed;
   top: 38%;

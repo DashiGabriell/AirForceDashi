@@ -5,6 +5,8 @@ export {
   NetCombatTracker,
   type NetCombatHud,
   type NetCombatView,
+  type NetKillFeedEntry,
+  type KillWeapon,
 } from "./net/NetCombat";
 export { AdaptiveScale } from "./AdaptiveScale";
 export {
