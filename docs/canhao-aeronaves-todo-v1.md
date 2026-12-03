@@ -520,4 +520,4 @@ O canhão está jogável no single player e no TvT. Ainda falta:
 - [ ] **Tela de resultado** com abates por arma, se o placar passar a separar.
 - [ ] **Fase 9:** registrar o canhão em [`multiplayer-servidor-todo-v1.md`](multiplayer-servidor-todo-v1.md).
 - [ ] **Fase 11:** balanceamento com pessoas.
-- [ ] **A-10 e F-14 assados de lado no GLB:** bug à parte em `tools/build_fleet_phase_*.py`. Se o bake for corrigido, conferir de novo os pontos da Fase 4 desses dois.
+- [x] **A-10 e F-14 assados de lado no GLB:** o bake tomava o maior eixo como comprimento, e nesses dois a envergadura ganha (B-2 e U-2 tinham o mesmo erro). Corrigido com `length_axis` e `nose_at_min` por jato em `tools/build_fleet_phase_b.py` e `_c.py`, GLBs regerados. Pontos da Fase 4 conferidos na malha nova: F-14 mantido, A-10 descido para a boca do GAU-8 (−0,03; −0,63; −4,5).

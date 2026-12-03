@@ -10,8 +10,7 @@ export interface GunMount {
  * Cannon muzzles in the jet's local frame (nose −Z, length 9, centred), one per
  * barrel. Measured on each game GLB at the real gun station: fraction of the
  * length from the nose, side and height (docs/canhao-aeronaves-todo-v1.md §Fase 4).
- * Empty on jets without a gun. A-10 and F-14 use the real station directly:
- * their baked GLBs lie sideways (span > length in tools/build_fleet_phase_*.py).
+ * Empty on jets without a gun.
  */
 export const GUN_MOUNTS: Record<Aircraft, readonly GunMount[]> = {
   // Right wing root, upper fuselage side (door).
@@ -51,8 +50,8 @@ export const GUN_MOUNTS: Record<Aircraft, readonly GunMount[]> = {
   [Aircraft.F4_PHANTOM]: [{ x: 0, y: -0.72, z: -4.05 }],
   // Right LERX.
   [Aircraft.SU34]: [{ x: 0.39, y: -0.16, z: -1.26 }],
-  // Nose, slightly left so the firing barrel sits on the centre line.
-  [Aircraft.A10]: [{ x: -0.05, y: -0.25, z: -4.4 }],
+  // GAU-8 barrel cluster at the nose tip, under the centre line, a hair left.
+  [Aircraft.A10]: [{ x: -0.03, y: -0.63, z: -4.5 }],
   [Aircraft.B2]: [],
   [Aircraft.U2]: [],
 };
