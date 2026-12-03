@@ -268,6 +268,7 @@ export {
   Region,
   regionLabel,
   isInsideMap,
+  isInsideMapAirbase,
   sampleHeight,
   sampleHeight01,
   sampleRegion,
@@ -297,6 +298,8 @@ export {
   CHUNK_RES_FAR,
   STREAM_RADIUS,
   chunkKey,
+  chunkInMap,
+  chunkOrigin,
   worldToChunk,
   chunkResForDistance,
   chunkCenterDistance,
@@ -327,7 +330,9 @@ export {
   type PlaceOfInterest,
 } from "./world/places";
 export { PACIFIC_MAP } from "./world/pacificMap";
+export { terrainMapById } from "./world/terrainMaps";
 export type {
+  MapAirbase,
   MapDefinition,
   MapHeightfield,
   MapSpawn,

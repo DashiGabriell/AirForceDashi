@@ -3,7 +3,8 @@ import { CRUISE_ALT, MAP_SPAWN } from "../constants";
 import { METRO_AIRPORT_SPAWN } from "./metroAirport";
 import { METRO_CIRCLE_R, METRO_EDGE_BAND, METRO_EDGE_MARGIN } from "./metroGrid";
 import { ARENA_HALF, ARENA_MARGIN, ARENA_SPAWN, MapId } from "./maps";
-import type { MapSpawn } from "./mapDefinition";
+import type { MapDefinition, MapSpawn } from "./mapDefinition";
+import { PACIFIC_MAP } from "./pacificMap";
 
 /** How a map keeps the jet in. */
 export type MapBoundary =
@@ -27,6 +28,11 @@ export interface MapRuntime {
   obstacleAlert: boolean;
   /** CheckPoint runs the map's authored gates instead of the Pacific levels. */
   fixedCheckpoint: boolean;
+  /**
+   * Baked heightfield the terrain queries read (`sampleHeight(x, z, terrain)`).
+   * Absent for maps with their own terrain path (Arena is flat, Metropolitan streams its grid).
+   */
+  terrain?: MapDefinition;
 }
 
 const PACIFIC: MapRuntime = {
@@ -37,6 +43,7 @@ const PACIFIC: MapRuntime = {
   boundary: { kind: "open" },
   obstacleAlert: false,
   fixedCheckpoint: false,
+  terrain: PACIFIC_MAP,
 };
 
 const ARENA: MapRuntime = {

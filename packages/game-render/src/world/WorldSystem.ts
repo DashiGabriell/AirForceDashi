@@ -3,12 +3,14 @@ import {
   CHUNK_RES,
   CONTROL_TOWER,
   DayClock,
+  PACIFIC_MAP,
   approachCorridorChunks,
   buildPlaces,
   nearestPlace,
   sampleHeight,
   solidFloor,
   type DayPhase,
+  type MapDefinition,
   type PlaceOfInterest,
   type StreamMotion,
 } from "@afd/game-core";
@@ -44,16 +46,18 @@ export interface WorldFrameInfo {
   radarContacts: RadarContact[];
 }
 
+/** A world on a baked heightfield map (Pacific today). Terrain queries go to `map`. */
 export class WorldSystem {
-  readonly terrain = new TerrainStreamer();
-  readonly buildings = new BuildingField();
-  readonly cityHlod = new CityHlod();
-  readonly vegetation = new VegetationField();
+  readonly map: MapDefinition;
+  readonly terrain: TerrainStreamer;
+  readonly buildings: BuildingField;
+  readonly cityHlod: CityHlod;
+  readonly vegetation: VegetationField;
   readonly clouds = new CloudField();
   readonly traffic = new AirTraffic();
   readonly sky: SkySystem;
   readonly clock = new DayClock();
-  readonly places = buildPlaces();
+  readonly places: ReturnType<typeof buildPlaces>;
   readonly tower = new ControlTower();
   readonly airbase = new AirbaseComplex();
   readonly constructions: ConstructionHit;
@@ -61,23 +65,29 @@ export class WorldSystem {
   private readonly horizon: HorizonSilhouette;
   private refreshAcc = 0;
 
-  constructor(scene: Scene) {
+  constructor(scene: Scene, map: MapDefinition = PACIFIC_MAP) {
+    this.map = map;
+    this.terrain = new TerrainStreamer(map);
+    this.buildings = new BuildingField(map);
+    this.cityHlod = new CityHlod(map);
+    this.vegetation = new VegetationField(map);
+    this.places = buildPlaces(map);
     this.sky = new SkySystem(scene);
     this.terrain.bindSky(this.sky.haze);
     this.buildings.bindSky(this.sky.haze);
     this.cityHlod.bindSky(this.sky.haze);
     this.vegetation.bindSky(this.sky.haze);
     this.water = new WaterSurface(this.sky.haze);
-    this.horizon = new HorizonSilhouette(this.sky.haze);
+    this.horizon = new HorizonSilhouette(this.sky.haze, map);
 
     this.tower.group.position.set(
       CONTROL_TOWER.x,
-      sampleHeight(CONTROL_TOWER.x, CONTROL_TOWER.z),
+      sampleHeight(CONTROL_TOWER.x, CONTROL_TOWER.z, map),
       CONTROL_TOWER.z,
     );
     this.airbase.group.position.set(
       AIRBASE.x,
-      sampleHeight(AIRBASE.x, AIRBASE.z),
+      sampleHeight(AIRBASE.x, AIRBASE.z, map),
       AIRBASE.z,
     );
     scene.add(this.horizon.mesh);
@@ -94,7 +104,7 @@ export class WorldSystem {
   }
 
   /** Terrain and open water. Buildings are hit as meshes, not as columns. */
-  sampleFloor = (x: number, z: number): number => solidFloor(x, z);
+  sampleFloor = (x: number, z: number): number => solidFloor(x, z, this.map);
 
   async warm(
     wx: number,
@@ -111,7 +121,7 @@ export class WorldSystem {
     await this.terrain.hydrate(wx, wz, motion);
     report(0.22);
     await this.terrain.warmYielding(wx, wz, motion, (t) => report(0.22 + t * 0.48));
-    const corridor = approachCorridorChunks(wx, wz, motion?.vx ?? 0, motion?.vz ?? 0);
+    const corridor = approachCorridorChunks(wx, wz, motion?.vx ?? 0, motion?.vz ?? 0, this.map);
     await this.terrain.ensureResolution(corridor, CHUNK_RES, (t) =>
       report(0.7 + t * 0.22),
     );

@@ -1,9 +1,10 @@
 import {
+  PACIFIC_MAP,
   Region,
-  WORLD_SIZE,
-  isInsideAirbase,
+  isInsideMapAirbase,
   sampleHeight,
   sampleRegion,
+  type MapDefinition,
 } from "@afd/game-core";
 import {
   BoxGeometry,
@@ -32,7 +33,7 @@ export class CityHlod {
   private lastSnap = { x: Infinity, y: Infinity };
   private readonly mat = new MeshLambertMaterial({ color: new Color(0x6a727c) });
 
-  constructor() {
+  constructor(private readonly map: MapDefinition = PACIFIC_MAP) {
     this.mesh = new InstancedMesh(new BoxGeometry(1, 1, 1), this.mat, MAX);
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     this.mesh.count = 0;
@@ -55,7 +56,7 @@ export class CityHlod {
     }
     this.lastSnap = { x: sx, y: sz };
 
-    const half = WORLD_SIZE * 0.5;
+    const half = this.map.worldSize * 0.5;
     const i0 = Math.floor((sx + half - OUTER) / CELL);
     const i1 = Math.floor((sx + half + OUTER) / CELL);
     const j0 = Math.floor((sz + half - OUTER) / CELL);
@@ -87,12 +88,12 @@ export class CityHlod {
         if (Math.abs(cx) > half || Math.abs(cz) > half) continue;
 
         if (dist < INNER || dist > OUTER) continue;
-        if (isInsideAirbase(cx, cz)) continue;
+        if (isInsideMapAirbase(cx, cz, this.map.airbase)) continue;
 
-        const region = sampleRegion(cx, cz);
+        const region = sampleRegion(cx, cz, this.map);
         if (region !== Region.CITY && region !== Region.SUBURB) continue;
 
-        const gh = sampleHeight(cx, cz);
+        const gh = sampleHeight(cx, cz, this.map);
         if (gh < 4) continue;
 
         const seed = (i * 73856093) ^ (j * 19349663);

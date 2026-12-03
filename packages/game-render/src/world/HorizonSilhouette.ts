@@ -1,4 +1,4 @@
-import { sampleHeight } from "@afd/game-core";
+import { PACIFIC_MAP, sampleHeight, type MapDefinition } from "@afd/game-core";
 import {
   BufferAttribute,
   BufferGeometry,
@@ -63,7 +63,10 @@ export class HorizonSilhouette {
   private lastWz = Infinity;
   private acc = 0;
 
-  constructor(haze: Color) {
+  constructor(
+    haze: Color,
+    private readonly map: MapDefinition = PACIFIC_MAP,
+  ) {
     const vertCount = (RINGS + 1) * (SEGMENTS + 1);
     this.positions = new Float32Array(vertCount * 3);
     const uvs = new Float32Array(vertCount * 2);
@@ -144,7 +147,7 @@ export class HorizonSilhouette {
         const ang = (s / SEGMENTS) * Math.PI * 2;
         const x = wx + Math.cos(ang) * radius;
         const z = wz + Math.sin(ang) * radius;
-        const y = sampleHeight(x, z);
+        const y = sampleHeight(x, z, this.map);
         this.positions[vi++] = x;
         this.positions[vi++] = y;
         this.positions[vi++] = z;

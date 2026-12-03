@@ -4,11 +4,13 @@ import {
   chunkCenterDistance,
   chunkKey,
   chunkResForDistance,
+  PACIFIC_MAP,
   generateChunkMesh,
   neededChunks,
   neededChunksLookahead,
   sortChunksByPriority,
   type ChunkMeshData,
+  type MapDefinition,
   type StreamMotion,
 } from "@afd/game-core";
 import {
@@ -77,7 +79,11 @@ export class TerrainStreamer {
   /** In-flight IndexedDB reads — avoid duplicate fetches. */
   private idbInflight = new Set<string>();
 
-  constructor() {
+  /**
+   * `map` is the heightfield this streamer bakes. The IndexedDB tile cache is
+   * keyed by chunk only, so it is meant for one heightfield map (Pacific today).
+   */
+  constructor(private readonly map: MapDefinition = PACIFIC_MAP) {
     this.bootPool();
   }
 
@@ -95,14 +101,16 @@ export class TerrainStreamer {
     motion?: StreamMotion,
   ): Promise<number> {
     const m = motion ?? this.lastMotion;
-    const raw = m ? neededChunksLookahead(wx, wz, m) : neededChunks(wx, wz);
-    const need = sortChunksByPriority(raw, wx, wz, m);
+    const raw = m
+      ? neededChunksLookahead(wx, wz, m, undefined, this.map)
+      : neededChunks(wx, wz, undefined, this.map);
+    const need = sortChunksByPriority(raw, wx, wz, m, this.map);
     this.keep = new Set(need.map((c) => chunkKey(c.cx, c.cz)));
     let hits = 0;
     await Promise.all(
       need.map(async (c) => {
         const want = chunkResForDistance(
-          chunkCenterDistance(c.cx, c.cz, wx, wz),
+          chunkCenterDistance(c.cx, c.cz, wx, wz, this.map),
         );
         const key = chunkKey(c.cx, c.cz);
         const tile = this.tiles.get(key);
@@ -211,7 +219,7 @@ export class TerrainStreamer {
     this.buildsThisFrame = 0;
     this.lastMotion = motion;
 
-    const need = neededChunksLookahead(wx, wz, motion);
+    const need = neededChunksLookahead(wx, wz, motion, undefined, this.map);
     this.keep = new Set(need.map((c) => chunkKey(c.cx, c.cz)));
 
     for (const [key, tile] of this.tiles) {
@@ -224,7 +232,7 @@ export class TerrainStreamer {
 
     for (const c of need) {
       const key = chunkKey(c.cx, c.cz);
-      const dist = chunkCenterDistance(c.cx, c.cz, wx, wz);
+      const dist = chunkCenterDistance(c.cx, c.cz, wx, wz, this.map);
       const wantRes = chunkResForDistance(dist);
       const existing = this.tiles.get(key);
       if (existing) {
@@ -245,7 +253,7 @@ export class TerrainStreamer {
       this.upgradeAcc = 0;
       for (const tile of this.tiles.values()) {
         const [cx, cz] = tile.key.split(",").map(Number) as [number, number];
-        const want = chunkResForDistance(chunkCenterDistance(cx, cz, wx, wz));
+        const want = chunkResForDistance(chunkCenterDistance(cx, cz, wx, wz, this.map));
         if (tile.res < want) this.enqueue(cx, cz, want);
       }
     }
@@ -260,12 +268,12 @@ export class TerrainStreamer {
     const wantRes = new Map(
       this.queue.map((q) => [chunkKey(q.cx, q.cz), q.res] as const),
     );
-    this.queue = sortChunksByPriority(this.queue, wx, wz, motion).map((c) => ({
+    this.queue = sortChunksByPriority(this.queue, wx, wz, motion, this.map).map((c) => ({
       cx: c.cx,
       cz: c.cz,
       res:
         wantRes.get(chunkKey(c.cx, c.cz)) ??
-        chunkResForDistance(chunkCenterDistance(c.cx, c.cz, wx, wz)),
+        chunkResForDistance(chunkCenterDistance(c.cx, c.cz, wx, wz, this.map)),
     }));
 
     const budget = Math.min(
@@ -298,13 +306,13 @@ export class TerrainStreamer {
         this.pending.set(id, { ...job, worker });
         this.workerLoad.set(worker, (this.workerLoad.get(worker) ?? 0) + 1);
         // Transferables are applied on the worker reply (chunkWorkerEntry).
-        worker.postMessage({ id, cx: job.cx, cz: job.cz, res: job.res });
+        worker.postMessage({ id, cx: job.cx, cz: job.cz, res: job.res, mapId: this.map.id });
         this.buildsThisFrame++;
         continue;
       }
 
       // No free worker (or pool empty) — bake on main so streaming never stalls.
-      const data = generateChunkMesh(job.cx, job.cz, job.res);
+      const data = generateChunkMesh(job.cx, job.cz, job.res, this.map);
       this.cache.set(data);
       this.persist(data);
       this.spawnOrReplaceTile(data);
@@ -317,7 +325,7 @@ export class TerrainStreamer {
     const { need, limit } = this.planWarm(wx, wz, count, motion);
     for (let i = 0; i < limit; i++) {
       const c = need[i]!;
-      const want = chunkResForDistance(chunkCenterDistance(c.cx, c.cz, wx, wz));
+      const want = chunkResForDistance(chunkCenterDistance(c.cx, c.cz, wx, wz, this.map));
       this.bakeOne(c.cx, c.cz, want);
     }
   }
@@ -333,7 +341,7 @@ export class TerrainStreamer {
     const total = Math.max(1, limit);
     for (let i = 0; i < limit; i++) {
       const c = need[i]!;
-      const want = chunkResForDistance(chunkCenterDistance(c.cx, c.cz, wx, wz));
+      const want = chunkResForDistance(chunkCenterDistance(c.cx, c.cz, wx, wz, this.map));
       this.bakeOne(c.cx, c.cz, want);
       if ((i & 1) === 1) await nextPaint();
       onProgress?.((i + 1) / total);
@@ -368,8 +376,10 @@ export class TerrainStreamer {
     motion?: StreamMotion,
   ): { need: Array<{ cx: number; cz: number }>; limit: number } {
     const m = motion ?? this.lastMotion;
-    const raw = m ? neededChunksLookahead(wx, wz, m) : neededChunks(wx, wz);
-    const need = sortChunksByPriority(raw, wx, wz, m);
+    const raw = m
+      ? neededChunksLookahead(wx, wz, m, undefined, this.map)
+      : neededChunks(wx, wz, undefined, this.map);
+    const need = sortChunksByPriority(raw, wx, wz, m, this.map);
     const limit = count == null ? need.length : Math.min(count, need.length);
     this.keep = new Set(need.map((c) => chunkKey(c.cx, c.cz)));
     return { need, limit };
@@ -384,7 +394,7 @@ export class TerrainStreamer {
       this.spawnOrReplaceTile(cached);
       return;
     }
-    const data = generateChunkMesh(cx, cz, res);
+    const data = generateChunkMesh(cx, cz, res, this.map);
     this.cache.set(data);
     this.persist(data);
     this.spawnOrReplaceTile(data);

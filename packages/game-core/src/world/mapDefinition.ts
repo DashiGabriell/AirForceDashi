@@ -17,6 +17,14 @@ export interface MapSpawn {
   readonly heading: number;
 }
 
+/** Axis-aligned airbase pad. Inside it, low ground reads as CITY and procedural blocks give way to the authored base. */
+export interface MapAirbase {
+  readonly x: number;
+  readonly z: number;
+  readonly halfX: number;
+  readonly halfZ: number;
+}
+
 export interface MapVillage {
   readonly x: number;
   readonly z: number;
@@ -36,4 +44,6 @@ export interface MapDefinition {
   readonly heightfield: MapHeightfield;
   readonly village: MapVillage;
   readonly places: readonly PlaceOfInterest[];
+  /** Authored airbase, if the map has one baked into its terrain. */
+  readonly airbase?: MapAirbase;
 }

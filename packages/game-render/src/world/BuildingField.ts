@@ -1,6 +1,8 @@
 import {
+  PACIFIC_MAP,
   buildingToAabb,
   gatherBuildings,
+  type MapDefinition,
   type BuildingAabb,
   type BuildingInstance,
 } from "@afd/game-core";
@@ -47,7 +49,7 @@ export class BuildingField {
     applyBuildingFacade(this.mat, haze, this.dayFactor);
   }
 
-  constructor() {
+  constructor(private readonly map: MapDefinition = PACIFIC_MAP) {
     this.mesh = new InstancedMesh(new BoxGeometry(1, 1, 1), this.mat, MAX);
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     this.mesh.count = 0;
@@ -68,7 +70,7 @@ export class BuildingField {
       return;
     }
     this.lastSnap = { x: sx, y: sz };
-    const list = gatherBuildings(wx, wz);
+    const list = gatherBuildings(wx, wz, this.map);
     this.apply(list);
   }
 

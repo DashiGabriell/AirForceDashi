@@ -26,6 +26,7 @@ export const PACIFIC_MAP: MapDefinition = {
     u16: PACIFIC_U16,
   },
   village: { x: NE_VILLAGE.x, z: NE_VILLAGE.z, radius: 420 },
+  airbase: { x: AIRBASE.x, z: AIRBASE.z, halfX: AIRBASE.halfX, halfZ: AIRBASE.halfZ },
   places: [
     { name: "Dashi AFB", x: AIRBASE.x, z: AIRBASE.z, kind: "AIRPORT" },
     { name: "Main Apron", ...AFB(-200, 280), kind: "AIRPORT" },

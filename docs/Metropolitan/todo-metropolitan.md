@@ -1,6 +1,6 @@
 # To-do do Metropolitan (Mapa 02)
 
-**Atualizado em:** 2026-12-02 (decisões B2, B5, B7, B8, B10 e B14 tomadas; B2 a B14 implementados, falta voo)
+**Atualizado em:** 2026-12-03 (B8: funções de terreno recebem o mapa; B2 a B14 implementados, falta voo)
 **Plano de referência:** [`mapa-02-metropolitan-v1.md`](mapa-02-metropolitan-v1.md) (decisões Q1 a Q27, ordem de trabalho no §6)
 **Mapa em escala real:** [`mapa-metropolitan.svg`](mapa-metropolitan.svg)
 
@@ -278,7 +278,8 @@ Depende da decisão B2, porque as regiões grandes não cabem no teto atual.
 - **Pronto quando:** não houver mais `metroTest` no `FlightScene`.
 
 - **Decisão (2026-12-02):** tirar o "(em construção)" só depois que todas as regiões passarem na B15.
-- **Progresso (2026-12-02):** `world/mapRuntime.ts` descreve partida, altitude inicial, borda, alerta e CheckPoint fixo de cada mapa. O `FlightScene` não tem mais `metroTest`; o mundo virou `MetropolitanWorld` (arquivo renomeado). **Falta:** passar o mapa como parâmetro nas funções de terreno do Pacific, e Pacific e Arena sem regressão em voo.
+- **Progresso (2026-12-02):** `world/mapRuntime.ts` descreve partida, altitude inicial, borda, alerta e CheckPoint fixo de cada mapa. O `FlightScene` não tem mais `metroTest`; o mundo virou `MetropolitanWorld` (arquivo renomeado).
+- **Progresso (2026-12-03):** as funções de terreno recebem o mapa como parâmetro (`map: MapDefinition`, com o Pacific como padrão): `sampleHeight`, `sampleHeight01`, `sampleRegion`, `solidFloor`, `isInsideMap`, a grade de chunks (`worldToChunk`, `chunkInMap`, `chunkOrigin`, `neededChunks`, `neededChunksLookahead`, `sortChunksByPriority`, `approachCorridorChunks`, `chunkCenterDistance`), `generateChunkMesh`, `gatherBuildings`, `buildPlaces` e `radarCoastPolys`. O contrato ganhou `airbase` (opcional), e a `sampleRegion` e os prédios procedurais não leem mais o `AIRBASE` fixo. O `WorldSystem` é dono do mapa e o repassa para `TerrainStreamer`, `BuildingField`, `CityHlod`, `VegetationField` e `HorizonSilhouette`. O worker de chunks recebe o `mapId` e resolve o mapa em `terrainMapById`. O `MapRuntime` ganhou `terrain` (o Pacific aponta para `PACIFIC_MAP`; a Arena e o Metropolitan têm terreno próprio). Testes em `mapParam.test.ts` (241 testes verdes), typecheck e build limpos, worker conferido no navegador. **Falta:** voar no Pacific e na Arena para confirmar que nada mudou, e tirar o "(em construção)" depois da B15.
 
 ### [ ] B9. Streaming, HLOD e corte por distância (§4.4)
 

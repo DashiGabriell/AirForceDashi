@@ -1,3 +1,4 @@
+import type { MapDefinition } from "./mapDefinition";
 import { PACIFIC_MAP } from "./pacificMap";
 
 export interface PlaceOfInterest {
@@ -9,10 +10,10 @@ export interface PlaceOfInterest {
 
 export { NE_VILLAGE } from "./pacificMap";
 
-/** Places of the active map that sit inside its playfield. */
-export function buildPlaces(): PlaceOfInterest[] {
-  const half = PACIFIC_MAP.worldSize * 0.5;
-  return PACIFIC_MAP.places.filter((p) => {
+/** Places of the given map that sit inside its playfield. */
+export function buildPlaces(map: MapDefinition = PACIFIC_MAP): PlaceOfInterest[] {
+  const half = map.worldSize * 0.5;
+  return map.places.filter((p) => {
     return Math.abs(p.x) < half && Math.abs(p.z) < half;
   });
 }

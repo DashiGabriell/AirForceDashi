@@ -1,37 +1,14 @@
 import { AIRBASE, airbaseWorld } from "./airbaseLayout";
 import { CONTROL_TOWER } from "./controlTower";
 import { METRO_CIRCLE_R, METRO_STEP, type MetroTerrainData } from "./metroGrid";
+import type { MapDefinition } from "./mapDefinition";
 import { PACIFIC_MAP } from "./pacificMap";
-
-const WORLD_SIZE = PACIFIC_MAP.worldSize;
-const {
-  res: PACIFIC_RES,
-  u16: PACIFIC_U16,
-  hmin: PACIFIC_HMIN,
-  hmax: PACIFIC_HMAX,
-} = PACIFIC_MAP.heightfield;
 
 /** World-space polyline (open or closed). */
 export type RadarPoly = ReadonlyArray<{ readonly x: number; readonly z: number }>;
 
-const SPAN = Math.max(PACIFIC_HMAX - PACIFIC_HMIN, 1e-6);
-/** Land if height ≥ ~1.2 m (matches sampleRegion water cut). */
-const LAND_U16 = Math.floor(((1.2 - PACIFIC_HMIN) / SPAN) * 65535);
-/** Subsample heightmap for radar outline (~64² cells). */
+/** Subsample heightmap for radar outline (~64² cells on Pacific). */
 const STEP = 8;
-
-function isLand(ix: number, iz: number): boolean {
-  const i = Math.min(PACIFIC_RES - 1, Math.max(0, iz)) * PACIFIC_RES
-    + Math.min(PACIFIC_RES - 1, Math.max(0, ix));
-  return (PACIFIC_U16[i] ?? 0) >= LAND_U16;
-}
-
-function cellToWorld(ix: number, iz: number): { x: number; z: number } {
-  const half = WORLD_SIZE * 0.5;
-  const u = ix / (PACIFIC_RES - 1);
-  const v = iz / (PACIFIC_RES - 1);
-  return { x: u * WORLD_SIZE - half, z: v * WORLD_SIZE - half };
-}
 
 type Pt = { x: number; z: number };
 type Seg = [Pt, Pt];
@@ -50,12 +27,24 @@ interface CoastGrid {
   readonly simplifyDist: number;
 }
 
-/** Marching-squares land/water edges → chained coast polylines. */
-function buildCoastlines(): RadarPoly[] {
+/** Marching-squares land/water edges of the map's heightfield → chained coast polylines. */
+function buildCoastlines(map: MapDefinition): RadarPoly[] {
+  const { res, u16, hmin, hmax } = map.heightfield;
+  const span = Math.max(hmax - hmin, 1e-6);
+  // Land if height ≥ ~1.2 m (matches sampleRegion water cut).
+  const landU16 = Math.floor(((1.2 - hmin) / span) * 65535);
+  const size = map.worldSize;
+  const half = size * 0.5;
   return coastFromGrid({
-    res: PACIFIC_RES,
-    isLand,
-    cellToWorld,
+    res,
+    isLand: (ix, iz) => {
+      const i = Math.min(res - 1, Math.max(0, iz)) * res + Math.min(res - 1, Math.max(0, ix));
+      return (u16[i] ?? 0) >= landU16;
+    },
+    cellToWorld: (ix, iz) => ({
+      x: (ix / (res - 1)) * size - half,
+      z: (iz / (res - 1)) * size - half,
+    }),
     step: STEP,
     simplifyDist: 28,
   });
@@ -282,26 +271,23 @@ function buildInstallations(): RadarPoly[] {
   return out;
 }
 
-let cached: { coast: RadarPoly[]; install: RadarPoly[] } | null = null;
+const coastCache = new WeakMap<MapDefinition, RadarPoly[]>();
+let installCache: RadarPoly[] | null = null;
 
-function ensureCache(): { coast: RadarPoly[]; install: RadarPoly[] } {
-  if (!cached) {
-    cached = {
-      coast: buildCoastlines(),
-      install: buildInstallations(),
-    };
+/** Island coast outlines of the given map for the free-flight radar (soft white). */
+export function radarCoastPolys(map: MapDefinition = PACIFIC_MAP): RadarPoly[] {
+  let coast = coastCache.get(map);
+  if (!coast) {
+    coast = buildCoastlines(map);
+    coastCache.set(map, coast);
   }
-  return cached;
+  return coast;
 }
 
-/** Island coast outlines for the free-flight radar (soft white). */
-export function radarCoastPolys(): RadarPoly[] {
-  return ensureCache().coast;
-}
-
-/** Airbase / tower footprints for the free-flight radar. */
+/** Pacific airbase / tower footprints for the free-flight radar. */
 export function radarInstallPolys(): RadarPoly[] {
-  return ensureCache().install;
+  installCache ??= buildInstallations();
+  return installCache;
 }
 
 /** Metropolitan coast and canal outlines from the loaded zoning mask (zone 0 = water). */

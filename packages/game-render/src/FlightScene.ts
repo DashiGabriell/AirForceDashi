@@ -292,7 +292,7 @@ export async function createFlightScene(
       ? new ArenaWorld(scene)
       : mapId === MapId.METROPOLITAN
         ? new MetropolitanWorld(scene)
-        : new WorldSystem(scene);
+        : new WorldSystem(scene, runtime.terrain);
   const metroWorld = world instanceof MetropolitanWorld ? world : null;
   options.onBootProgress?.(0.1);
   const navBeacon = new NavBeacon();
@@ -306,7 +306,7 @@ export async function createFlightScene(
     spawnZ = CHECKPOINT_START.z;
     heading = CHECKPOINT_START.heading;
   }
-  let groundY = flatWorld ? WATER_LEVEL : sampleHeight(spawnX, spawnZ);
+  let groundY = flatWorld ? WATER_LEVEL : sampleHeight(spawnX, spawnZ, runtime.terrain);
   let spawnY = flatWorld
     ? runtime.startAlt(session.playMode)
     : Math.max(groundY, WATER_LEVEL) + 280;

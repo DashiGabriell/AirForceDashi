@@ -1,11 +1,13 @@
-import { WORLD_SIZE } from "../constants";
-import { AIRBASE, airbaseBuildingInstances, isInsideAirbase } from "./airbaseLayout";
+import { airbaseBuildingInstances } from "./airbaseLayout";
 import {
   Region,
   biomeColor,
+  isInsideMapAirbase,
   sampleHeight,
   sampleRegion,
 } from "./heightfield";
+import type { MapDefinition } from "./mapDefinition";
+import { PACIFIC_MAP } from "./pacificMap";
 
 /** Divides WORLD_SIZE (16 km) into 32 columns. */
 export const CHUNK_SIZE = 500;
@@ -28,8 +30,9 @@ export function chunkCenterDistance(
   cz: number,
   wx: number,
   wz: number,
+  map: MapDefinition = PACIFIC_MAP,
 ): number {
-  const half = WORLD_SIZE * 0.5;
+  const half = map.worldSize * 0.5;
   const mx = -half + (cx + 0.5) * CHUNK_SIZE;
   const mz = -half + (cz + 0.5) * CHUNK_SIZE;
   const ex = mx - wx;
@@ -41,21 +44,29 @@ export function chunkKey(cx: number, cz: number): string {
   return `${cx},${cz}`;
 }
 
-export function worldToChunk(wx: number, wz: number): { cx: number; cz: number } {
-  const half = WORLD_SIZE * 0.5;
+export function worldToChunk(
+  wx: number,
+  wz: number,
+  map: MapDefinition = PACIFIC_MAP,
+): { cx: number; cz: number } {
+  const half = map.worldSize * 0.5;
   return {
     cx: Math.floor((wx + half) / CHUNK_SIZE),
     cz: Math.floor((wz + half) / CHUNK_SIZE),
   };
 }
 
-export function chunkInMap(cx: number, cz: number): boolean {
-  const maxC = Math.floor(WORLD_SIZE / CHUNK_SIZE);
+export function chunkInMap(cx: number, cz: number, map: MapDefinition = PACIFIC_MAP): boolean {
+  const maxC = Math.floor(map.worldSize / CHUNK_SIZE);
   return cx >= 0 && cz >= 0 && cx < maxC && cz < maxC;
 }
 
-export function chunkOrigin(cx: number, cz: number): { x: number; z: number } {
-  const half = WORLD_SIZE * 0.5;
+export function chunkOrigin(
+  cx: number,
+  cz: number,
+  map: MapDefinition = PACIFIC_MAP,
+): { x: number; z: number } {
+  const half = map.worldSize * 0.5;
   return {
     x: -half + cx * CHUNK_SIZE,
     z: -half + cz * CHUNK_SIZE,
@@ -81,11 +92,12 @@ export function approachCorridorChunks(
   wz: number,
   vx: number,
   vz: number,
+  mapDef: MapDefinition = PACIFIC_MAP,
 ): Array<{ cx: number; cz: number }> {
   const map = new Map<string, { cx: number; cz: number }>();
   const add = (x: number, z: number) => {
-    const c = worldToChunk(x, z);
-    if (!chunkInMap(c.cx, c.cz)) return;
+    const c = worldToChunk(x, z, mapDef);
+    if (!chunkInMap(c.cx, c.cz, mapDef)) return;
     map.set(chunkKey(c.cx, c.cz), c);
   };
   const speed = Math.hypot(vx, vz);
@@ -109,15 +121,18 @@ export function approachCorridorChunks(
 }
 
 export function neededChunks(
-  wx: number, wz: number, radius = STREAM_RADIUS,
+  wx: number,
+  wz: number,
+  radius = STREAM_RADIUS,
+  map: MapDefinition = PACIFIC_MAP,
 ): Array<{ cx: number; cz: number }> {
-  const { cx, cz } = worldToChunk(wx, wz);
+  const { cx, cz } = worldToChunk(wx, wz, map);
   const out: Array<{ cx: number; cz: number }> = [];
   for (let dz = -radius; dz <= radius; dz++) {
     for (let dx = -radius; dx <= radius; dx++) {
       const col = cx + dx;
       const row = cz + dz;
-      if (!chunkInMap(col, row)) continue;
+      if (!chunkInMap(col, row, map)) continue;
       out.push({ cx: col, cz: row });
     }
   }
@@ -141,6 +156,7 @@ export function neededChunksLookahead(
   wz: number,
   motion?: StreamMotion,
   radius = STREAM_RADIUS,
+  mapDef: MapDefinition = PACIFIC_MAP,
 ): Array<{ cx: number; cz: number }> {
   let r = radius;
   const speed = Math.hypot(motion?.vx ?? 0, motion?.vz ?? 0);
@@ -152,7 +168,7 @@ export function neededChunksLookahead(
   const add = (list: Array<{ cx: number; cz: number }>) => {
     for (const c of list) map.set(chunkKey(c.cx, c.cz), c);
   };
-  add(neededChunks(wx, wz, r));
+  add(neededChunks(wx, wz, r, mapDef));
 
   if (speed > 35 && motion) {
     const lookSec = Math.min(7.5, Math.max(2.2, speed * 0.035));
@@ -162,10 +178,10 @@ export function neededChunksLookahead(
     const aheadR = Math.max(2, r - 1);
     for (const t of [0.4, 0.7, 1]) {
       const dist = speed * lookSec * t;
-      add(neededChunks(wx + dx * dist, wz + dz * dist, aheadR));
+      add(neededChunks(wx + dx * dist, wz + dz * dist, aheadR, mapDef));
     }
   }
-  return sortChunksByPriority([...map.values()], wx, wz, motion);
+  return sortChunksByPriority([...map.values()], wx, wz, motion, mapDef);
 }
 
 /**
@@ -177,8 +193,9 @@ export function sortChunksByPriority(
   wx: number,
   wz: number,
   motion?: StreamMotion,
+  map: MapDefinition = PACIFIC_MAP,
 ): Array<{ cx: number; cz: number }> {
-  const half = WORLD_SIZE * 0.5;
+  const half = map.worldSize * 0.5;
   const speed = Math.hypot(motion?.vx ?? 0, motion?.vz ?? 0);
   const hasDir = !!motion && speed > 35;
   const fdx = hasDir ? motion!.vx / speed : 0;
@@ -205,8 +222,13 @@ export function sortChunksByPriority(
 }
 
 /** Build terrain mesh for one chunk (main or worker). */
-export function generateChunkMesh(cx: number, cz: number, res = CHUNK_RES): ChunkMeshData {
-  const origin = chunkOrigin(cx, cz);
+export function generateChunkMesh(
+  cx: number,
+  cz: number,
+  res = CHUNK_RES,
+  map: MapDefinition = PACIFIC_MAP,
+): ChunkMeshData {
+  const origin = chunkOrigin(cx, cz, map);
   const step = CHUNK_SIZE / (res - 1);
   const vertCount = res * res;
   const vertices = new Float32Array(vertCount * 6);
@@ -217,8 +239,8 @@ export function generateChunkMesh(cx: number, cz: number, res = CHUNK_RES): Chun
     for (let i = 0; i < res; i++) {
       const wx = origin.x + i * step;
       const wz = origin.z + j * step;
-      const y = sampleHeight(wx, wz);
-      const region = sampleRegion(wx, wz);
+      const y = sampleHeight(wx, wz, map);
+      const region = sampleRegion(wx, wz, map);
       const [r, g, b] = biomeColor(region, y);
       vertices[vi++] = wx;
       vertices[vi++] = y;
@@ -267,8 +289,13 @@ export const MAX_CITY = 220;
 export const MAX_SUBURB = 160;
 export const MAX_FARM = 50;
 
-export function gatherBuildings(wx: number, wz: number): BuildingInstance[] {
-  const half = WORLD_SIZE * 0.5;
+export function gatherBuildings(
+  wx: number,
+  wz: number,
+  map: MapDefinition = PACIFIC_MAP,
+): BuildingInstance[] {
+  const half = map.worldSize * 0.5;
+  const airbase = map.airbase;
   const sx = Math.round(wx / 140) * 140;
   const sz = Math.round(wz / 140) * 140;
   const i0 = Math.floor((sx + half - BUILDING_RADIUS) / BUILDING_CELL);
@@ -299,10 +326,10 @@ export function gatherBuildings(wx: number, wz: number): BuildingInstance[] {
       const cz = -half + (j + 0.5) * BUILDING_CELL;
       if (Math.abs(cx) > half || Math.abs(cz) > half) continue;
       if (d2 > BUILDING_RADIUS * BUILDING_RADIUS) continue;
-      // Authored Dashi AFB replaces procedural city blocks on the pad.
-      if (isInsideAirbase(cx, cz)) continue;
+      // The authored airbase replaces procedural city blocks on the pad.
+      if (isInsideMapAirbase(cx, cz, airbase)) continue;
 
-      const region = sampleRegion(cx, cz);
+      const region = sampleRegion(cx, cz, map);
       if (
         region !== Region.CITY &&
         region !== Region.SUBURB &&
@@ -310,7 +337,7 @@ export function gatherBuildings(wx: number, wz: number): BuildingInstance[] {
       ) {
         continue;
       }
-      const gh = sampleHeight(cx, cz);
+      const gh = sampleHeight(cx, cz, map);
       if (gh <= 2) continue;
 
       const seed = (i * 73856093) ^ (j * 19349663);
@@ -374,9 +401,10 @@ export function gatherBuildings(wx: number, wz: number): BuildingInstance[] {
   }
 
   const nearBase =
-    Math.hypot(sx - AIRBASE.x, sz - AIRBASE.z) < BUILDING_RADIUS + AIRBASE.halfX;
-  if (nearBase) {
-    const padY = sampleHeight(AIRBASE.x, AIRBASE.z);
+    !!airbase &&
+    Math.hypot(sx - airbase.x, sz - airbase.z) < BUILDING_RADIUS + airbase.halfX;
+  if (airbase && nearBase) {
+    const padY = sampleHeight(airbase.x, airbase.z, map);
     for (const b of airbaseBuildingInstances(padY)) {
       out.push(b);
     }

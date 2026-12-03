@@ -1,9 +1,10 @@
 import {
-  isInsideAirbase,
+  isInsideMapAirbase,
+  PACIFIC_MAP,
   Region,
   sampleHeight,
   sampleRegion,
-  WORLD_SIZE,
+  type MapDefinition,
 } from "@afd/game-core";
 import {
   Color,
@@ -129,7 +130,7 @@ export class VegetationField {
     applyRadialHorizon(this.trunkMat, haze);
   }
 
-  constructor() {
+  constructor(private readonly map: MapDefinition = PACIFIC_MAP) {
     this.group.name = "VegetationField";
 
     this.mesh = new InstancedMesh(new ConeGeometry(1, 1, 6), this.canopyMat, MAX_CONE);
@@ -177,7 +178,7 @@ export class VegetationField {
     }
     this.lastSnap = { x: sx, y: sz };
 
-    const half = WORLD_SIZE * 0.5;
+    const half = this.map.worldSize * 0.5;
     const i0 = Math.floor((sx + half - RADIUS) / CELL);
     const i1 = Math.floor((sx + half + RADIUS) / CELL);
     const j0 = Math.floor((sz + half - RADIUS) / CELL);
@@ -244,9 +245,9 @@ export class VegetationField {
             const baseZ = -half + j * CELL + (sj + 0.5) * step;
             if (Math.abs(baseX) > half || Math.abs(baseZ) > half) continue;
 
-            const region = sampleRegion(baseX, baseZ);
+            const region = sampleRegion(baseX, baseZ, this.map);
             if (region !== Region.FOREST && region !== Region.MEADOW) continue;
-            if (isInsideAirbase(baseX, baseZ)) continue;
+            if (isInsideMapAirbase(baseX, baseZ, this.map.airbase)) continue;
 
             const { density, cluster } = canopyDensity(baseX, baseZ);
             let d = density;
@@ -270,14 +271,14 @@ export class VegetationField {
               const tz = baseZ + jz;
               if (Math.abs(tx) > half || Math.abs(tz) > half) continue;
 
-              if (isInsideAirbase(tx, tz)) continue;
+              if (isInsideMapAirbase(tx, tz, this.map.airbase)) continue;
 
-              const gh = sampleHeight(tx, tz);
+              const gh = sampleHeight(tx, tz, this.map);
               if (gh < 4) continue;
               // Skip steep slopes (simple neighbour delta).
               const slope =
-                Math.abs(sampleHeight(tx + 6, tz) - gh) +
-                Math.abs(sampleHeight(tx, tz + 6) - gh);
+                Math.abs(sampleHeight(tx + 6, tz, this.map) - gh) +
+                Math.abs(sampleHeight(tx, tz + 6, this.map) - gh);
               if (slope > 14) continue;
 
               const dist = Math.hypot(tx - sx, tz - sz);

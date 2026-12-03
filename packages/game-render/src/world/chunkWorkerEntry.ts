@@ -1,12 +1,12 @@
-import { CHUNK_RES, generateChunkMesh } from "@afd/game-core";
+import { CHUNK_RES, generateChunkMesh, terrainMapById } from "@afd/game-core";
 
-type Req = { id: number; cx: number; cz: number; res?: number };
+type Req = { id: number; cx: number; cz: number; res?: number; mapId: string };
 
 const ctx: Worker = self as unknown as Worker;
 
 ctx.onmessage = (ev: MessageEvent<Req>) => {
-  const { id, cx, cz, res } = ev.data;
-  const data = generateChunkMesh(cx, cz, res ?? CHUNK_RES);
+  const { id, cx, cz, res, mapId } = ev.data;
+  const data = generateChunkMesh(cx, cz, res ?? CHUNK_RES, terrainMapById(mapId));
   ctx.postMessage(
     {
       id,
