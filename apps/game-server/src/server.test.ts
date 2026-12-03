@@ -7,7 +7,13 @@ import {
   type ClientMessage,
   type ServerMessage,
 } from "@afd/net-protocol";
-import { apiAuthenticator, devAuthenticator, type Authenticator } from "./auth";
+import { Aircraft } from "@afd/shared-types";
+import {
+  apiAuthenticator,
+  devAuthenticator,
+  parseOwnedAircraft,
+  type Authenticator,
+} from "./auth";
 import { startGameServer, type GameServerHandle } from "./server";
 
 const ORIGINS = /^https?:\/\/localhost(:\d+)?$/;
@@ -164,7 +170,13 @@ describe("game server", () => {
     const fakeFetch = (async (_url: string, init?: RequestInit) => {
       const auth = new Headers(init?.headers).get("Authorization");
       if (auth === "Bearer good") {
-        return new Response(JSON.stringify({ playerId: "p-123", callsign: "REAL" }));
+        return new Response(
+          JSON.stringify({
+            playerId: "p-123",
+            callsign: "REAL",
+            aircraft: [{ aircraftId: "f22" }],
+          }),
+        );
       }
       return new Response("{}", { status: 401 });
     }) as typeof fetch;
@@ -186,5 +198,51 @@ describe("game server", () => {
     second.send(hello("good"));
     await second.next("welcome");
     expect(await first.closed).toBe(4002);
+  });
+
+  describe("loadout check", () => {
+    const fleetFetch = (aircraft: Array<{ aircraftId: string }>) =>
+      (async (_url: string, init?: RequestInit) => {
+        const auth = new Headers(init?.headers).get("Authorization");
+        if (auth !== "Bearer good") return new Response("{}", { status: 401 });
+        return new Response(JSON.stringify({ playerId: "p-fleet", callsign: "FLEET", aircraft }));
+      }) as typeof fetch;
+
+    const loadoutHello = (over: Partial<Extract<ClientMessage, { t: "hello" }>>): ClientMessage => ({
+      ...(hello("good") as Extract<ClientMessage, { t: "hello" }>),
+      ...over,
+    });
+
+    it("refuses a jet the player does not own (4003 + error loadout)", async () => {
+      await boot(apiAuthenticator("http://api.test", fleetFetch([{ aircraftId: "f22" }])));
+      const c = await connect();
+      c.send(loadoutHello({ aircraft: 1 })); // F-15 is not in the fleet
+      expect((await c.next("error")).code).toBe("loadout");
+      expect(await c.closed).toBe(4003);
+    });
+
+    it("refuses a weapon that does not fit the jet", async () => {
+      await boot(apiAuthenticator("http://api.test", fleetFetch([{ aircraftId: "f22" }])));
+      const c = await connect();
+      c.send(loadoutHello({ agWeaponId: "jdam-b" })); // JDAM-B is B-2/F-15/F-35 only
+      expect((await c.next("error")).code).toBe("loadout");
+      expect(await c.closed).toBe(4003);
+    });
+
+    it("accepts an owned jet with fitting weapons and an empty weapon slot", async () => {
+      await boot(apiAuthenticator("http://api.test", fleetFetch([{ aircraftId: "f22" }])));
+      const c = await connect();
+      c.send(loadoutHello({ aaWeaponId: "", agWeaponId: "jdam" }));
+      expect((await c.next("welcome")).id).toBe("p-fleet");
+    });
+  });
+});
+
+describe("parseOwnedAircraft", () => {
+  it("maps /me aircraft ids to Aircraft values and drops unknown ids", () => {
+    expect(parseOwnedAircraft([{ aircraftId: "f22" }, { aircraftId: "nope" }, {}])).toEqual([
+      Aircraft.F22_RAPTOR,
+    ]);
+    expect(parseOwnedAircraft(undefined)).toEqual([]);
   });
 });

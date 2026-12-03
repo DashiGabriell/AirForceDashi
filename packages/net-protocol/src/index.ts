@@ -149,7 +149,9 @@ export type ErrorCode =
   | "room_not_found"
   | "room_full"
   | "bad_message"
-  | "not_in_room";
+  | "not_in_room"
+  /** hello pediu um jato que o jogador não tem, ou arma incompatível com o jato. */
+  | "loadout";
 
 export type ServerMessage =
   | { t: "welcome"; id: PlayerId; simHz: number }

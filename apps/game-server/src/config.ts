@@ -10,11 +10,15 @@ export interface ServerConfig {
 }
 
 /**
- * Same origins the VPS Caddy already allows for the n8n webhooks:
- * localhost / 127.0.0.1 on any port, and *.vercel.app over https.
+ * Browser origins that may open a socket: localhost on any port, the production
+ * site, and this project's Vercel previews only (no generic *.vercel.app, which
+ * would let any Vercel site on the internet connect). Overridable with
+ * ALLOWED_ORIGINS in the VPS .env.
  */
-const DEFAULT_ORIGINS =
-  "^https?://(localhost|127\\.0\\.0\\.1)(:\\d+)?$|^https://([a-z0-9-]+\\.)?vercel\\.app$";
+export const DEFAULT_ORIGINS =
+  "^https?://(localhost|127\\.0\\.0\\.1)(:\\d+)?$" +
+  "|^https://airforcedashi\\.vercel\\.app$" +
+  "|^https://airforcedashi-[a-z0-9-]+-gabriells-projects-e500fc5c\\.vercel\\.app$";
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const production = env.NODE_ENV === "production";

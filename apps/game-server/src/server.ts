@@ -11,7 +11,9 @@ import {
   type ErrorCode,
   type ServerMessage,
 } from "@afd/net-protocol";
-import type { Authenticator } from "./auth";
+import { isWeaponCompatible } from "@afd/game-core";
+import type { Aircraft } from "@afd/shared-types";
+import type { Authenticator, Identity } from "./auth";
 import { Lobby } from "./lobby";
 import type { Peer, Room } from "./room";
 
@@ -47,6 +49,21 @@ interface Conn {
   strikes: number;
   windowStart: number;
   windowCount: number;
+}
+
+/**
+ * The jet must be one the player owns, and each weapon must be one that fits
+ * that jet. An empty weapon id means "none" and is always allowed.
+ */
+export function loadoutAllowed(
+  who: Identity,
+  hello: { aircraft: number; aaWeaponId: string; agWeaponId: string },
+): boolean {
+  if (!who.aircraft.includes(hello.aircraft)) return false;
+  const aircraft = hello.aircraft as Aircraft;
+  if (hello.aaWeaponId && !isWeaponCompatible(hello.aaWeaponId, aircraft, "aa")) return false;
+  if (hello.agWeaponId && !isWeaponCompatible(hello.agWeaponId, aircraft, "ag")) return false;
+  return true;
 }
 
 export async function startGameServer(opts: GameServerOptions): Promise<GameServerHandle> {
@@ -110,6 +127,13 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
       if (!who) {
         fail(c, "auth");
         c.ws.close(4001, "auth");
+        return;
+      }
+      // The client picks the jet and weapons; the server only flies what the player owns.
+      if (!loadoutAllowed(who, msg)) {
+        log("loadout_refused", { player: who.playerId, aircraft: msg.aircraft });
+        fail(c, "loadout");
+        c.ws.close(4003, "loadout");
         return;
       }
       const prev = byPlayer.get(who.playerId);

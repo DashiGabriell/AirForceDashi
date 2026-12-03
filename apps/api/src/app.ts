@@ -476,10 +476,13 @@ function corsOriginAllow(origin: string): string | undefined {
   ]);
   if (!origin) return origin;
   if (allow.has(origin)) return origin;
-  // Previews / produção Vercel (mesmo projeto ou branch deploys).
-  if (/^https:\/\/[\w.-]+\.vercel\.app$/i.test(origin)) return origin;
+  // Produção e previews deste projeto (não qualquer *.vercel.app).
+  if (ALLOWED_VERCEL_ORIGIN.test(origin)) return origin;
   return undefined;
 }
+
+const ALLOWED_VERCEL_ORIGIN =
+  /^https:\/\/(airforcedashi\.vercel\.app|airforcedashi-[a-z0-9-]+-gabriells-projects-e500fc5c\.vercel\.app)$/i;
 
 function clientIp(req: Request): string {
   const fwd = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
