@@ -1,19 +1,29 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { LocalProgress } from "@afd/game-core";
+import {
+  DC_PACKS,
+  ITEM_CATALOG,
+  PASS_OFFERS,
+  PREMIUM_CATALOG,
+  SEASON_LEVELS,
+} from "@afd/economy";
 import {
   fetchPremiumShop,
   fetchShop,
   purchaseItemApi,
+  purchasePremiumApi,
   stubBuyPass,
   stubCheckoutDc,
   type DcPack,
   type PassOffer,
+  type PremiumItem,
   type ShopItem,
 } from "./api/economyClient";
 import type { HubId } from "./HubNav";
 import { MenuTop } from "./MenuTop";
 
 type Tab = "credits" | "premium" | "pass";
+type KindFilter = "all" | "skin" | "emblem" | "decal" | "frame";
 
 interface Props {
   progress: LocalProgress;
@@ -25,20 +35,133 @@ interface Props {
   onOpenSeason?: () => void;
 }
 
-/** Catálogo visual idêntico a reestilo/telas/loja.html */
-const CREDIT_CARDS = [
-  { name: "PAINT · LAKE DUSK", meta: "800 CR · Common" },
-  { name: "EMBLEM · WING", meta: "1.200 CR · Rare" },
-  { name: "FRAME · SIGNAL", meta: "2.000 CR · Epic" },
-  { name: "PACK · PILOT STARTER", meta: "3.500 CR · Bundle" },
-] as const;
+/** Compra aguardando confirmação no diálogo. */
+type Pending =
+  | { kind: "item"; item: ShopItem }
+  | { kind: "premium"; item: PremiumItem }
+  | { kind: "pack"; pack: DcPack }
+  | { kind: "pass"; offer: PassOffer };
 
-const PREMIUM_CARDS = [
-  { name: "DC · 500", meta: "R$ 14,90", on: true },
-  { name: "DC · 1200", meta: "R$ 29,90", on: false },
-  { name: "STARTER PACK", meta: "DC + skins · R$ 19,90", on: false },
-  { name: "SEASONAL PACK", meta: "cosméticos · R$ 34,90", on: false },
-] as const;
+const fmt = (n: number) => n.toLocaleString("pt-BR");
+const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+const KIND_LABEL: Record<string, string> = {
+  skin: "Pintura",
+  emblem: "Emblema",
+  decal: "Decalque",
+  frame: "Moldura",
+  effect: "Efeito",
+};
+const RARITY_LABEL: Record<string, string> = {
+  common: "Comum",
+  rare: "Raro",
+  epic: "Épico",
+  legendary: "Lendário",
+};
+
+/** Tipo do cosmético premium pelo prefixo do id (fx_, skin_, frame_, pack_). */
+function premiumKind(id: string): string {
+  if (id.startsWith("fx_")) return "effect";
+  if (id.startsWith("skin_")) return "skin";
+  if (id.startsWith("frame_")) return "frame";
+  return "emblem";
+}
+
+/* ------------------------------------------------------------------ */
+/* Ícones                                                              */
+/* ------------------------------------------------------------------ */
+
+const ICO: Record<string, string> = {
+  skin: "M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2zM6.5 12a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z",
+  emblem: "M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5zm0 4 1.6 3.3 3.6.5-2.6 2.5.6 3.6L12 14.2l-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z",
+  decal: "M4 4h10l6 6v10H4zm9 1.5V11h5.5zM7 14h10v2H7zm0 3h7v2H7z",
+  frame: "M3 3h18v18H3zm3 3v12h12V6zm2 2h8v8H8z",
+  effect: "M13 2 4 14h6l-1 8 9-12h-6z",
+  check: "m9.5 16.2-4.2-4.2-1.4 1.4 5.6 5.6 11-11-1.4-1.4z",
+  shield: "M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5zm-1 13.5-3.5-3.5 1.4-1.4 2.1 2.1 4.6-4.6 1.4 1.4z",
+  info: "M11 10h2v8h-2zm0-4h2v2h-2z",
+};
+
+function Ico({ d }: { d: string }) {
+  return (
+    <svg className="hg-ico" viewBox="0 0 24 24" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  );
+}
+
+function Cur({ c }: { c: "cr" | "dc" }) {
+  return <img className="car-cr" src={`/ui/currency/icon_${c}.png`} alt="" />;
+}
+
+function SectionHead({ kicker, title, aside }: { kicker: string; title: string; aside?: ReactNode }) {
+  return (
+    <header className="car-head">
+      <div>
+        <p className="car-head__kicker">{kicker}</p>
+        <h2 className="car-head__title">{title}</h2>
+      </div>
+      {aside ? <div className="car-head__aside">{aside}</div> : null}
+    </header>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Card de cosmético                                                   */
+/* ------------------------------------------------------------------ */
+
+function ItemCard({
+  name,
+  kind,
+  rarity,
+  price,
+  currency,
+  balance,
+  delay,
+  onBuy,
+}: {
+  name: string;
+  kind: string;
+  rarity: string;
+  price: number;
+  currency: "cr" | "dc";
+  balance: number;
+  delay: number;
+  onBuy: () => void;
+}) {
+  const short = balance < price;
+  return (
+    <article className={`shp-item r-${rarity}`} style={{ animationDelay: `${delay}ms` }}>
+      <div className="shp-item__art">
+        <span className="shp-item__glyph">
+          <Ico d={ICO[kind] ?? ICO.emblem!} />
+        </span>
+        <span className="shp-item__rarity">{RARITY_LABEL[rarity] ?? rarity}</span>
+      </div>
+      <div className="shp-item__body">
+        <span className="shp-item__kind">{KIND_LABEL[kind] ?? kind}</span>
+        <h3 className="shp-item__name">{name}</h3>
+      </div>
+      <button
+        type="button"
+        className={`shp-item__buy${short ? " is-short" : ""}`}
+        data-sfx="confirm"
+        onClick={onBuy}
+        aria-label={`Comprar ${name} por ${fmt(price)} ${currency === "cr" ? "créditos" : "Dashi Coins"}`}
+      >
+        <span className="shp-item__price">
+          <Cur c={currency} />
+          {fmt(price)}
+        </span>
+        <span className="shp-item__cta">{short ? `faltam ${fmt(price - balance)}` : "Comprar"}</span>
+      </button>
+    </article>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Loja                                                                */
+/* ------------------------------------------------------------------ */
 
 export function Shop({
   progress,
@@ -50,10 +173,14 @@ export function Shop({
   onOpenSeason,
 }: Props) {
   const [tab, setTab] = useState<Tab>("credits");
-  const [items, setItems] = useState<ShopItem[]>([]);
-  const [packs, setPacks] = useState<DcPack[]>([]);
-  const [passes, setPasses] = useState<PassOffer[]>([]);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [filter, setFilter] = useState<KindFilter>("all");
+  const [items, setItems] = useState<ShopItem[] | null>(null);
+  const [packs, setPacks] = useState<DcPack[] | null>(null);
+  const [premium, setPremium] = useState<PremiumItem[] | null>(null);
+  const [passes, setPasses] = useState<PassOffer[] | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -62,67 +189,106 @@ export function Shop({
         if (!cancelled) setItems(list);
       })
       .catch(() => {
-        /* visual catalog remains */
+        /* catálogo local */
       });
     fetchPremiumShop(apiToken)
       .then((data) => {
         if (cancelled) return;
         setPacks(data.packs);
+        setPremium(data.items);
         setPasses(data.passes);
       })
       .catch(() => {
-        /* optional */
+        /* catálogo local */
       });
     return () => {
       cancelled = true;
     };
   }, [apiToken]);
 
-  const buyCreditsByIndex = async (index: number) => {
-    const item = items[index];
-    if (!item || !apiToken) {
-      setMsg(apiToken ? "Item indisponível na API" : "Conecte a API para comprar");
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 4200);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+
+  useEffect(() => {
+    if (!pending) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === "Escape" && !busy) setPending(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pending, busy]);
+
+  // Sem API: o catálogo local do jogo, marcado como exemplo.
+  const offline = items === null || packs === null;
+  const shopItems: ShopItem[] = items ?? ITEM_CATALOG;
+  const dcPacks: DcPack[] = packs ?? DC_PACKS;
+  const premiumItems: PremiumItem[] = premium ?? PREMIUM_CATALOG;
+  const passOffers: PassOffer[] = passes ?? PASS_OFFERS;
+
+  const featured = [...shopItems].sort((a, b) => b.costCredits - a.costCredits)[0] ?? null;
+  const listed = shopItems.filter(
+    (i) => i.id !== featured?.id && (filter === "all" || i.kind === filter),
+  );
+
+  const regularPacks = dcPacks.filter((p) => !p.oneTime);
+  const oneTime = dcPacks.find((p) => p.oneTime && p.available !== false && !p.owned) ?? null;
+  const bestValueId = [...regularPacks].sort(
+    (a, b) => b.dashiCoins / b.priceBrl - a.dashiCoins / a.priceBrl,
+  )[0]?.id;
+  const popularId = regularPacks[Math.floor(regularPacks.length / 2)]?.id;
+  const minRate = Math.min(...regularPacks.map((p) => p.dashiCoins / p.priceBrl));
+
+  const ask = (p: Pending) => {
+    if (!apiToken) {
+      setToast({ ok: false, text: "Entre na sua conta para comprar" });
       return;
     }
+    setPending(p);
+  };
+
+  const confirm = async () => {
+    if (!pending || !apiToken) return;
+    setBusy(true);
     try {
-      const res = await purchaseItemApi(apiToken, item.id);
-      onProgress({ ...progress, credits: res.wallet.credits });
-      setMsg(`Comprado: ${item.name}`);
+      if (pending.kind === "item") {
+        const res = await purchaseItemApi(apiToken, pending.item.id);
+        onProgress({ ...progress, credits: res.wallet.credits });
+        setToast({ ok: true, text: `Comprado · ${pending.item.name}` });
+      } else if (pending.kind === "premium") {
+        const res = await purchasePremiumApi(apiToken, pending.item.id);
+        onDashiCoins(res.wallet.dashiCoins);
+        onProgress({ ...progress, credits: res.wallet.credits });
+        setToast({ ok: true, text: `Comprado · ${pending.item.name}` });
+      } else if (pending.kind === "pack") {
+        const res = await stubCheckoutDc(apiToken, pending.pack.id);
+        onDashiCoins(res.wallet.dashiCoins);
+        onProgress({ ...progress, credits: res.wallet.credits });
+        setToast({ ok: true, text: `+${fmt(res.creditedDc)} Dashi Coins` });
+      } else {
+        await stubBuyPass(apiToken, pending.offer.id);
+        setToast({ ok: true, text: `${pending.offer.name} desbloqueado` });
+        setPending(null);
+        onOpenSeason?.();
+        return;
+      }
+      setPending(null);
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : "falha na compra");
+      setToast({ ok: false, text: e instanceof Error ? e.message : "Falha na compra" });
+    } finally {
+      setBusy(false);
     }
   };
 
-  const buyPackByIndex = async (index: number) => {
-    const pack = packs[index];
-    if (!pack || !apiToken) {
-      setMsg("API offline");
-      return;
-    }
-    try {
-      const res = await stubCheckoutDc(apiToken, pack.id);
-      onDashiCoins(res.wallet.dashiCoins);
-      onProgress({ ...progress, credits: res.wallet.credits });
-      setMsg(`Stub checkout · +${res.creditedDc} DC`);
-    } catch (e) {
-      setMsg(e instanceof Error ? e.message : "falha no checkout");
-    }
-  };
+  const TABS: { id: Tab; label: string }[] = [
+    { id: "credits", label: "Créditos" },
+    { id: "premium", label: "Dashi Coins" },
+    { id: "pass", label: "Passe" },
+  ];
 
-  const buyPass = async () => {
-    const offer = passes[0];
-    if (!apiToken || !offer) {
-      onOpenSeason?.();
-      return;
-    }
-    try {
-      await stubBuyPass(apiToken, offer.id);
-      setMsg(`${offer.name} desbloqueado`);
-      onOpenSeason?.();
-    } catch (e) {
-      setMsg(e instanceof Error ? e.message : "falha no passe");
-    }
-  };
+  const demoTag = offline ? <span className="car-demo">Catálogo local</span> : null;
 
   return (
     <>
@@ -136,111 +302,410 @@ export function Shop({
         onNavigate={onNavigate}
       />
 
-      <main className="hub-shell">
+      <main className="hub-shell shop">
         <nav className="hub-side" aria-label="Loja">
-          <button
-            type="button"
-            className={`hub-side__item${tab === "credits" ? " is-on" : ""}`}
-            data-sfx="select"
-              onClick={() => setTab("credits")}
-          >
-            Credits
-          </button>
-          <button
-            type="button"
-            className={`hub-side__item${tab === "premium" ? " is-on" : ""}`}
-            data-sfx="select"
-              onClick={() => setTab("premium")}
-          >
-            Premium
-          </button>
-          <button
-            type="button"
-            className={`hub-side__item${tab === "pass" ? " is-on" : ""}`}
-            data-sfx="select"
-              onClick={() => setTab("pass")}
-          >
-            Passe
-          </button>
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={`hub-side__item${tab === t.id ? " is-on" : ""}`}
+              data-sfx="select"
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
         </nav>
 
         <section className="hub-main">
-          <div
-            className={`hub-panel${tab === "credits" ? " is-on" : ""}`}
-            hidden={tab !== "credits"}
-          >
-            <div className="shop__grid">
-              {CREDIT_CARDS.map((card, i) => (
-                <button
-                  key={card.name}
-                  type="button"
-                  className="hangar__card"
-                  data-sfx="select"
-              onClick={() => void buyCreditsByIndex(i)}
-                >
-                  <span className="hangar__name">{card.name}</span>
-                  <span className="hangar__meta">{card.meta}</span>
-                </button>
-              ))}
-            </div>
+          {/* ============================ CRÉDITOS ============================ */}
+          <div className={`hub-panel${tab === "credits" ? " is-on" : ""}`} hidden={tab !== "credits"}>
+            {tab === "credits" ? (
+              <div className="car-main">
+                <SectionHead
+                  kicker="Loja · Créditos"
+                  title="Arsenal visual"
+                  aside={
+                    <>
+                      {demoTag}
+                      <span className="shp-wallet">
+                        <Cur c="cr" />
+                        <strong>{fmt(progress.credits)}</strong>
+                        <small>disponíveis</small>
+                      </span>
+                    </>
+                  }
+                />
+
+                {featured ? (
+                  <article className="shp-feature">
+                    <div className="shp-feature__art" aria-hidden />
+                    <div className="shp-feature__body">
+                      <p className="shp-feature__kicker">
+                        <span className="shp-flag">Destaque</span>
+                        {RARITY_LABEL[featured.rarity] ?? featured.rarity} · {KIND_LABEL[featured.kind] ?? featured.kind}
+                      </p>
+                      <h3 className="shp-feature__name">{featured.name}</h3>
+                      <p className="shp-feature__copy">
+                        Visual completo para sua aeronave. Sem efeito em combate: o que conta lá em cima é a sua pilotagem.
+                      </p>
+                      <div className="shp-feature__row">
+                        <span className="shp-feature__price">
+                          <Cur c="cr" />
+                          {fmt(featured.costCredits)}
+                        </span>
+                        <button
+                          type="button"
+                          className="hg-cta"
+                          data-sfx="confirm"
+                          onClick={() => ask({ kind: "item", item: featured })}
+                        >
+                          Comprar
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                ) : null}
+
+                <div className="shp-bar">
+                  <p className="car-sub">Catálogo</p>
+                  <div className="hg-filter" role="tablist" aria-label="Filtrar catálogo">
+                    {(
+                      [
+                        ["all", "Todos"],
+                        ["skin", "Pinturas"],
+                        ["emblem", "Emblemas"],
+                        ["decal", "Decalques"],
+                        ["frame", "Molduras"],
+                      ] as const
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        role="tab"
+                        aria-selected={filter === id}
+                        className={`hg-filter__btn${filter === id ? " is-on" : ""}`}
+                        data-sfx="toggle"
+                        onClick={() => setFilter(id)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {listed.length === 0 ? (
+                  <p className="car-empty">Nada nesta categoria por enquanto.</p>
+                ) : (
+                  <div className="shp-grid">
+                    {listed.map((item, i) => (
+                      <ItemCard
+                        key={item.id}
+                        name={item.name}
+                        kind={item.kind}
+                        rarity={item.rarity}
+                        price={item.costCredits}
+                        currency="cr"
+                        balance={progress.credits}
+                        delay={Math.min(i, 10) * 40}
+                        onBuy={() => ask({ kind: "item", item })}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : null}
           </div>
 
-          <div
-            className={`hub-panel${tab === "premium" ? " is-on" : ""}`}
-            hidden={tab !== "premium"}
-          >
-            <p
-              className="hub__empty tag tag--ok"
-              style={{ display: "inline-flex", marginBottom: 12 }}
-            >
-              Sem pay-to-win
-            </p>
-            <div className="shop__grid">
-              {PREMIUM_CARDS.map((card, i) => (
-                <button
-                  key={card.name}
-                  type="button"
-                  className={`hangar__card${card.on ? " hangar__card--on" : ""}`}
-                  data-sfx="select"
-              onClick={() => void buyPackByIndex(i)}
-                >
-                  <span className="hangar__name">{card.name}</span>
-                  <span className="hangar__meta">{card.meta}</span>
-                </button>
-              ))}
-            </div>
+          {/* ============================ DASHI COINS ============================ */}
+          <div className={`hub-panel${tab === "premium" ? " is-on" : ""}`} hidden={tab !== "premium"}>
+            {tab === "premium" ? (
+              <div className="car-main">
+                <SectionHead
+                  kicker="Loja · Premium"
+                  title="Dashi Coins"
+                  aside={
+                    <>
+                      {demoTag}
+                      <span className="shp-wallet shp-wallet--dc">
+                        <Cur c="dc" />
+                        <strong>{fmt(dashiCoins)}</strong>
+                        <small>DC</small>
+                      </span>
+                    </>
+                  }
+                />
+
+                <p className="shp-fair">
+                  <Ico d={ICO.shield!} />
+                  <span>
+                    <strong>Sem pay-to-win.</strong> Dashi Coins compram apenas visual: nenhum item altera o desempenho em
+                    combate.
+                  </span>
+                </p>
+
+                {oneTime ? (
+                  <article className="shp-once">
+                    <div className="shp-once__badge">Oferta única</div>
+                    <img className="shp-once__coin" src="/ui/currency/icon_dc.png" alt="" />
+                    <div className="shp-once__body">
+                      <h3 className="shp-once__name">{oneTime.name}</h3>
+                      <p className="shp-once__copy">
+                        {fmt(oneTime.dashiCoins)} Dashi Coins para começar · disponível uma vez por conta
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="hg-cta"
+                      data-sfx="confirm"
+                      onClick={() => ask({ kind: "pack", pack: oneTime })}
+                    >
+                      {brl(oneTime.priceBrl)}
+                    </button>
+                  </article>
+                ) : null}
+
+                <p className="car-sub">Pacotes</p>
+                <div className="shp-packs">
+                  {regularPacks.map((pack, i) => {
+                    const bonus = Math.round(((pack.dashiCoins / pack.priceBrl) / minRate - 1) * 100);
+                    const best = pack.id === bestValueId;
+                    const popular = pack.id === popularId && !best;
+                    return (
+                      <button
+                        key={pack.id}
+                        type="button"
+                        className={`shp-pack${best ? " is-best" : ""}${popular ? " is-popular" : ""}`}
+                        style={{ animationDelay: `${i * 60}ms`, ["--tier" as string]: i }}
+                        data-sfx="confirm"
+                        onClick={() => ask({ kind: "pack", pack })}
+                      >
+                        {best ? <span className="shp-pack__ribbon">Melhor valor</span> : null}
+                        {popular ? <span className="shp-pack__ribbon">Mais popular</span> : null}
+                        <span className="shp-pack__coins" aria-hidden>
+                          {Array.from({ length: Math.min(3, 1 + Math.floor(i / 2)) }, (_, k) => (
+                            <img key={k} src="/ui/currency/icon_dc.png" alt="" />
+                          ))}
+                        </span>
+                        <span className="shp-pack__amount">
+                          {fmt(pack.dashiCoins)}
+                          <small>DC</small>
+                        </span>
+                        <span className="shp-pack__bonus">{bonus > 0 ? `+${bonus}% de valor` : " "}</span>
+                        <span className="shp-pack__price">{brl(pack.priceBrl)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <p className="car-sub">Cosméticos premium</p>
+                <div className="shp-grid">
+                  {premiumItems.map((item, i) => (
+                    <ItemCard
+                      key={item.id}
+                      name={item.name}
+                      kind={premiumKind(item.id)}
+                      rarity={item.rarity}
+                      price={item.costDashiCoins}
+                      currency="dc"
+                      balance={dashiCoins}
+                      delay={Math.min(i, 10) * 40}
+                      onBuy={() => ask({ kind: "premium", item })}
+                    />
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </div>
 
-          <div
-            className={`hub-panel${tab === "pass" ? " is-on" : ""}`}
-            hidden={tab !== "pass"}
-          >
-            <p className="hub__sub">
-              Atalho — progressão completa na Carreira · Temporada
-            </p>
-            <div className="row wrap">
-              <button
-                type="button"
-                className="btn btn--primary"
-                data-sfx="confirm"
-              onClick={() => void buyPass()}
-              >
-                Premium Pass · R$ 24,90
-              </button>
-              <button
-                type="button"
-                className="btn btn--ghost"
-                data-sfx="select"
-              onClick={() => onOpenSeason?.()}
-              >
-                Abrir Temporada
-              </button>
-            </div>
-          </div>
+          {/* ============================ PASSE ============================ */}
+          <div className={`hub-panel${tab === "pass" ? " is-on" : ""}`} hidden={tab !== "pass"}>
+            {tab === "pass" ? (
+              <div className="car-main">
+                <SectionHead
+                  kicker="Loja · Temporada"
+                  title="Passe de Batalha"
+                  aside={
+                    <>
+                      {demoTag}
+                      <button type="button" className="hg-ghost" data-sfx="select" onClick={() => onOpenSeason?.()}>
+                        Abrir temporada
+                      </button>
+                    </>
+                  }
+                />
 
-          {msg ? <p className="hub__empty">{msg}</p> : null}
+                <section className="shp-pass">
+                  <div className="shp-pass__art" aria-hidden />
+                  <div className="shp-pass__intro">
+                    <p className="shp-feature__kicker">
+                      <span className="shp-flag">Temporada ativa</span>
+                      {SEASON_LEVELS} níveis
+                    </p>
+                    <h3 className="shp-pass__title">Domine o céu.<br />Leve tudo.</h3>
+                    <ul className="shp-perks">
+                      <li>
+                        <Ico d={ICO.check!} /> Trilha premium com {SEASON_LEVELS} recompensas exclusivas
+                      </li>
+                      <li>
+                        <Ico d={ICO.check!} /> Pinturas, emblemas e efeitos da temporada
+                      </li>
+                      <li>
+                        <Ico d={ICO.check!} /> Recompensas já conquistadas liberadas na hora
+                      </li>
+                      <li>
+                        <Ico d={ICO.check!} /> 100% cosmético · zero vantagem em combate
+                      </li>
+                    </ul>
+                  </div>
+                </section>
+
+                <div className="shp-offers">
+                  {passOffers.map((offer, i) => {
+                    const best = offer.bonusLevels > 0;
+                    return (
+                      <article
+                        key={offer.id}
+                        className={`shp-offer${best ? " is-best" : ""}`}
+                        style={{ animationDelay: `${120 + i * 80}ms` }}
+                      >
+                        {best ? <span className="shp-pack__ribbon">Melhor oferta</span> : null}
+                        <p className="shp-offer__kicker">{best ? "Pacote completo" : "Essencial"}</p>
+                        <h3 className="shp-offer__name">{offer.name}</h3>
+                        <ul className="shp-offer__list">
+                          <li>Trilha premium completa</li>
+                          {best ? (
+                            <li className="is-plus">+{offer.bonusLevels} níveis na compra</li>
+                          ) : (
+                            <li className="is-dim">Sem níveis bônus</li>
+                          )}
+                        </ul>
+                        <div className="shp-offer__foot">
+                          <span className="shp-offer__price">{brl(offer.priceBrl)}</span>
+                          <button
+                            type="button"
+                            className={best ? "hg-cta" : "hg-ghost shp-offer__btn"}
+                            data-sfx="confirm"
+                            onClick={() => ask({ kind: "pass", offer })}
+                          >
+                            Comprar
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+          </div>
         </section>
       </main>
+
+      {toast ? (
+        <div className={`hg-toast${toast.ok ? " hg-toast--ok" : ""}`} role="status">
+          <Ico d={toast.ok ? ICO.check! : ICO.info!} />
+          {toast.text}
+        </div>
+      ) : null}
+
+      {/* ============================ CONFIRMAÇÃO ============================ */}
+      <div className="modal hg-modal" hidden={!pending}>
+        <div className="modal__backdrop" onClick={() => !busy && setPending(null)} aria-hidden />
+        {pending ? (
+          <div className="hg-dialog shp-confirm" role="dialog" aria-modal="true" aria-labelledby="shp-confirm-title">
+            <header className="hg-dialog__head">
+              <div>
+                <p className="car-head__kicker">Confirmar compra</p>
+                <h3 id="shp-confirm-title" className="hg-dialog__title">
+                  {pending.kind === "item" || pending.kind === "premium"
+                    ? pending.item.name
+                    : pending.kind === "pack"
+                      ? pending.pack.name
+                      : pending.offer.name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                className="hg-x"
+                data-sfx="select"
+                aria-label="Cancelar"
+                disabled={busy}
+                onClick={() => setPending(null)}
+              >
+                ×
+              </button>
+            </header>
+            <dl className="shp-receipt">
+              {pending.kind === "item" ? (
+                <>
+                  <div>
+                    <dt>Preço</dt>
+                    <dd>
+                      <Cur c="cr" /> {fmt(pending.item.costCredits)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Saldo após</dt>
+                    <dd className={progress.credits < pending.item.costCredits ? "is-neg" : ""}>
+                      <Cur c="cr" /> {fmt(progress.credits - pending.item.costCredits)}
+                    </dd>
+                  </div>
+                </>
+              ) : pending.kind === "premium" ? (
+                <>
+                  <div>
+                    <dt>Preço</dt>
+                    <dd>
+                      <Cur c="dc" /> {fmt(pending.item.costDashiCoins)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Saldo após</dt>
+                    <dd className={dashiCoins < pending.item.costDashiCoins ? "is-neg" : ""}>
+                      <Cur c="dc" /> {fmt(dashiCoins - pending.item.costDashiCoins)}
+                    </dd>
+                  </div>
+                </>
+              ) : pending.kind === "pack" ? (
+                <>
+                  <div>
+                    <dt>Você recebe</dt>
+                    <dd>
+                      <Cur c="dc" /> {fmt(pending.pack.dashiCoins)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Valor</dt>
+                    <dd>{brl(pending.pack.priceBrl)}</dd>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <dt>Inclui</dt>
+                    <dd>
+                      Trilha premium{pending.offer.bonusLevels > 0 ? ` + ${pending.offer.bonusLevels} níveis` : ""}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Valor</dt>
+                    <dd>{brl(pending.offer.priceBrl)}</dd>
+                  </div>
+                </>
+              )}
+            </dl>
+            <p className="shp-confirm__note">Itens cosméticos · sem efeito em combate</p>
+            <footer className="hg-info__foot">
+              <button type="button" className="hg-ghost" data-sfx="select" disabled={busy} onClick={() => setPending(null)}>
+                Cancelar
+              </button>
+              <button type="button" className="hg-cta" data-sfx="confirm" disabled={busy} onClick={() => void confirm()}>
+                {busy ? "Processando…" : "Confirmar"}
+              </button>
+            </footer>
+          </div>
+        ) : null}
+      </div>
     </>
   );
 }
