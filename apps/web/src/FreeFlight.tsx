@@ -289,8 +289,8 @@ export function FreeFlight({
     <div className="shell">
       <canvas ref={canvasRef} className="boot-canvas flight-canvas" />
       {booting && <FlightBoot progress={bootProgress} />}
-      <PerfHud snap={perf} />
-      {net ? <div className="net-hud">{netInfo}</div> : null}
+      {/* Diagnóstico de rede junto do FPS (F3), fora do HUD do jogador. */}
+      <PerfHud snap={perf} extra={net ? netInfo : null} />
       {net && matchHud ? <MatchHud hud={matchHud} /> : null}
       <FlightHud
         telemetry={telemetry}
@@ -304,6 +304,7 @@ export function FreeFlight({
         avatarId={avatarId}
         soundOn={settings.masterVolume > 0.01}
         hudOpacity={settings.hudOpacity}
+        versus={!!net}
         missilesReady={missilesReady}
         missilesMax={missilesMax}
         missileRearm={missileRearm}

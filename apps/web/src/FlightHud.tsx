@@ -33,6 +33,7 @@ import type {
 } from "@afd/game-render";
 import type { CSSProperties } from "react";
 import { CockpitOverlay } from "./CockpitOverlay";
+import { HudKillConfirm } from "./HudKillConfirm";
 import { TargetMarkers } from "./net/TargetMarkers";
 
 const ALT_WARN_LABEL: Record<Exclude<AltWarnLevel, "none">, string> = {
@@ -88,6 +89,8 @@ interface Props {
   obstacle?: "none" | "caution" | "warning";
   /** Config → Gameplay → Opacidade do HUD (40–100). Alertas ficam sempre opacos. */
   hudOpacity?: number;
+  /** TvT: o placar ocupa o topo (rumo desce, relógio do dia e local saem). */
+  versus?: boolean;
 }
 
 const PLACE_KIND_LABEL: Record<PlaceOfInterest["kind"], string> = {
@@ -370,6 +373,17 @@ function TimeChip({
   );
 }
 
+/** Barra fina de progresso do objetivo (feito / total). */
+function StripBar({ done, total }: { done: number; total: number }) {
+  if (total <= 0) return null;
+  const pct = clamp(done / total, 0, 1) * 100;
+  return (
+    <div className="fhud__strip-bar" aria-hidden>
+      <i style={{ width: `${pct.toFixed(1)}%` }} />
+    </div>
+  );
+}
+
 function CheckpointStrip({ cp }: { cp: CheckpointState }) {
   const total = Math.max(cp.ringTotal, 1);
   const done = clamp(cp.ringIndex, 0, total);
@@ -405,6 +419,7 @@ function AntidroneStrip({ ad }: { ad: AntiDroneState }) {
             {ad.kills.toLocaleString("pt-BR")}
           </span>
         </div>
+        <StripBar done={ad.kills} total={ad.total} />
       </div>
     </div>
   );
@@ -424,9 +439,16 @@ function AntidroneStack({
         <span>SEQUÊNCIA</span>
         <strong>{streak}</strong>
       </div>
-      <div className="fhud__ad-stat">
+      <div
+        className={`fhud__ad-stat${
+          ad.maxLeaks > 0 && ad.leaks >= ad.maxLeaks - 1 ? " is-hot" : ""
+        }`}
+      >
         <span>ESCAPARAM</span>
-        <strong>{ad.leaks}</strong>
+        <strong>
+          {ad.leaks}
+          {ad.maxLeaks > 0 ? `/${ad.maxLeaks}` : ""}
+        </strong>
       </div>
       {missilesReady <= 0 ? (
         <div className="fhud__ad-stat is-hot">
@@ -447,6 +469,7 @@ function AttackStrip({ at }: { at: AttackState }) {
         <div className="fhud__strip-title">
           ALVOS {at.destroyed} / {at.total}
         </div>
+        <StripBar done={at.destroyed} total={at.total} />
       </div>
     </div>
   );
@@ -468,6 +491,7 @@ function TargetPracticeStrip({ tp }: { tp: TargetPracticeState }) {
         <div className="fhud__strip-title">
           {tp.name} · {tp.kills}/{tp.total}
         </div>
+        <StripBar done={tp.kills} total={tp.total} />
       </div>
     </div>
   );
@@ -1469,6 +1493,7 @@ export function FlightHud({
   edgeWarn,
   obstacle,
   hudOpacity,
+  versus = false,
 }: Props) {
   if (!telemetry || paused) return null;
 
@@ -1513,12 +1538,19 @@ export function FlightHud({
   const hudOp = clamp(hudOpacity ?? 100, 40, 100) / 100;
   const hasTop = !!(cpLive || adLive || atLive || tpLive);
   const alert = pickHudAlert(telemetry.altWarn, rwrLevel, obstacle, edgeWarn);
+  const kill = atLive
+    ? { mode: "at", count: attack.destroyed, label: "ALVO DESTRUÍDO" }
+    : adLive
+      ? { mode: "ad", count: antidrone.kills, label: "DRONE ABATIDO" }
+      : tpLive
+        ? { mode: "tp", count: targetPractice.kills, label: "ALVO ATINGIDO" }
+        : null;
 
   return (
     <div
       className={`fhud${missionMode ? " fhud--mission" : ""}${
         adLive ? " fhud--ad" : ""
-      }${cockpit ? " fhud--cockpit" : ""}`}
+      }${cockpit ? " fhud--cockpit" : ""}${versus ? " fhud--versus" : ""}`}
       style={{ "--hud-op": String(hudOp) } as CSSProperties}
       aria-hidden
     >
@@ -1556,7 +1588,7 @@ export function FlightHud({
       ) : null}
 
       {/* Relógio do dia só no voo livre — numa missão é ruído. */}
-      {!missionMode && clockHour != null && clockPhase ? (
+      {!missionMode && !versus && clockHour != null && clockPhase ? (
         <div className={`fhud__tod fhud__tod--${clockPhase}`}>
           <span className="fhud__tod-clock">{formatGameClock(clockHour)}</span>
           <span className="fhud__tod-phase">{PHASE_LABEL[clockPhase]}</span>
@@ -1604,7 +1636,7 @@ export function FlightHud({
         </div>
       ) : null}
 
-      {!missionMode && place ? (
+      {!missionMode && !versus && place ? (
         <div className="fhud__place">
           <span className="fhud__place-kind">{PLACE_KIND_LABEL[place.kind] ?? place.kind}</span>
           {place.name}
@@ -1632,6 +1664,10 @@ export function FlightHud({
         </div>
       ) : null}
       {alert?.crit ? <div className="fhud__vignette" /> : null}
+
+      {kill ? (
+        <HudKillConfirm key={kill.mode} count={kill.count} label={kill.label} />
+      ) : null}
 
       {jet && cpLive ? (
         <MissionRadar

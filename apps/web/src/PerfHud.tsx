@@ -3,6 +3,8 @@ import type { PerfSnapshot } from "@afd/shared-types";
 
 interface Props {
   snap: PerfSnapshot | null;
+  /** Linha extra (ex.: diagnóstico de rede no TvT). */
+  extra?: string | null;
 }
 
 /** Painel de desempenho: escondido no jogo normal, F3 liga/desliga (lembra a escolha). */
@@ -16,7 +18,7 @@ function readPerfPref(): boolean {
   }
 }
 
-export function PerfHud({ snap }: Props) {
+export function PerfHud({ snap, extra = null }: Props) {
   const [on, setOn] = useState(readPerfPref);
 
   useEffect(() => {
@@ -55,5 +57,6 @@ export function PerfHud({ snap }: Props) {
     const d = snap.vfxDropped ?? 0;
     lines.push(`vfx  p${p} b${b} d${d}`);
   }
+  if (extra) lines.push(`net  ${extra}`);
   return <div className="perf">{lines.join("\n")}</div>;
 }

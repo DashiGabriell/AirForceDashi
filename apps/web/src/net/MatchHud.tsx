@@ -1,6 +1,6 @@
+import { useEffect, useRef, useState } from "react";
 import type { KillWeapon, NetCombatHud, NetKillFeedEntry } from "@afd/game-render";
-
-const TEAM_NAME = ["BLUE", "RED"] as const;
+import { HudKillConfirm } from "../HudKillConfirm";
 
 function clock(sec: number): string {
   const s = Math.max(0, Math.ceil(sec));
@@ -70,38 +70,72 @@ function KillFeedRow({ f }: { f: NetKillFeedEntry }) {
   );
 }
 
+/** Flash vermelho ao levar dano (ms). */
+const HURT_MS = 520;
+/** Casco abaixo disso: bordas vermelhas fixas. */
+const LOW_HP = 30;
+
 /** TvT overlay: score and clock, own health, kill feed, shot-down screen. */
 export function MatchHud({ hud }: { hud: NetCombatHud }) {
   const mine = hud.myTeam === 1 ? 1 : 0;
   const theirs = mine === 0 ? 1 : 0;
-  const hp = Math.round(hud.health * 100);
+  const hp = Math.round(clamp01(hud.health) * 100);
+
+  // Dano: compara com o casco anterior (o pai re-renderiza a cada quadro).
+  const prevHealth = useRef(hud.health);
+  const [hurtAt, setHurtAt] = useState(-Infinity);
+  useEffect(() => {
+    if (hud.health < prevHealth.current - 0.001 && !hud.dead) setHurtAt(performance.now());
+    prevHealth.current = hud.health;
+  }, [hud.health, hud.dead]);
+  const hurt = performance.now() - hurtAt < HURT_MS;
+
+  // Tempo total do retorno = maior valor visto desde que caiu (anel).
+  const respawnMax = useRef(0);
+  respawnMax.current = hud.dead ? Math.max(respawnMax.current, hud.respawn) : 0;
+  const respawnLeft = Math.max(0, Math.ceil(hud.respawn));
+  const respawnFrac =
+    respawnMax.current > 0 ? clamp01(1 - hud.respawn / respawnMax.current) : 0;
+
+  const myKill = hud.feed.find((f) => f.mine && !f.died) ?? null;
+  const myDeath = hud.feed.find((f) => f.died) ?? null;
+
   return (
     <>
       <div className="match-hud" aria-live="polite">
-        <span
-          className={`match-hud__team match-hud__team--${mine === 0 ? "blue" : "red"}`}
-        >
-          {TEAM_NAME[mine]} {hud.score[mine]}
-        </span>
+        <TeamScore team={mine} score={hud.score[mine]} mine />
         <span className="match-hud__clock">{clock(hud.timeLeft)}</span>
-        <span
-          className={`match-hud__team match-hud__team--${theirs === 0 ? "blue" : "red"}`}
-        >
-          {hud.score[theirs]} {TEAM_NAME[theirs]}
-        </span>
+        <TeamScore team={theirs} score={hud.score[theirs]} />
       </div>
-      <div className="match-hud__self">
+
+      <div className={`match-hud__self${hp <= LOW_HP ? " is-low" : ""}`}>
+        <div className="match-hud__self-head">
+          <span>CASCO</span>
+          <strong>{hp}%</strong>
+        </div>
         <span className={`match-hud__hp${hp <= 50 ? " is-low" : ""}`}>
           <span className="match-hud__hp-bar" style={{ width: `${hp}%` }} />
-          <span className="match-hud__hp-text">CASCO {hp}%</span>
         </span>
-        <span>
-          K {hud.kills} · D {hud.deaths}
-        </span>
-        {hud.protectedNow ? (
-          <span className="match-hud__shield">PROTEGIDO</span>
-        ) : null}
+        <div className="match-hud__kd">
+          <span>
+            ABATES <b>{hud.kills}</b>
+          </span>
+          <span>
+            QUEDAS <b>{hud.deaths}</b>
+          </span>
+          {hud.protectedNow ? <span className="match-hud__shield">PROTEGIDO</span> : null}
+        </div>
       </div>
+
+      {hurt ? <div className="match-hud__hurt" key={hurtAt} /> : null}
+      {!hud.dead && hp <= LOW_HP ? <div className="match-hud__lowhp" /> : null}
+
+      <HudKillConfirm
+        count={hud.kills}
+        label="INIMIGO ABATIDO"
+        detail={myKill ? myKill.victim : null}
+      />
+
       {hud.feed.length ? (
         <ul className="kill-feed">
           {hud.feed.map((f) => (
@@ -109,13 +143,66 @@ export function MatchHud({ hud }: { hud: NetCombatHud }) {
           ))}
         </ul>
       ) : null}
+
       {hud.dead ? (
-        <div className="match-hud__down">
-          <p className="match-hud__down-title">ABATIDO</p>
-          {hud.killedBy ? <p>por {hud.killedBy}</p> : null}
-          <p>Retorno em {Math.max(0, Math.ceil(hud.respawn))} s</p>
-        </div>
+        <>
+          <div className="match-hud__veil" />
+          <div className="match-hud__down match-hud__down--dead">
+            <p className="match-hud__down-kicker">VOCÊ FOI</p>
+            <p className="match-hud__down-title">ABATIDO</p>
+            {hud.killedBy ? (
+              <p className="match-hud__down-by">
+                por <b>{hud.killedBy}</b>
+                {myDeath ? (
+                  <span className="match-hud__down-weapon">
+                    <WeaponIcon weapon={myDeath.weapon} />
+                    {WEAPON_LABEL[myDeath.weapon]}
+                  </span>
+                ) : null}
+              </p>
+            ) : (
+              <p className="match-hud__down-by">queda</p>
+            )}
+            <div className="match-hud__respawn" aria-label={`Retorno em ${respawnLeft} segundos`}>
+              <svg viewBox="0 0 64 64" aria-hidden="true">
+                <circle cx="32" cy="32" r="28" className="match-hud__respawn-track" />
+                <circle
+                  cx="32"
+                  cy="32"
+                  r="28"
+                  className="match-hud__respawn-fill"
+                  pathLength={100}
+                  strokeDasharray={`${(respawnFrac * 100).toFixed(1)} 100`}
+                  transform="rotate(-90 32 32)"
+                />
+              </svg>
+              <span>{respawnLeft}</span>
+            </div>
+            <p className="match-hud__down-hint">RETORNO EM {respawnLeft} s</p>
+          </div>
+        </>
       ) : null}
     </>
+  );
+}
+
+function clamp01(v: number): number {
+  return Math.min(1, Math.max(0, v));
+}
+
+const TEAM_LABEL = ["AZUL", "VERMELHO"] as const;
+
+function TeamScore({ team, score, mine = false }: { team: number; score: number; mine?: boolean }) {
+  const color = team === 0 ? "blue" : "red";
+  return (
+    <span
+      className={`match-hud__side match-hud__side--${color}${mine ? " is-mine" : ""}`}
+    >
+      <span className="match-hud__side-name">
+        {TEAM_LABEL[team === 1 ? 1 : 0]}
+        {mine ? <em>SUA EQUIPE</em> : null}
+      </span>
+      <strong className="match-hud__side-score">{score}</strong>
+    </span>
   );
 }
