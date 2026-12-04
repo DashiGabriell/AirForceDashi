@@ -147,6 +147,42 @@ export function rollOperations(
   return out;
 }
 
+/**
+ * Substituta para uma missão trocada: sorteada por peso entre as candidatas do
+ * mesmo tipo que não estão em `exclude` (determinística pela `seed`). Null se
+ * o pool não tiver alternativa.
+ */
+export function pickSwapOperation(
+  catalog: LiveOpsCatalog,
+  kind: OperationKind,
+  exclude: readonly string[],
+  seed: string,
+  now = new Date(),
+): RolledOperation | null {
+  const t = now.getTime();
+  const pool = catalog.missionPool
+    .filter(
+      (m) =>
+        m.kind === kind &&
+        !m.isBonus &&
+        m.weight > 0 &&
+        !exclude.includes(m.id) &&
+        inWindow(m.startsAt, m.endsAt, t),
+    )
+    .sort((a, b) => a.id.localeCompare(b.id));
+  if (!pool.length) return null;
+  const total = pool.reduce((s, m) => s + m.weight, 0);
+  let r = seededRandom(seed)() * total;
+  const hit = pool.find((m) => (r -= m.weight) < 0) ?? pool[pool.length - 1]!;
+  return toOperation(hit);
+}
+
+/** A definição de uma missão do pool pelo id (ou null). */
+export function poolOperation(catalog: LiveOpsCatalog, id: string): RolledOperation | null {
+  const m = catalog.missionPool.find((x) => x.id === id && !x.isBonus);
+  return m ? toOperation(m) : null;
+}
+
 function toOperation(m: MissionPoolEntry): RolledOperation {
   return {
     id: m.id,

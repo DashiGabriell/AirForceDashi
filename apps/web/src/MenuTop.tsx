@@ -1,6 +1,7 @@
 import { avatarPublicPath, clampAvatarId } from "@afd/game-core";
 import type { HubId } from "./HubNav";
 import { Envelope } from "./MailPanel";
+import { CalendarIcon } from "./DailyLoginPanel";
 import { Flare, boostLabel } from "./EventsPanel";
 import type { LiveEventChip } from "./api/economyClient";
 
@@ -36,6 +37,8 @@ interface Props {
   /** Eventos ao vivo: mostra o chip quando há algum. */
   liveEvents?: LiveEventChip[];
   onEvents?: (() => void) | undefined;
+  /** Prêmio de login de hoje ainda não resgatado: mostra o chip. */
+  onDailyLogin?: (() => void) | undefined;
 }
 
 export function MenuTop({
@@ -62,6 +65,7 @@ export function MenuTop({
   mailUnread = 0,
   liveEvents = [],
   onEvents,
+  onDailyLogin,
 }: Props) {
   const avatar = avatarPublicPath(clampAvatarId(avatarId));
   const rankLine = `${rank} · Lv ${Math.max(1, Math.floor(level))}`;
@@ -150,6 +154,18 @@ export function MenuTop({
             }}
           >
             {opsReady} {opsReady === 1 ? "missão" : "missões"}
+          </button>
+        ) : null}
+        {onDailyLogin ? (
+          <button
+            type="button"
+            className="dly-chip glitch-el"
+            data-sfx="select"
+            title="Prêmio diário disponível"
+            onClick={onDailyLogin}
+          >
+            <CalendarIcon />
+            <span className="dly-chip__label">Prêmio diário</span>
           </button>
         ) : null}
         {onEvents && liveEvents.length ? (

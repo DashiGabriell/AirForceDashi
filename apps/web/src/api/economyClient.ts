@@ -43,6 +43,8 @@ export interface ApiSnapshot {
   mail?: { unread: number; claimable: number };
   /** Eventos ao vivo (ausente em APIs antigas). */
   events?: LiveEventChip[];
+  /** Login diário, 1ª vitória e trocas (ausente em APIs antigas). */
+  daily?: DailyView;
   /** Configurações salvas no perfil ({} = nunca salvou). */
   settings?: Record<string, string | number | boolean>;
 }
@@ -127,6 +129,8 @@ export interface OperationRow {
   claimable: boolean;
   resetsAt: string;
   isBonus?: boolean;
+  /** Pode ser trocada agora por outra do pool (ausente em APIs antigas). */
+  swappable?: boolean;
 }
 
 export interface MasteryRow {
@@ -436,6 +440,8 @@ export async function grantMatchReward(
   unlocks?: { checkpoint: number };
   /** Evento(s) que multiplicaram esta partida. */
   eventBoost?: { eventIds: string[] } & EventMultipliers;
+  /** Bônus da primeira vitória do dia (já incluído em `wallet`). */
+  firstWin?: { credits: number; xp: number };
 }> {
   return req("/rewards/grant", { method: "POST", body: JSON.stringify(body) }, token);
 }
@@ -732,4 +738,40 @@ export async function claimEventMissionApi(
     { method: "POST", body: JSON.stringify({ eventId, missionId }) },
     token,
   );
+}
+
+// ── Retorno diário ────────────────────────────────────────────────
+
+export interface DailyView {
+  login: {
+    /** 0..6: casa de hoje no ciclo de 7 dias. */
+    day: number;
+    claimable: boolean;
+    claimedToday: boolean;
+    calendar: MailRewardRow[][];
+  };
+  firstWin: { available: boolean; credits: number; xp: number };
+  swapsLeft: number;
+  resetsAt: string;
+}
+
+export async function fetchDaily(token: string): Promise<DailyView> {
+  return req("/daily", {}, token);
+}
+
+export async function claimDailyLoginApi(token: string): Promise<{
+  ok: true;
+  day: number;
+  granted: string[];
+  wallet: { credits: number; dashiCoins: number };
+  daily: DailyView;
+}> {
+  return req("/daily/login", { method: "POST" }, token);
+}
+
+export async function swapOperationApi(
+  token: string,
+  defId: string,
+): Promise<{ ok: true; from: string; to: string; operations: OperationRow[]; daily: DailyView }> {
+  return req("/operations/swap", { method: "POST", body: JSON.stringify({ defId }) }, token);
 }

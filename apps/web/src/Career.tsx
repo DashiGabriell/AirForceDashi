@@ -8,8 +8,10 @@ import {
   checkpointDef,
   parseCheckpointBoardKey,
 } from "@afd/shared-types";
+import "./daily.css";
 import {
   claimOperationApi,
+  swapOperationApi,
   fetchLeaderboard,
   fetchMe,
   fetchOperations,
@@ -191,10 +193,14 @@ function OpRow({
   op,
   delay,
   onClaim,
+  onSwap,
+  swapping,
 }: {
   op: OperationRow;
   delay: number;
   onClaim: (op: OperationRow) => void;
+  onSwap?: ((op: OperationRow) => void) | undefined;
+  swapping?: boolean;
 }) {
   const pct = Math.min(100, Math.round((op.progress / Math.max(1, op.target)) * 100));
   const state = op.claimed ? "claimed" : op.claimable ? "ready" : "active";
@@ -239,6 +245,26 @@ function OpRow({
         {op.rewardXp > 0 ? <span className="car-op__xp">+{fmt(op.rewardXp)} XP</span> : null}
       </span>
       <span className="car-op__action">
+        {op.swappable && onSwap ? (
+          <button
+            type="button"
+            className="car-swap"
+            data-sfx="select"
+            title="Trocar esta missão (1 troca grátis por dia)"
+            aria-label={`Trocar missão: ${op.title}`}
+            disabled={swapping}
+            onClick={() => onSwap(op)}
+          >
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden>
+              <path
+                d="M2.5 5.5h9l-2.5-2.5M13.5 10.5h-9l2.5 2.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+              />
+            </svg>
+          </button>
+        ) : null}
         {state === "ready" ? (
           <button type="button" className="car-claim" data-sfx="confirm" onClick={() => onClaim(op)}>
             Resgatar
@@ -258,11 +284,15 @@ function OpsCard({
   ops,
   now,
   onClaim,
+  onSwap,
+  swapping,
 }: {
   kind: "daily" | "weekly";
   ops: OperationRow[];
   now: number;
   onClaim: (op: OperationRow) => void;
+  onSwap?: ((op: OperationRow) => void) | undefined;
+  swapping?: boolean;
 }) {
   const resetsAt = ops[0] ? Date.parse(ops[0].resetsAt) : Number.NaN;
   const done = ops.filter((o) => o.complete).length;
@@ -292,7 +322,14 @@ function OpsCard({
       </div>
       <ul className="car-ops__list">
         {ops.map((op, i) => (
-          <OpRow key={op.id} op={op} delay={120 + i * 70} onClaim={onClaim} />
+          <OpRow
+            key={op.id}
+            op={op}
+            delay={120 + i * 70}
+            onClaim={onClaim}
+            onSwap={onSwap}
+            swapping={swapping ?? false}
+          />
         ))}
         {ops.length === 0 ? <li className="car-empty">Nenhuma operação disponível agora.</li> : null}
       </ul>
@@ -888,6 +925,22 @@ export function Career({
     }
   };
 
+  const [swapping, setSwapping] = useState(false);
+  const swap = async (op: OperationRow) => {
+    if (!apiToken || swapping) return;
+    setSwapping(true);
+    try {
+      const res = await swapOperationApi(apiToken, op.id);
+      setOps({ status: "ready", data: res.operations });
+      const next = res.operations.find((o) => o.id === res.to);
+      setMsg({ text: next ? `Missão trocada: ${next.title}` : "Missão trocada", ok: true });
+    } catch (e) {
+      setMsg({ text: e instanceof Error ? e.message : "Falha ao trocar", ok: false });
+    } finally {
+      setSwapping(false);
+    }
+  };
+
   const buyPass = async () => {
     const offer = season.status === "ready" ? season.data.offers[0] : undefined;
     if (!apiToken || !offer) {
@@ -959,6 +1012,8 @@ export function Career({
                       ops={list.filter((o) => o.kind === "daily")}
                       now={now}
                       onClaim={(o) => void claim(o)}
+                      onSwap={(o) => void swap(o)}
+                      swapping={swapping}
                     />
                     <OpsCard
                       kind="weekly"

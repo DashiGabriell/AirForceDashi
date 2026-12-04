@@ -40,6 +40,7 @@ export default defineConfig({
       "/season": "http://localhost:8787",
       "/mail": "http://localhost:8787",
       "/events": "http://localhost:8787",
+      "/daily": "http://localhost:8787",
       "/lobby": "http://localhost:8787",
     },
   },

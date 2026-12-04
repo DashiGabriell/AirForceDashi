@@ -18,6 +18,7 @@ import type { MailDef, PlayerMailState } from "@afd/economy";
 import {
   EconomyStore,
   sanitizeCatalog,
+  sanitizeDailyState,
   sanitizeEvents,
   sanitizeMail,
   sanitizeSettings,
@@ -223,6 +224,9 @@ export class SupabaseEconomyPersist {
       store.cpUnlocked.set(playerId, cpUnlocked);
     }
 
+    const daily = sanitizeDailyState(blob?.daily);
+    if (daily) store.daily.set(playerId, daily);
+
     const settings = sanitizeSettings(blob?.settings);
     if (settings) store.settings.set(playerId, settings);
 
@@ -390,6 +394,8 @@ export class SupabaseEconomyPersist {
       ...(store.cpUnlocked.has(playerId)
         ? { unlocks: { checkpoint: store.cpUnlocked.get(playerId) } }
         : {}),
+      // Idem: só depois da migration 20261204170000 (coluna daily).
+      ...(store.daily.has(playerId) ? { daily: store.daily.get(playerId) } : {}),
       updated_at: new Date().toISOString(),
     });
     if (bErr) throw new Error(`persist_blob: ${bErr.message}`);

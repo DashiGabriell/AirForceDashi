@@ -13,6 +13,7 @@ import type {
   TelemetryCounters,
   WalletTransaction,
 } from "./schemas";
+import type { PlayerDailyState } from "./daily";
 import type { MailDef, PlayerMailState } from "./mail";
 import type { PlayerSettingsBlob } from "./settings";
 import { levelFromXp, rankFromLevel } from "./xp";
@@ -43,6 +44,8 @@ export class EconomyStore {
   personalMail = new Map<string, MailDef[]>();
   /** playerId → maior nível de CheckPoint liberado (ver checkpointUnlocked). */
   cpUnlocked = new Map<string, number>();
+  /** playerId → login diário, primeira vitória e trocas de missão (daily.ts) */
+  daily = new Map<string, PlayerDailyState>();
   /** ids de cartas pessoais criadas nesta instância e ainda não gravadas. */
   pendingMailIds = new Set<string>();
   /** playerId → cartas lidas/resgatadas (broadcast e pessoais). */

@@ -558,6 +558,40 @@ export function createApiApp(
     }
   });
 
+  app.post("/operations/swap", async (c) => {
+    try {
+      const playerId = await resolvePlayer(c.req.header("Authorization"));
+      const body = await c.req.json().catch(() => null);
+      if (!body?.defId) return c.json({ error: "invalid_body" }, 400);
+      const result = eco.swapOperation(playerId, String(body.defId));
+      await afterWrite(playerId);
+      return c.json(result);
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
+  // ── Retorno diário ──
+  app.get("/daily", async (c) => {
+    try {
+      const playerId = await resolvePlayer(c.req.header("Authorization"));
+      return c.json(eco.getDaily(playerId));
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
+  app.post("/daily/login", async (c) => {
+    try {
+      const playerId = await resolvePlayer(c.req.header("Authorization"));
+      const result = eco.claimDailyLogin(playerId);
+      await afterWrite(playerId);
+      return c.json(result);
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
   app.get("/mastery", async (c) => {
     try {
       const playerId = await resolvePlayer(c.req.header("Authorization"));

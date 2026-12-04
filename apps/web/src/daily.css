@@ -1,0 +1,220 @@
+/* ==================================================================
+   RETORNO DIÁRIO — painel do prêmio de login (.dly, sobre a moldura
+   do correio), linha da 1ª vitória no card de operações e botão de
+   troca de missão na Carreira.
+   ================================================================== */
+
+.mbx__panel.dly {
+  width: min(760px, 100%);
+  height: auto;
+  max-height: calc(100vh - 48px);
+}
+
+.dly__body {
+  display: grid;
+  gap: 14px;
+  padding: 20px 22px 22px;
+  overflow-y: auto;
+}
+
+.dly__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dly__cell {
+  position: relative;
+  display: grid;
+  align-content: space-between;
+  gap: 12px;
+  min-height: 112px;
+  padding: 12px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--c-line, #3a3a3e);
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+}
+
+.dly__cell.is-big {
+  grid-column: span 2;
+  background:
+    linear-gradient(135deg, rgba(255, 140, 30, 0.14), transparent 60%),
+    rgba(0, 0, 0, 0.35);
+}
+
+.dly__cell.is-today {
+  border-color: var(--c-red-hot, #f22e29);
+  background:
+    linear-gradient(180deg, rgba(209, 30, 36, 0.22), rgba(209, 30, 36, 0.05)),
+    rgba(0, 0, 0, 0.35);
+  animation: dly-pulse 2.2s ease-in-out infinite;
+}
+
+.dly__cell.is-done {
+  opacity: 0.5;
+}
+
+@keyframes dly-pulse {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.18);
+  }
+}
+
+.dly__day {
+  font: 700 0.62rem/1 var(--font-mono, monospace);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--c-grey, #8c8c93);
+}
+
+.dly__cell.is-today .dly__day {
+  color: var(--c-red-hot, #f22e29);
+}
+
+.dly__loot {
+  display: grid;
+  gap: 6px;
+}
+
+.dly__reward {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+}
+
+.dly__reward b {
+  font-weight: 600;
+}
+
+.dly__xp {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  font: 700 0.6rem/1 var(--font-mono, monospace);
+  color: #0e0e10;
+  background: var(--c-ok, #7dffa0);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.dly__check {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  font-weight: 700;
+  color: var(--c-ok, #7dffa0);
+}
+
+.dly__note {
+  text-align: center;
+}
+
+.dly__got {
+  margin: 0;
+  padding: 9px 12px;
+  font: 600 0.78rem/1.3 var(--font-mono, monospace);
+  color: #0e0e10;
+  background: var(--c-ok, #7dffa0);
+}
+
+.dly__body .mbx__btn--wide {
+  margin-top: 0;
+}
+
+/* Chip do prêmio diário na barra do topo */
+.dly-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 12px 0 10px;
+  font: 700 0.68rem/1 var(--font-mono, monospace);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #fff;
+  background: rgba(209, 30, 36, 0.92);
+  border: 0;
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
+  cursor: pointer;
+  animation: dly-pulse 2.2s ease-in-out infinite;
+}
+
+.dly-chip:hover,
+.dly-chip:focus-visible {
+  background: var(--c-red-hot, #f22e29);
+}
+
+/* 1ª vitória do dia, no card de operações do menu */
+.ops-brief__fw {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  font: 600 9px/1 var(--font-mono, monospace);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--c-warn, #ff8c1e);
+  background: rgba(255, 140, 30, 0.08);
+  border: 1px solid rgba(255, 140, 30, 0.3);
+}
+
+.ops-brief__fw b {
+  color: var(--c-white, #fff);
+  letter-spacing: 0.08em;
+}
+
+.ops-brief__fw.is-done {
+  color: var(--c-ok, #7dffa0);
+  background: rgba(125, 255, 160, 0.05);
+  border-color: rgba(125, 255, 160, 0.2);
+}
+
+/* Troca de missão (Carreira) */
+.car-swap {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-right: 6px;
+  color: var(--c-grey, #8c8c93);
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid var(--c-line, #3a3a3e);
+  cursor: pointer;
+}
+
+.car-swap:hover:not(:disabled),
+.car-swap:focus-visible {
+  color: var(--c-white, #fff);
+  border-color: var(--c-warn, #ff8c1e);
+}
+
+.car-swap:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+@media (max-width: 680px) {
+  .dly__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dly-chip__label {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dly__cell.is-today,
+  .dly-chip {
+    animation: none;
+  }
+}

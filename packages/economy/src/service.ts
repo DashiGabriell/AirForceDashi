@@ -20,6 +20,13 @@ import {
   eventPeriodKey,
   type EventDef,
 } from "./events";
+import {
+  FIRST_WIN_BONUS,
+  FREE_REROLLS_PER_DAY,
+  LOGIN_CALENDAR,
+  emptyDailyState,
+  type PlayerDailyState,
+} from "./daily";
 import { defaultFlags } from "./flags";
 import {
   mailRewardLabel,
@@ -42,6 +49,8 @@ import {
 import {
   DEFAULT_LIVEOPS_CATALOG,
   activeSeason,
+  pickSwapOperation,
+  poolOperation,
   rollOperations,
   type LiveOpsCatalog,
   type RolledOperation,
@@ -202,6 +211,8 @@ export interface GrantMatchResult {
   rankRejected?: CheckpointRejection;
   /** Níveis liberados segundo o servidor. */
   unlocks?: { checkpoint: number };
+  /** Bônus da primeira vitória do dia, quando esta partida o levou. */
+  firstWin?: { credits: number; xp: number };
 }
 
 export class EconomyService {
@@ -260,6 +271,37 @@ export class EconomyService {
       dayKey,
       weekKey,
     };
+  }
+
+  /**
+   * Missões do jogador agora: o sorteio do período com as trocas que ele fez
+   * hoje aplicadas (o bônus passa a exigir a missão nova).
+   */
+  private operationsFor(playerId: string): {
+    defs: RolledOperation[];
+    dayKey: string;
+    weekKey: string;
+  } {
+    const cur = this.currentOperations();
+    const swaps = this.store.daily.get(playerId)?.swaps.filter((w) => w.periodKey === cur.dayKey);
+    if (!swaps?.length) return cur;
+    const next = new Map(swaps.map((w) => [w.from, w.to]));
+    // Segue a cadeia de trocas do dia até a missão em vigor.
+    const resolve = (id: string): RolledOperation | null => {
+      let at = id;
+      for (let i = 0; i <= swaps.length && next.has(at); i++) at = next.get(at)!;
+      if (at === id) return null;
+      const def = poolOperation(this.liveOps, at);
+      return def && def.kind === "daily" ? def : null;
+    };
+    const defs = cur.defs.map((d) => {
+      if (d.kind !== "daily") return d;
+      if (d.isBonus && d.requires) {
+        return { ...d, requires: d.requires.map((id) => resolve(id)?.id ?? id) };
+      }
+      return resolve(d.id) ?? d;
+    });
+    return { ...cur, defs };
   }
 
   authGuest(callsign?: string): {
@@ -366,6 +408,7 @@ export class EconomyService {
       season: this.getSeasonSnapshot(playerId),
       mail: (({ unread, claimable }) => ({ unread, claimable }))(this.listMail(playerId)),
       unlocks: { checkpoint: this.checkpointUnlocked(playerId) },
+      daily: this.getDaily(playerId),
       events: this.liveEvents().map((e) => ({
         id: e.id,
         name: e.name,
@@ -450,8 +493,9 @@ export class EconomyService {
         playerId: p.playerId,
         status: r.idempotent ? "repeat" : "paid",
         won,
-        credited: r.credited,
-        xp: r.xp,
+        // O que o jogador levou na partida, com o bônus da 1ª vitória do dia.
+        credited: r.credited + (r.firstWin?.credits ?? 0),
+        xp: r.xp + (r.firstWin?.xp ?? 0),
         penalty: r.penalty,
         balance: r.wallet.credits,
       };
@@ -539,6 +583,9 @@ export class EconomyService {
     const eventSeasonXp =
       boost.seasonXp > 1 ? this.addSeasonXp(playerId, Math.round(seasonXp * (boost.seasonXp - 1))) : 0;
 
+    // Primeira vitória do dia: bônus fixo, uma vez por dia UTC.
+    const firstWin = input.won ? this.payFirstWin(playerId) : null;
+
     const aircraftId = input.aircraftId ?? "f22";
     const masteryXp =
       input.mode === "tvt"
@@ -615,6 +662,7 @@ export class EconomyService {
       ...(cp?.rejected ? { rankRejected: cp.rejected } : {}),
       /** Níveis liberados segundo o servidor (o cliente logado segue este valor). */
       unlocks: { checkpoint: this.checkpointUnlocked(playerId) },
+      ...(firstWin ? { firstWin } : {}),
     };
   }
 
@@ -645,7 +693,8 @@ export class EconomyService {
 
   listOperations(playerId: string) {
     const rows = this.ensureOperationRows(playerId);
-    const { defs, dayKey, weekKey } = this.currentOperations();
+    const { defs, dayKey, weekKey } = this.operationsFor(playerId);
+    const swapsLeft = this.swapsLeft(playerId, dayKey);
     const now = this.now();
     const rowFor = (id: string, key: string) =>
       rows.find((r) => r.defId === id && r.periodKey === key);
@@ -669,6 +718,8 @@ export class EconomyService {
         complete,
         claimed,
         claimable: complete && !claimed,
+        /** Pode ser trocada agora (diária normal, em andamento, com troca sobrando). */
+        swappable: def.kind === "daily" && !def.isBonus && !complete && !claimed && swapsLeft > 0,
         resetsAt: nextResetIso(def.kind, now),
       };
     });
@@ -1121,6 +1172,115 @@ export class EconomyService {
     return (this.store.personalMail.get(playerId) ?? []).some((m) => m.id === mailId);
   }
 
+  // ── Retorno diário: login, primeira vitória, troca de missão ─────
+
+  private dailyStateOf(playerId: string): PlayerDailyState {
+    let st = this.store.daily.get(playerId);
+    if (!st) {
+      st = emptyDailyState();
+      this.store.daily.set(playerId, st);
+    }
+    return st;
+  }
+
+  private today(): string {
+    return periodKeyFor("daily", this.now());
+  }
+
+  private swapsLeft(playerId: string, dayKey: string): number {
+    const used = this.store.daily.get(playerId)?.swaps.filter((w) => w.periodKey === dayKey).length ?? 0;
+    return Math.max(0, FREE_REROLLS_PER_DAY - used);
+  }
+
+  /** O que o menu precisa: casa do login, se dá para resgatar, 1ª vitória e trocas. */
+  getDaily(playerId: string) {
+    if (!this.store.accounts.has(playerId)) throw new EconomyError("not_found", 404);
+    const st = this.store.daily.get(playerId) ?? emptyDailyState();
+    const today = this.today();
+    const claimedToday = st.loginDay === today;
+    // Casa de hoje: a já resgatada hoje ou a próxima do ciclo.
+    const index = Math.max(0, claimedToday ? st.loginCount - 1 : st.loginCount) % LOGIN_CALENDAR.length;
+    return {
+      login: {
+        /** 0..6: casa de hoje no ciclo. */
+        day: index,
+        claimable: !claimedToday,
+        claimedToday,
+        calendar: LOGIN_CALENDAR.map((rewards) => rewards.map((r) => ({ ...r, label: mailRewardLabel(r) }))),
+      },
+      firstWin: { available: st.firstWinDay !== today, ...FIRST_WIN_BONUS },
+      swapsLeft: this.swapsLeft(playerId, today),
+      resetsAt: nextResetIso("daily", this.now()),
+    };
+  }
+
+  /** Resgata o prêmio de login de hoje (uma vez por dia UTC). */
+  claimDailyLogin(playerId: string) {
+    if (!this.store.accounts.has(playerId)) throw new EconomyError("not_found", 404);
+    const st = this.dailyStateOf(playerId);
+    const today = this.today();
+    const refId = `login_${today}_${playerId}`;
+    if (st.loginDay === today || this.store.grantIds.has(refId)) {
+      throw new EconomyError("already_claimed", 409);
+    }
+    const index = st.loginCount % LOGIN_CALENDAR.length;
+    const granted = this.grantMailRewards(playerId, [...LOGIN_CALENDAR[index]!], refId, "daily_login");
+    this.store.grantIds.add(refId);
+    st.loginDay = today;
+    st.loginCount += 1;
+    return {
+      ok: true as const,
+      day: index,
+      granted,
+      wallet: this.store.getWallet(playerId)!,
+      daily: this.getDaily(playerId),
+    };
+  }
+
+  /** Paga o bônus da primeira vitória se ainda não saiu hoje. */
+  private payFirstWin(playerId: string): { credits: number; xp: number } | null {
+    const st = this.dailyStateOf(playerId);
+    const today = this.today();
+    const refId = `fw_${today}_${playerId}`;
+    if (st.firstWinDay === today || this.store.grantIds.has(refId)) return null;
+    this.store.appendTx(playerId, FIRST_WIN_BONUS.credits, "first_win", refId);
+    this.store.addXp(playerId, FIRST_WIN_BONUS.xp);
+    this.store.grantIds.add(refId);
+    st.firstWinDay = today;
+    return { credits: FIRST_WIN_BONUS.credits, xp: FIRST_WIN_BONUS.xp };
+  }
+
+  /**
+   * Troca uma missão diária em andamento por outra do pool (grátis, limitada
+   * por dia). A nova começa do zero; o bônus "complete as 3" passa a exigi-la.
+   */
+  swapOperation(playerId: string, defId: string) {
+    const op = this.listOperations(playerId).find((o) => o.id === defId);
+    if (!op) throw new EconomyError("unknown_operation", 404);
+    if (op.kind !== "daily" || op.isBonus) throw new EconomyError("not_swappable", 400);
+    if (op.claimed || op.complete) throw new EconomyError("not_swappable", 400);
+    const { defs, dayKey } = this.operationsFor(playerId);
+    if (this.swapsLeft(playerId, dayKey) <= 0) throw new EconomyError("no_swaps_left", 409);
+    const st = this.dailyStateOf(playerId);
+    // Nem a atual, nem as outras do dia, nem as que já saíram hoje.
+    const exclude = [
+      ...defs.filter((d) => d.kind === "daily").map((d) => d.id),
+      ...st.swaps.filter((w) => w.periodKey === dayKey).flatMap((w) => [w.from, w.to]),
+    ];
+    const next = pickSwapOperation(this.liveOps, "daily", exclude, `${playerId}:${dayKey}:${defId}`, this.now());
+    if (!next) throw new EconomyError("no_alternative", 409);
+    // Trocas de dias anteriores saem; as de hoje formam uma cadeia (A→B, B→C).
+    st.swaps = st.swaps.filter((w) => w.periodKey === dayKey);
+    st.swaps.push({ periodKey: dayKey, from: defId, to: next.id });
+    return {
+      ok: true as const,
+      from: defId,
+      to: next.id,
+      operations: this.listOperations(playerId),
+      daily: this.getDaily(playerId),
+    };
+  }
+
   // ── Caixa de correio ─────────────────────────────────────────────
 
   private mailStateOf(playerId: string): PlayerMailState {
@@ -1255,7 +1415,12 @@ export class EconomyService {
     return mail;
   }
 
-  private grantMailRewards(playerId: string, rewards: MailReward[], refId: string): string[] {
+  private grantMailRewards(
+    playerId: string,
+    rewards: MailReward[],
+    refId: string,
+    reason = "mail",
+  ): string[] {
     let credits = 0;
     let dc = 0;
     const labels: string[] = [];
@@ -1280,7 +1445,7 @@ export class EconomyService {
       }
     }
     // Uma transação por carta (a tabela tem unique (player_id, ref_id)).
-    if (credits || dc) this.store.appendTx(playerId, credits, "mail", refId, dc);
+    if (credits || dc) this.store.appendTx(playerId, credits, reason, refId, dc);
     return labels;
   }
 
@@ -1422,7 +1587,7 @@ export class EconomyService {
    * Tudo o que avança com partidas agora: diárias/semanais sorteadas e as
    * missões dos eventos ao vivo, cada uma com a chave do seu período.
    */
-  private trackedOperations(): {
+  private trackedOperations(playerId: string): {
     id: string;
     key: string;
     metric: OperationMetric;
@@ -1430,7 +1595,7 @@ export class EconomyService {
     modes?: MatchMode[];
     isBonus?: boolean;
   }[] {
-    const { defs, dayKey, weekKey } = this.currentOperations();
+    const { defs, dayKey, weekKey } = this.operationsFor(playerId);
     const out: ReturnType<EconomyService["trackedOperations"]> = defs.map((d) => ({
       id: d.id,
       key: d.kind === "daily" ? dayKey : weekKey,
@@ -1459,7 +1624,7 @@ export class EconomyService {
    * eventos encerrados (o blob do jogador não cresce para sempre).
    */
   private ensureOperationRows(playerId: string): PlayerOperationProgress[] {
-    const tracked = this.trackedOperations();
+    const tracked = this.trackedOperations(playerId);
     const keys = new Set(tracked.map((t) => t.key));
     const { dayKey, weekKey } = this.currentOperations();
     keys.add(dayKey).add(weekKey);
@@ -1486,7 +1651,7 @@ export class EconomyService {
     const rows = this.ensureOperationRows(playerId);
 
     let updated = 0;
-    for (const def of this.trackedOperations()) {
+    for (const def of this.trackedOperations(playerId)) {
       if (def.isBonus) continue;
       if (def.modes && !def.modes.includes(stats.mode)) continue;
       const row = rows.find((r) => r.defId === def.id && r.periodKey === def.key);

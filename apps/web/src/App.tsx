@@ -14,8 +14,10 @@ import {
 } from "@afd/game-core";
 import {
   clearApiToken,
+  fetchDaily,
   fetchEvents,
   fetchMail,
+  type DailyView,
   type LiveEventChip,
   fetchOperations,
   loadApiToken,
@@ -39,6 +41,7 @@ import { Hangar } from "./Hangar";
 import type { HubId } from "./HubNav";
 import { Lobby } from "./Lobby";
 import { Login } from "./Login";
+import { DailyLoginPanel } from "./DailyLoginPanel";
 import { EventsPanel } from "./EventsPanel";
 import { MailPanel } from "./MailPanel";
 import { MainMenu } from "./MainMenu";
@@ -89,6 +92,10 @@ export function App() {
   const [mailOpen, setMailOpen] = useState(false);
   const [liveEvents, setLiveEvents] = useState<LiveEventChip[]>([]);
   const [eventsOpen, setEventsOpen] = useState(false);
+  const [daily, setDaily] = useState<DailyView | null>(null);
+  const [dailyOpen, setDailyOpen] = useState(false);
+  /** Fechou o prêmio sem resgatar: não reabre sozinho nesta sessão. */
+  const [dailyDismissed, setDailyDismissed] = useState(false);
   /** Operações diárias da conta para o cartão do menu. */
   const [dailyOps, setDailyOps] = useState<Remote<OperationRow[]>>(() =>
     loadApiToken() ? { status: "loading" } : { status: "signedout" },
@@ -189,6 +196,24 @@ export function App() {
     }
   }, []);
 
+  const refreshDaily = useCallback(async (token: string | null) => {
+    if (!token) {
+      setDaily(null);
+      return;
+    }
+    try {
+      setDaily(await fetchDaily(token));
+    } catch {
+      // API antiga / offline: sem prêmio diário nem linha da 1ª vitória.
+    }
+  }, []);
+
+  // Prêmio de login: abre sozinho no menu uma vez por sessão, se houver.
+  useEffect(() => {
+    if (screen !== "menu" || !apiToken || !apiOnline) return;
+    if (daily?.login.claimable && !dailyDismissed) setDailyOpen(true);
+  }, [screen, apiToken, apiOnline, daily, dailyDismissed]);
+
   const refreshEvents = useCallback(async (token: string | null) => {
     if (!token) {
       setLiveEvents([]);
@@ -214,6 +239,7 @@ export function App() {
       setDashiCoins(snapshot.wallet.dashiCoins);
       setMailUnread(snapshot.mail?.unread ?? 0);
       setLiveEvents(snapshot.events ?? []);
+      setDaily(snapshot.daily ?? null);
       const next = snapshotToProgress(snapshot, base);
       // Perfil já tem configurações: estão em dia. Senão, a sincronização abaixo
       // envia as do aparelho para o perfil.
@@ -308,6 +334,9 @@ export function App() {
     setMailOpen(false);
     setLiveEvents([]);
     setEventsOpen(false);
+    setDaily(null);
+    setDailyOpen(false);
+    setDailyDismissed(false);
     setDailyOps({ status: "signedout" });
     setScreen("menu");
     setAuthStage("login");
@@ -318,6 +347,7 @@ export function App() {
       void refreshOpsBadge(apiToken);
       void refreshMailBadge(apiToken);
       void refreshEvents(apiToken);
+      void refreshDaily(apiToken);
     }
     if (hub === "career") setCareerTab("ops");
     setScreen(hub === "menu" ? "menu" : hub);
@@ -563,7 +593,26 @@ export function App() {
         onMail={apiToken && apiOnline ? () => setMailOpen(true) : undefined}
         liveEvents={liveEvents}
         onEvents={apiToken && apiOnline ? () => setEventsOpen(true) : undefined}
+        firstWin={apiToken && daily ? daily.firstWin : undefined}
+        onDailyLogin={
+          apiToken && apiOnline && daily?.login.claimable ? () => setDailyOpen(true) : undefined
+        }
       />
+      {dailyOpen && apiToken && daily ? (
+        <DailyLoginPanel
+          token={apiToken}
+          daily={daily}
+          onDaily={setDaily}
+          onClose={() => {
+            setDailyOpen(false);
+            setDailyDismissed(true);
+          }}
+          onWallet={(w, xp) => {
+            updateProgress({ ...progress, credits: w.credits, xp: progress.xp + xp });
+            setDashiCoins(w.dashiCoins);
+          }}
+        />
+      ) : null}
       {eventsOpen && apiToken ? (
         <EventsPanel
           token={apiToken}

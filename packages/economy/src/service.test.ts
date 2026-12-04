@@ -114,7 +114,8 @@ describe("EconomyService", () => {
       expect(r.ranked).toBe(false);
       expect(eco.getLeaderboard("checkpoint:lv20")).toHaveLength(0);
       // Paga só a participação (sem bônus de tempo) e não abre o nível 21.
-      expect(r.credited).toBe(eco.store.getWallet(g.playerId)!.credits - before);
+      const firstWin = r.firstWin?.credits ?? 0;
+      expect(r.credited + firstWin).toBe(eco.store.getWallet(g.playerId)!.credits - before);
       expect(eco.checkpointUnlocked(g.playerId)).toBe(1);
     });
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import type { LiveEventChip, OperationRow, Remote } from "./api/economyClient";
+import type { DailyView, LiveEventChip, OperationRow, Remote } from "./api/economyClient";
+import "./daily.css";
 import type { HubId } from "./HubNav";
 import { MenuTop } from "./MenuTop";
 
@@ -20,6 +21,9 @@ interface Props {
   onMail?: (() => void) | undefined;
   liveEvents?: LiveEventChip[];
   onEvents?: (() => void) | undefined;
+  /** 1ª vitória do dia (ausente = sem conta / API antiga). */
+  firstWin?: DailyView["firstWin"] | undefined;
+  onDailyLogin?: (() => void) | undefined;
 }
 
 /** Espelho fiel de reestilo/telas/main-menu.html (+ SFX/glitch via HubFx) */
@@ -39,6 +43,8 @@ export function MainMenu({
   onMail,
   liveEvents = [],
   onEvents,
+  firstWin,
+  onDailyLogin,
 }: Props) {
   return (
     <>
@@ -59,6 +65,7 @@ export function MainMenu({
         mailUnread={mailUnread}
         liveEvents={liveEvents}
         onEvents={onEvents}
+        onDailyLogin={onDailyLogin}
       />
 
       <main className="menu-shell">
@@ -110,7 +117,12 @@ export function MainMenu({
           ))}
         </nav>
 
-        <OpsCard feed={dailyOps} onOpen={() => onNavigate("career")} onRetry={onRetryOps} />
+        <OpsCard
+          feed={dailyOps}
+          firstWin={firstWin}
+          onOpen={() => onNavigate("career")}
+          onRetry={onRetryOps}
+        />
       </main>
 
       <footer className="menu-foot">
@@ -144,10 +156,12 @@ function clock(toMs: number, now: number): string {
 
 function OpsCard({
   feed,
+  firstWin,
   onOpen,
   onRetry,
 }: {
   feed: Remote<OperationRow[]>;
+  firstWin?: DailyView["firstWin"] | undefined;
   onOpen: () => void;
   onRetry?: (() => void) | undefined;
 }) {
@@ -186,10 +200,18 @@ function OpsCard({
       </aside>
     );
   }
-  return <OpsBrief rows={feed.data} onOpen={onOpen} />;
+  return <OpsBrief rows={feed.data} firstWin={firstWin} onOpen={onOpen} />;
 }
 
-function OpsBrief({ rows, onOpen }: { rows: OperationRow[]; onOpen: () => void }) {
+function OpsBrief({
+  rows,
+  firstWin,
+  onOpen,
+}: {
+  rows: OperationRow[];
+  firstWin?: DailyView["firstWin"] | undefined;
+  onOpen: () => void;
+}) {
   const now = useNow();
   const regular = rows.filter((o) => !o.isBonus);
   const bonus = rows.find((o) => o.isBonus) ?? null;
@@ -260,6 +282,19 @@ function OpsBrief({ rows, onOpen }: { rows: OperationRow[]; onOpen: () => void }
               <i key={i} className={i < bonus.progress ? "is-on" : ""} />
             ))}
           </span>
+        </div>
+      ) : null}
+
+      {firstWin ? (
+        <div className={`ops-brief__fw${firstWin.available ? "" : " is-done"}`}>
+          <span>1ª vitória do dia</span>
+          {firstWin.available ? (
+            <b>
+              +{firstWin.credits.toLocaleString("pt-BR")} CR · +{firstWin.xp} XP
+            </b>
+          ) : (
+            <b>✓ Recebida</b>
+          )}
         </div>
       ) : null}
 
