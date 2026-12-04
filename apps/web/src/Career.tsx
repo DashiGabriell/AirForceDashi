@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { LocalProgress } from "@afd/game-core";
 import { rankFromLevel, xpProgress } from "@afd/economy";
 import {
   claimOperationApi,
   fetchLeaderboard,
+  fetchMe,
   fetchOperations,
   fetchSeason,
+  loadErrorMessage,
   stubBuyPass,
   type LeaderboardEntry,
+  type Remote,
   type OperationRow,
   type SeasonReward,
   type SeasonSnapshot,
@@ -38,121 +41,6 @@ const TABS: ReadonlyArray<readonly [Tab, string]> = [
   ["board", "Ranking"],
   ["events", "Eventos"],
 ];
-
-// ── Dados de exemplo (sem conta/API) ────────────────────────────────────
-
-function nextLocalMidnight(now: number): number {
-  const d = new Date(now);
-  d.setHours(24, 0, 0, 0);
-  return d.getTime();
-}
-
-function nextMonday(now: number): number {
-  const d = new Date(now);
-  const add = ((8 - d.getDay()) % 7) || 7;
-  d.setDate(d.getDate() + add);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-}
-
-function demoOps(now: number): OperationRow[] {
-  const daily = new Date(nextLocalMidnight(now)).toISOString();
-  const weekly = new Date(nextMonday(now)).toISOString();
-  const row = (
-    id: string,
-    kind: "daily" | "weekly",
-    title: string,
-    progress: number,
-    target: number,
-    rewardCredits: number,
-    rewardXp: number,
-    claimed = false,
-    isBonus = false,
-  ): OperationRow => ({
-    id,
-    kind,
-    title,
-    progress,
-    target,
-    rewardCredits,
-    rewardXp,
-    complete: progress >= target,
-    claimed,
-    claimable: progress >= target && !claimed,
-    resetsAt: kind === "daily" ? daily : weekly,
-    isBonus,
-  });
-  return [
-    row("d1", "daily", "Concluir 3 checkpoints", 2, 3, 80, 40),
-    row("d2", "daily", "Anti-Drone com 2.000 pts", 1, 1, 120, 60),
-    row("d3", "daily", "Voar 5 minutos", 5, 5, 40, 20, true),
-    row("d4", "daily", "Bônus diário", 1, 3, 100, 50, false, true),
-    row("w1", "weekly", "Completar 12 missões", 7, 12, 400, 200),
-    row("w2", "weekly", "Maestria: subir 2 níveis", 1, 2, 250, 150),
-  ];
-}
-
-function demoSeason(now: number): SeasonSnapshot {
-  const rewards: SeasonReward[] = [];
-  for (let lv = 1; lv <= 40; lv++) {
-    rewards.push({
-      level: lv,
-      track: "free",
-      label: lv % 10 === 0 ? "Skin chip" : lv % 5 === 0 ? "+150 CR" : "+50 CR",
-      claimable: lv === 3,
-      claimed: lv < 3,
-    });
-    rewards.push({
-      level: lv,
-      track: "premium",
-      label: lv % 10 === 0 ? "Skin exclusiva" : lv % 5 === 0 ? "+25 DC" : "+100 CR",
-      claimable: false,
-      claimed: false,
-    });
-  }
-  return {
-    seasonId: "S1",
-    xp: 2350,
-    level: 3,
-    hasPremium: false,
-    endsAt: new Date(now + 41 * 86400000).toISOString(),
-    maxLevel: 40,
-    rewards,
-    offers: [{ id: "pass-s1", name: "Premium Pass", priceBrl: 24.9, bonusLevels: 0 }],
-  };
-}
-
-const DEMO_BOARD: Record<BoardMode, LeaderboardEntry[]> = {
-  checkpoint: [
-    ["ACE-9", 9840],
-    ["VIPER-1", 9420],
-    ["GHOST", 9110],
-    ["NOVA", 8775],
-    ["REX", 8530],
-    ["MAVERICK", 8210],
-    ["ICEMAN", 7990],
-  ].map(([callsign, score], i) => ({
-    rank: i + 1,
-    playerId: `demo-${i}`,
-    callsign: String(callsign),
-    mode: "checkpoint",
-    score: Number(score),
-  })),
-  antidrone: [
-    ["GHOST", 15200],
-    ["ACE-9", 14650],
-    ["HUNTER", 13980],
-    ["NOVA", 12400],
-    ["VIPER-1", 11870],
-    ["REX", 10920],
-  ].map(([callsign, score], i) => ({
-    rank: i + 1,
-    playerId: `demo-${i}`,
-    callsign: String(callsign),
-    mode: "antidrone",
-    score: Number(score),
-  })),
-};
 
 // ── Utilidades ─────────────────────────────────────────────────────────
 
@@ -215,14 +103,6 @@ function SectionHead({
       </div>
       {aside ? <div className="car-head__aside">{aside}</div> : null}
     </header>
-  );
-}
-
-function DemoTag() {
-  return (
-    <span className="car-demo" title="Sem conexão com a conta: valores ilustrativos">
-      Dados de exemplo
-    </span>
   );
 }
 
@@ -354,7 +234,7 @@ function OpsCard({
   now: number;
   onClaim: (op: OperationRow) => void;
 }) {
-  const resetsAt = ops[0] ? Date.parse(ops[0].resetsAt) : kind === "daily" ? nextLocalMidnight(now) : nextMonday(now);
+  const resetsAt = ops[0] ? Date.parse(ops[0].resetsAt) : Number.NaN;
   const done = ops.filter((o) => o.complete).length;
   return (
     <section className={`car-card car-ops car-ops--${kind}`}>
@@ -365,13 +245,15 @@ function OpsCard({
             <strong>{done}</strong>/{ops.length} concluídas
           </p>
         </div>
-        <div className="car-ops__timer" title="Tempo até renovar">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm.5-13H11v6l5.2 3.2.8-1.3-4.5-2.7z" />
-          </svg>
-          <span>Renova em</span>
-          <strong>{countdown(resetsAt, now)}</strong>
-        </div>
+        {Number.isFinite(resetsAt) ? (
+          <div className="car-ops__timer" title="Tempo até renovar">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm.5-13H11v6l5.2 3.2.8-1.3-4.5-2.7z" />
+            </svg>
+            <span>Renova em</span>
+            <strong>{countdown(resetsAt, now)}</strong>
+          </div>
+        ) : null}
       </header>
       <div className="car-ops__segments" aria-hidden="true">
         {ops.map((o) => (
@@ -474,13 +356,11 @@ function RankTab({ xp }: { xp: number }) {
 
 function SeasonTab({
   season,
-  demo,
   now,
   onBuy,
   onShop,
 }: {
   season: SeasonSnapshot;
-  demo: boolean;
   now: number;
   onBuy: () => void;
   onShop: () => void;
@@ -524,12 +404,9 @@ function SeasonTab({
         kicker={`Temporada ${season.seasonId}`}
         title="Passe de batalha"
         aside={
-          <>
-            {demo ? <DemoTag /> : null}
-            <span className="car-timer">
-              Termina em <strong>{countdown(Date.parse(season.endsAt), now)}</strong>
-            </span>
-          </>
+          <span className="car-timer">
+            Termina em <strong>{countdown(Date.parse(season.endsAt), now)}</strong>
+          </span>
         }
       />
       <section className="car-card car-season">
@@ -556,15 +433,18 @@ function SeasonTab({
             </>
           ) : (
             <>
-              <span className="car-season__pass-tag">{offer?.name ?? "Premium Pass"}</span>
+              <span className="car-season__pass-tag">{offer?.name ?? "Trilha premium"}</span>
               <p>
-                Libera a trilha premium
-                {offer && offer.bonusLevels > 0 ? ` · +${offer.bonusLevels} níveis` : ""}
+                {offer
+                  ? `Libera a trilha premium${offer.bonusLevels > 0 ? ` · +${offer.bonusLevels} níveis` : ""}`
+                  : "Nenhuma oferta de passe disponível agora."}
               </p>
               <div className="car-season__pass-cta">
-                <button type="button" className="car-btn car-btn--gold" data-sfx="confirm" onClick={onBuy}>
-                  Desbloquear · R$ {(offer?.priceBrl ?? 24.9).toFixed(2).replace(".", ",")}
-                </button>
+                {offer ? (
+                  <button type="button" className="car-btn car-btn--gold" data-sfx="confirm" onClick={onBuy}>
+                    Desbloquear · R$ {offer.priceBrl.toFixed(2).replace(".", ",")}
+                  </button>
+                ) : null}
                 <button type="button" className="car-btn car-btn--ghost" data-sfx="select" onClick={onShop}>
                   Loja premium
                 </button>
@@ -598,19 +478,20 @@ function SeasonTab({
 
 function BoardTab({
   mode,
-  entries,
-  demo,
+  state,
   selfId,
   selfCallsign,
   onMode,
+  onRetry,
 }: {
   mode: BoardMode;
-  entries: LeaderboardEntry[];
-  demo: boolean;
+  state: Remote<LeaderboardEntry[]>;
   selfId: string | null;
   selfCallsign: string;
   onMode: (m: BoardMode) => void;
+  onRetry: () => void;
 }) {
+  const entries = state.status === "ready" ? state.data : [];
   const isMe = (e: LeaderboardEntry) =>
     selfId ? e.playerId === selfId : e.callsign.toLowerCase() === selfCallsign.toLowerCase();
   const meIdx = entries.findIndex(isMe);
@@ -637,7 +518,6 @@ function BoardTab({
         title="Ranking"
         aside={
           <>
-            {demo ? <DemoTag /> : null}
             <div className="car-seg" role="tablist" aria-label="Modo">
               {(
                 [
@@ -662,6 +542,12 @@ function BoardTab({
         }
       />
 
+      {state.status !== "ready" ? (
+        <RemoteGate state={state} what="o ranking" onRetry={onRetry}>
+          {() => null}
+        </RemoteGate>
+      ) : (
+        <>
       <section className={`car-card car-mypos${me ? "" : " is-none"}`} key={`me-${mode}`}>
         <div className="car-mypos__rank">
           <small>Sua posição</small>
@@ -742,6 +628,8 @@ function BoardTab({
           </p>
         </div>
       )}
+        </>
+      )}
     </>
   );
 }
@@ -750,47 +638,49 @@ function EventsTab() {
   return (
     <>
       <SectionHead kicker="Operações especiais" title="Eventos" />
-      <article className="car-event">
-        <div className="car-event__art" aria-hidden="true" />
-        <div className="car-event__shade" aria-hidden="true" />
-        <div className="car-event__content">
-          <div className="car-event__tags">
-            <span className="car-event__tag car-event__tag--hot">Special Ops</span>
-            <span className="car-event__tag">Em breve</span>
-          </div>
-          <h3 className="car-event__title">Operação Noturna</h3>
-          <p className="car-event__lead">
-            Missões após o pôr do sol, com visibilidade reduzida e recompensa exclusiva para quem
-            completar a operação dentro da janela.
-          </p>
-          <dl className="car-event__facts">
-            <div>
-              <dt>Recompensa</dt>
-              <dd>Skin exclusiva</dd>
-            </div>
-            <div>
-              <dt>Janela</dt>
-              <dd>7 dias</dd>
-            </div>
-            <div>
-              <dt>Liberação</dt>
-              <dd>Fase 10</dd>
-            </div>
-          </dl>
-        </div>
-      </article>
-      <div className="car-event-slots">
-        {[0, 1].map((i) => (
-          <div key={i} className="car-event-slot" style={{ animationDelay: `${300 + i * 90}ms` }}>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 2 3 6v6c0 5 3.8 9.4 9 10 5.2-.6 9-5 9-10V6z" />
-            </svg>
-            <span>Operação classificada</span>
-            <small>Detalhes liberados em breve</small>
-          </div>
-        ))}
-      </div>
+      <p className="car-empty car-card">
+        Nenhum evento ativo no momento. Quando houver uma operação especial, ela aparece aqui.
+      </p>
     </>
+  );
+}
+
+/** Carregando / erro / sem conta, no lugar do conteúdo de uma aba. */
+export function RemoteGate<T>({
+  state,
+  what,
+  onRetry,
+  children,
+}: {
+  state: Remote<T>;
+  what: string;
+  onRetry: () => void;
+  children: (data: T) => ReactNode;
+}) {
+  if (state.status === "ready") return <>{children(state.data)}</>;
+  if (state.status === "loading") {
+    return (
+      <p className="car-empty car-card" role="status" aria-busy="true">
+        Carregando {what}…
+      </p>
+    );
+  }
+  if (state.status === "signedout") {
+    return (
+      <p className="car-empty car-card">
+        Sem conta conectada ao servidor. Para ver {what}, entre ou jogue como convidado com o servidor online.
+      </p>
+    );
+  }
+  return (
+    <div className="car-empty car-card" role="alert">
+      <p>
+        Não foi possível carregar {what}. {state.message}
+      </p>
+      <button type="button" className="car-btn car-btn--ghost" data-sfx="select" onClick={onRetry}>
+        Tentar de novo
+      </button>
+    </div>
   );
 }
 
@@ -806,13 +696,19 @@ export function Career({
   onNavigate,
 }: Props) {
   const [tab, setTab] = useState<Tab>(initialTab);
-  const [ops, setOps] = useState<OperationRow[] | null>(null);
+  const [ops, setOps] = useState<Remote<OperationRow[]>>(
+    apiToken ? { status: "loading" } : { status: "signedout" },
+  );
+  const [xp, setXp] = useState<Remote<number>>(apiToken ? { status: "loading" } : { status: "signedout" });
   const [boardMode, setBoardMode] = useState<BoardMode>("checkpoint");
-  const [board, setBoard] = useState<LeaderboardEntry[] | null>(null);
-  const [season, setSeason] = useState<SeasonSnapshot | null>(null);
+  const [board, setBoard] = useState<Remote<LeaderboardEntry[]>>({ status: "loading" });
+  const [season, setSeason] = useState<Remote<SeasonSnapshot>>(
+    apiToken ? { status: "loading" } : { status: "signedout" },
+  );
+  /** Incrementado por "Tentar de novo" para refazer a leitura da aba aberta. */
+  const [retry, setRetry] = useState(0);
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const now = useNow(1000);
-  const [demoNow] = useState(() => Date.now());
 
   useEffect(() => {
     setTab(initialTab);
@@ -824,53 +720,94 @@ export function Career({
     return () => window.clearTimeout(id);
   }, [msg]);
 
-  const reloadOps = useCallback(async () => {
+  // Operações: sempre (alimentam o selo de "prontas" do menu lateral).
+  useEffect(() => {
     if (!apiToken) {
-      setOps(null);
+      setOps({ status: "signedout" });
       return;
     }
-    try {
-      const data = await fetchOperations(apiToken);
-      setOps(data.operations);
-    } catch {
-      setOps(null);
-    }
-  }, [apiToken]);
-
-  useEffect(() => {
-    void reloadOps();
-  }, [reloadOps]);
-
-  useEffect(() => {
-    if (tab !== "season" || !apiToken) return;
-    fetchSeason(apiToken)
-      .then(setSeason)
-      .catch(() => setSeason(null));
-  }, [tab, apiToken]);
-
-  useEffect(() => {
-    if (tab !== "board") return;
     let cancelled = false;
-    fetchLeaderboard(boardMode)
-      .then((entries) => {
-        if (!cancelled) setBoard(entries);
+    setOps((prev) => (prev.status === "ready" ? prev : { status: "loading" }));
+    fetchOperations(apiToken)
+      .then((data) => {
+        if (!cancelled) setOps({ status: "ready", data: data.operations });
       })
-      .catch(() => {
-        if (!cancelled) setBoard(null);
+      .catch((e: unknown) => {
+        if (!cancelled) setOps({ status: "error", message: loadErrorMessage(e) });
       });
     return () => {
       cancelled = true;
     };
-  }, [tab, boardMode]);
+  }, [apiToken, retry]);
+
+  // Patente: XP salvo no servidor para esta conta.
+  useEffect(() => {
+    if (tab !== "rank") return;
+    if (!apiToken) {
+      setXp({ status: "signedout" });
+      return;
+    }
+    let cancelled = false;
+    setXp((prev) => (prev.status === "ready" ? prev : { status: "loading" }));
+    fetchMe(apiToken)
+      .then((snap) => {
+        if (!cancelled) setXp({ status: "ready", data: snap.progression.xp });
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setXp({ status: "error", message: loadErrorMessage(e) });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, apiToken, retry]);
+
+  useEffect(() => {
+    if (tab !== "season") return;
+    if (!apiToken) {
+      setSeason({ status: "signedout" });
+      return;
+    }
+    let cancelled = false;
+    setSeason((prev) => (prev.status === "ready" ? prev : { status: "loading" }));
+    fetchSeason(apiToken)
+      .then((data) => {
+        if (!cancelled) setSeason({ status: "ready", data });
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setSeason({ status: "error", message: loadErrorMessage(e) });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, apiToken, retry]);
+
+  useEffect(() => {
+    if (tab !== "board") return;
+    let cancelled = false;
+    setBoard({ status: "loading" });
+    fetchLeaderboard(boardMode)
+      .then((entries) => {
+        if (!cancelled) setBoard({ status: "ready", data: entries });
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setBoard({ status: "error", message: loadErrorMessage(e) });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, boardMode, retry]);
+
+  const reload = () => setRetry((n) => n + 1);
 
   const claim = async (op: OperationRow) => {
-    if (!apiToken || !ops) {
+    if (!apiToken) {
       setMsg({ text: "Entre na sua conta para resgatar recompensas.", ok: false });
       return;
     }
     try {
       const res = await claimOperationApi(apiToken, op.id);
-      setOps(res.operations);
+      setOps({ status: "ready", data: res.operations });
+      setXp((prev) => (prev.status === "ready" ? { status: "ready", data: prev.data + res.xp } : prev));
       onProgress({
         ...progress,
         credits: res.wallet.credits,
@@ -883,27 +820,21 @@ export function Career({
   };
 
   const buyPass = async () => {
-    if (!apiToken || !season?.offers[0]) {
+    const offer = season.status === "ready" ? season.data.offers[0] : undefined;
+    if (!apiToken || !offer) {
       onNavigate("shop");
       return;
     }
     try {
-      await stubBuyPass(apiToken, season.offers[0].id);
+      const res = await stubBuyPass(apiToken, offer.id);
+      setSeason({ status: "ready", data: res.season });
       setMsg({ text: "Premium Pass ativo", ok: true });
-      fetchSeason(apiToken).then(setSeason).catch(() => undefined);
     } catch (e) {
       setMsg({ text: e instanceof Error ? e.message : "Falha na compra", ok: false });
     }
   };
 
-  const opsDemo = ops === null;
-  const opsList = ops ?? demoOps(demoNow);
-  const daily = opsList.filter((o) => o.kind === "daily");
-  const weekly = opsList.filter((o) => o.kind === "weekly");
-  const claimable = opsList.filter((o) => o.claimable).length;
-  const seasonShown = season ?? demoSeason(demoNow);
-  const boardDemo = board === null;
-  const boardShown = board ?? DEMO_BOARD[boardMode];
+  const claimable = ops.status === "ready" ? ops.data.filter((o) => o.claimable).length : 0;
 
   return (
     <>
@@ -944,43 +875,61 @@ export function Career({
                 kicker="Contratos ativos"
                 title="Operações"
                 aside={
-                  <>
-                    {opsDemo ? <DemoTag /> : null}
-                    {claimable > 0 ? (
-                      <span className="car-ready">
-                        {claimable} pronta{claimable > 1 ? "s" : ""} para resgatar
-                      </span>
-                    ) : null}
-                  </>
+                  claimable > 0 ? (
+                    <span className="car-ready">
+                      {claimable} pronta{claimable > 1 ? "s" : ""} para resgatar
+                    </span>
+                  ) : undefined
                 }
               />
-              <div className="car-ops-grid">
-                <OpsCard kind="daily" ops={daily} now={now} onClaim={(o) => void claim(o)} />
-                <OpsCard kind="weekly" ops={weekly} now={now} onClaim={(o) => void claim(o)} />
-              </div>
+              <RemoteGate state={ops} what="suas operações" onRetry={reload}>
+                {(list) => (
+                  <div className="car-ops-grid">
+                    <OpsCard
+                      kind="daily"
+                      ops={list.filter((o) => o.kind === "daily")}
+                      now={now}
+                      onClaim={(o) => void claim(o)}
+                    />
+                    <OpsCard
+                      kind="weekly"
+                      ops={list.filter((o) => o.kind === "weekly")}
+                      now={now}
+                      onClaim={(o) => void claim(o)}
+                    />
+                  </div>
+                )}
+              </RemoteGate>
             </>
           ) : null}
 
-          {tab === "rank" ? <RankTab xp={progress.xp} /> : null}
+          {tab === "rank" ? (
+            <RemoteGate state={xp} what="sua patente" onRetry={reload}>
+              {(v) => <RankTab xp={v} />}
+            </RemoteGate>
+          ) : null}
 
           {tab === "season" ? (
-            <SeasonTab
-              season={seasonShown}
-              demo={season === null}
-              now={now}
-              onBuy={() => void buyPass()}
-              onShop={() => onNavigate("shop")}
-            />
+            <RemoteGate state={season} what="a temporada" onRetry={reload}>
+              {(data) => (
+                <SeasonTab
+                  season={data}
+                  now={now}
+                  onBuy={() => void buyPass()}
+                  onShop={() => onNavigate("shop")}
+                />
+              )}
+            </RemoteGate>
           ) : null}
 
           {tab === "board" ? (
             <BoardTab
               mode={boardMode}
-              entries={boardShown}
-              demo={boardDemo}
+              state={board}
               selfId={playerId ?? null}
               selfCallsign={progress.callsign}
               onMode={setBoardMode}
+              onRetry={reload}
             />
           ) : null}
 

@@ -16,6 +16,7 @@ import {
   clearApiToken,
   fetchOperations,
   loadApiToken,
+  loadErrorMessage,
   restoreLocalProgress,
   restoreSession,
   hasServerSettings,
@@ -24,6 +25,7 @@ import {
   startGuestSession,
   stashLocalProgress,
   type OperationRow,
+  type Remote,
   type Session,
 } from "./api/economyClient";
 import { gameAudio } from "./audio/GameAudio";
@@ -78,8 +80,10 @@ export function App() {
   const [rank, setRank] = useState("Cadete");
   const [level, setLevel] = useState(1);
   const [opsReady, setOpsReady] = useState(0);
-  /** Operações diárias para o cartão do menu (null = sem conta/API). */
-  const [dailyOps, setDailyOps] = useState<OperationRow[] | null>(null);
+  /** Operações diárias da conta para o cartão do menu. */
+  const [dailyOps, setDailyOps] = useState<Remote<OperationRow[]>>(() =>
+    loadApiToken() ? { status: "loading" } : { status: "signedout" },
+  );
   const [launch, setLaunch] = useState<MissionLaunch | null>(null);
   const [runId, setRunId] = useState(0);
   const [freeMap, setFreeMap] = useState<MapIdValue>(MapId.PACIFIC);
@@ -150,16 +154,17 @@ export function App() {
   const refreshOpsBadge = useCallback(async (token: string | null) => {
     if (!token) {
       setOpsReady(0);
-      setDailyOps(null);
+      setDailyOps({ status: "signedout" });
       return;
     }
+    setDailyOps((prev) => (prev.status === "ready" ? prev : { status: "loading" }));
     try {
       const ops = await fetchOperations(token);
       setOpsReady(ops.claimable);
-      setDailyOps(ops.operations.filter((o) => o.kind === "daily"));
-    } catch {
+      setDailyOps({ status: "ready", data: ops.operations.filter((o) => o.kind === "daily") });
+    } catch (e) {
       setOpsReady(0);
-      setDailyOps(null);
+      setDailyOps({ status: "error", message: loadErrorMessage(e) });
     }
   }, []);
 
@@ -206,6 +211,7 @@ export function App() {
         // API fora do ar: segue offline com o progresso local.
         if (cancelled) return;
         setApiOnline(false);
+        setDailyOps({ status: "error", message: "Sem conexão com o servidor." });
         setAuthStage("ready");
       }
     })();
@@ -242,6 +248,7 @@ export function App() {
       applySession(await startGuestSession(progress.callsign), loadProgress());
     } catch {
       setApiOnline(false); // sem API: joga offline com o progresso local
+      setDailyOps({ status: "error", message: "Sem conexão com o servidor." });
     }
     setGuestBusy(false);
     setAuthStage("ready");
@@ -262,7 +269,7 @@ export function App() {
     setLevel(1);
     setDashiCoins(0);
     setOpsReady(0);
-    setDailyOps(null);
+    setDailyOps({ status: "signedout" });
     setScreen("menu");
     setAuthStage("login");
   };
@@ -501,6 +508,7 @@ export function App() {
       dashiCoins={dashiCoins}
       opsReady={opsReady}
       dailyOps={dailyOps}
+      onRetryOps={() => void refreshOpsBadge(apiToken)}
       callsign={progress.callsign}
       rank={rank}
       level={level}

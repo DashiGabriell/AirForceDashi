@@ -1,15 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { LocalProgress } from "@afd/game-core";
-import {
-  DC_PACKS,
-  ITEM_CATALOG,
-  PASS_OFFERS,
-  PREMIUM_CATALOG,
-  SEASON_LEVELS,
-} from "@afd/economy";
+import { SEASON_LEVELS } from "@afd/economy";
 import {
   fetchPremiumShop,
   fetchShop,
+  loadErrorMessage,
   purchaseItemApi,
   purchasePremiumApi,
   stubBuyPass,
@@ -17,8 +12,10 @@ import {
   type DcPack,
   type PassOffer,
   type PremiumItem,
+  type Remote,
   type ShopItem,
 } from "./api/economyClient";
+import { RemoteGate } from "./Career";
 import type { HubId } from "./HubNav";
 import { MenuTop } from "./MenuTop";
 
@@ -178,19 +175,23 @@ export function Shop({
   const [packs, setPacks] = useState<DcPack[] | null>(null);
   const [premium, setPremium] = useState<PremiumItem[] | null>(null);
   const [passes, setPasses] = useState<PassOffer[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    setLoadError(null);
+    const fail = (e: unknown) => {
+      if (!cancelled) setLoadError(loadErrorMessage(e));
+    };
     fetchShop(apiToken)
       .then((list) => {
         if (!cancelled) setItems(list);
       })
-      .catch(() => {
-        /* catálogo local */
-      });
+      .catch(fail);
     fetchPremiumShop(apiToken)
       .then((data) => {
         if (cancelled) return;
@@ -198,13 +199,11 @@ export function Shop({
         setPremium(data.items);
         setPasses(data.passes);
       })
-      .catch(() => {
-        /* catálogo local */
-      });
+      .catch(fail);
     return () => {
       cancelled = true;
     };
-  }, [apiToken]);
+  }, [apiToken, retry]);
 
   useEffect(() => {
     if (!toast) return;
@@ -221,12 +220,25 @@ export function Shop({
     return () => window.removeEventListener("keydown", onKey);
   }, [pending, busy]);
 
-  // Sem API: o catálogo local do jogo, marcado como exemplo.
-  const offline = items === null || packs === null;
-  const shopItems: ShopItem[] = items ?? ITEM_CATALOG;
-  const dcPacks: DcPack[] = packs ?? DC_PACKS;
-  const premiumItems: PremiumItem[] = premium ?? PREMIUM_CATALOG;
-  const passOffers: PassOffer[] = passes ?? PASS_OFFERS;
+  // Só o catálogo servido pela API (com o que esta conta já possui).
+  const catalog: Remote<null> =
+    items !== null && packs !== null
+      ? { status: "ready", data: null }
+      : loadError
+        ? { status: "error", message: loadError }
+        : { status: "loading" };
+  const catalogReady = catalog.status === "ready";
+  const catalogGate = (
+    <div className="car-main">
+      <RemoteGate state={catalog} what="a loja" onRetry={() => setRetry((n) => n + 1)}>
+        {() => null}
+      </RemoteGate>
+    </div>
+  );
+  const shopItems: ShopItem[] = items ?? [];
+  const dcPacks: DcPack[] = packs ?? [];
+  const premiumItems: PremiumItem[] = premium ?? [];
+  const passOffers: PassOffer[] = passes ?? [];
 
   const featured = [...shopItems].sort((a, b) => b.costCredits - a.costCredits)[0] ?? null;
   const listed = shopItems.filter(
@@ -288,7 +300,6 @@ export function Shop({
     { id: "pass", label: "Passe" },
   ];
 
-  const demoTag = offline ? <span className="car-demo">Catálogo local</span> : null;
 
   return (
     <>
@@ -320,14 +331,13 @@ export function Shop({
         <section className="hub-main">
           {/* ============================ CRÉDITOS ============================ */}
           <div className={`hub-panel${tab === "credits" ? " is-on" : ""}`} hidden={tab !== "credits"}>
-            {tab === "credits" ? (
+            {tab === "credits" && !catalogReady ? catalogGate : tab === "credits" ? (
               <div className="car-main">
                 <SectionHead
                   kicker="Loja · Créditos"
                   title="Arsenal visual"
                   aside={
                     <>
-                      {demoTag}
                       <span className="shp-wallet">
                         <Cur c="cr" />
                         <strong>{fmt(progress.credits)}</strong>
@@ -419,14 +429,13 @@ export function Shop({
 
           {/* ============================ DASHI COINS ============================ */}
           <div className={`hub-panel${tab === "premium" ? " is-on" : ""}`} hidden={tab !== "premium"}>
-            {tab === "premium" ? (
+            {tab === "premium" && !catalogReady ? catalogGate : tab === "premium" ? (
               <div className="car-main">
                 <SectionHead
                   kicker="Loja · Premium"
                   title="Dashi Coins"
                   aside={
                     <>
-                      {demoTag}
                       <span className="shp-wallet shp-wallet--dc">
                         <Cur c="dc" />
                         <strong>{fmt(dashiCoins)}</strong>
@@ -520,14 +529,13 @@ export function Shop({
 
           {/* ============================ PASSE ============================ */}
           <div className={`hub-panel${tab === "pass" ? " is-on" : ""}`} hidden={tab !== "pass"}>
-            {tab === "pass" ? (
+            {tab === "pass" && !catalogReady ? catalogGate : tab === "pass" ? (
               <div className="car-main">
                 <SectionHead
                   kicker="Loja · Temporada"
                   title="Passe de Batalha"
                   aside={
                     <>
-                      {demoTag}
                       <button type="button" className="hg-ghost" data-sfx="select" onClick={() => onOpenSeason?.()}>
                         Abrir temporada
                       </button>

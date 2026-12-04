@@ -452,6 +452,29 @@ export async function fetchFlags(): Promise<{ f15CostCredits: number }> {
   return req("/flags");
 }
 
+/** Snapshot da conta logada (carteira, progressão…), direto do servidor. */
+export async function fetchMe(token: string): Promise<ApiSnapshot> {
+  return req("/me", {}, token);
+}
+
+/** Estado de um dado vindo da API, para telas mostrarem carregando/erro/sem conta. */
+export type Remote<T> =
+  | { status: "signedout" }
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "ready"; data: T };
+
+/** Mensagem legível para um erro de leitura da API. */
+export function loadErrorMessage(e: unknown): string {
+  if (e instanceof ApiError) {
+    if (e.code === "network") return "Sem conexão com o servidor.";
+    if (e.status === 401) return "Sessão expirada. Entre de novo na sua conta.";
+    if (e.status >= 500) return "Servidor indisponível no momento.";
+    return `O servidor recusou o pedido (${e.code}).`;
+  }
+  return "Falha ao carregar os dados.";
+}
+
 export async function fetchOperations(token: string): Promise<{
   operations: OperationRow[];
   claimable: number;

@@ -33,7 +33,6 @@ import {
 import {
   MASTERY_MAX_LEVEL,
   MASTERY_THRESHOLDS,
-  masteryLevelFromXp,
   masteryRewardsFor,
   type AircraftId,
 } from "@afd/economy";
@@ -42,7 +41,14 @@ import {
   type JetHangarPreviewHandle,
 } from "@afd/game-render";
 import { Aircraft } from "@afd/shared-types";
-import { fetchMastery, purchaseAircraftApi, type MasteryRow } from "./api/economyClient";
+import {
+  fetchMastery,
+  loadErrorMessage,
+  purchaseAircraftApi,
+  type MasteryRow,
+  type Remote,
+} from "./api/economyClient";
+import { RemoteGate } from "./Career";
 import { FleetCardThumb } from "./FleetCardThumb";
 import type { HubId } from "./HubNav";
 import { MenuTop } from "./MenuTop";
@@ -204,15 +210,6 @@ interface MasteryView {
   level: number;
 }
 
-/** Exemplo determinístico por aeronave (quando a API não responde). */
-function demoMastery(owned: Aircraft[]): MasteryView[] {
-  return owned.map((a, i) => {
-    const id = aircraftIdOf(a);
-    const xp = [1240, 460, 2730, 180, 820, 3550][i % 6]!;
-    return { aircraftId: id, xp, level: masteryLevelFromXp(xp) };
-  });
-}
-
 function masteryProgress(xp: number, level: number) {
   if (level >= MASTERY_MAX_LEVEL) return { into: 1, need: 1, pct: 100, maxed: true };
   const from = MASTERY_THRESHOLDS[level - 1] ?? 0;
@@ -230,12 +227,10 @@ function rewardIcon(kind: string): string {
 
 function MasteryTab({
   rows,
-  demo,
   activeId,
   ownedAircraft,
 }: {
   rows: MasteryView[];
-  demo: boolean;
   activeId: string;
   ownedAircraft: Aircraft[];
 }) {
@@ -261,12 +256,9 @@ function MasteryTab({
         kicker="Hangar · Maestria"
         title="Mastery"
         aside={
-          <>
-            {demo ? <span className="car-demo">Dados de exemplo</span> : null}
-            <span className="hg-pill">
-              <Ico d={ICO.info} /> Somente cosmético · sem vantagem em combate
-            </span>
-          </>
+          <span className="hg-pill">
+            <Ico d={ICO.info} /> Somente cosmético · sem vantagem em combate
+          </span>
         }
       />
 
@@ -388,8 +380,10 @@ export function Hangar({
   const [onboardOpen, setOnboardOpen] = useState(false);
   /** Ficha da Frota (país / ano / radar do loadout padrão). */
   const [infoAircraft, setInfoAircraft] = useState<Aircraft | null>(null);
-  const [mastery, setMastery] = useState<MasteryRow[] | null>(null);
-  const [masteryFailed, setMasteryFailed] = useState(false);
+  const [mastery, setMastery] = useState<Remote<MasteryRow[]>>(
+    apiToken ? { status: "loading" } : { status: "signedout" },
+  );
+  const [masteryRetry, setMasteryRetry] = useState(0);
   /** Preview focado no GLB do míssil (scroll + inspeção). */
   const [focusWeaponId, setFocusWeaponId] = useState<string | null>(null);
   /** Deltas do radar do jato vs loadout anterior (+ verde / − vermelho). */
@@ -402,22 +396,24 @@ export function Hangar({
   const previewRef = useRef<JetHangarPreviewHandle | null>(null);
 
   useEffect(() => {
-    if (!apiToken || tab !== "mastery") return;
+    if (tab !== "mastery") return;
+    if (!apiToken) {
+      setMastery({ status: "signedout" });
+      return;
+    }
     let cancelled = false;
+    setMastery((prev) => (prev.status === "ready" ? prev : { status: "loading" }));
     fetchMastery(apiToken)
       .then((rows) => {
-        if (!cancelled) {
-          setMastery(rows);
-          setMasteryFailed(false);
-        }
+        if (!cancelled) setMastery({ status: "ready", data: rows });
       })
-      .catch(() => {
-        if (!cancelled) setMasteryFailed(true);
+      .catch((e: unknown) => {
+        if (!cancelled) setMastery({ status: "error", message: loadErrorMessage(e) });
       });
     return () => {
       cancelled = true;
     };
-  }, [apiToken, tab]);
+  }, [apiToken, tab, masteryRetry]);
 
   useEffect(() => {
     if (tab !== "fleet") setInfoAircraft(null);
@@ -610,10 +606,6 @@ export function Hangar({
   // Came from a multiplayer room (Loadout): back returns there, still connected.
   const backToRoom = !!lobbySession()?.room;
 
-  const masteryDemo = !apiToken || masteryFailed || mastery === null;
-  const masteryRows: MasteryView[] = masteryDemo
-    ? demoMastery(progress.ownedAircraft)
-    : (mastery ?? []).map((m) => ({ aircraftId: m.aircraftId, xp: m.xp, level: m.level }));
 
   const ownedCount = FLEET.filter((e) => progress.ownedAircraft.includes(e.aircraft)).length;
 
@@ -1085,12 +1077,19 @@ export function Hangar({
             hidden={tab !== "mastery"}
           >
             {tab === "mastery" ? (
-              <MasteryTab
-                rows={masteryRows}
-                demo={masteryDemo}
-                activeId={aircraftIdOf(progress.aircraft)}
-                ownedAircraft={progress.ownedAircraft}
-              />
+              <RemoteGate
+                state={mastery}
+                what="a maestria das suas aeronaves"
+                onRetry={() => setMasteryRetry((n) => n + 1)}
+              >
+                {(rows) => (
+                  <MasteryTab
+                    rows={rows.map((m) => ({ aircraftId: m.aircraftId, xp: m.xp, level: m.level }))}
+                    activeId={aircraftIdOf(progress.aircraft)}
+                    ownedAircraft={progress.ownedAircraft}
+                  />
+                )}
+              </RemoteGate>
             ) : null}
           </div>
         </section>

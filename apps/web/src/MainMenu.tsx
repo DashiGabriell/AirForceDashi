@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { OperationRow } from "./api/economyClient";
+import type { OperationRow, Remote } from "./api/economyClient";
 import type { HubId } from "./HubNav";
 import { MenuTop } from "./MenuTop";
 
@@ -7,8 +7,9 @@ interface Props {
   credits: number;
   dashiCoins?: number;
   opsReady?: number;
-  /** Operações diárias da conta; null = sem conta (mostra exemplo). */
-  dailyOps?: OperationRow[] | null;
+  /** Operações diárias da conta (carregando / erro / sem conta / prontas). */
+  dailyOps?: Remote<OperationRow[]>;
+  onRetryOps?: (() => void) | undefined;
   callsign?: string;
   rank?: string;
   level?: number;
@@ -22,7 +23,8 @@ export function MainMenu({
   credits,
   dashiCoins = 0,
   opsReady = 0,
-  dailyOps = null,
+  dailyOps = { status: "signedout" },
+  onRetryOps,
   callsign = "DASHI-1",
   rank = "Cadete",
   level = 1,
@@ -96,7 +98,7 @@ export function MainMenu({
           ))}
         </nav>
 
-        <OpsCard ops={dailyOps} onOpen={() => onNavigate("career")} />
+        <OpsCard feed={dailyOps} onOpen={() => onNavigate("career")} onRetry={onRetryOps} />
       </main>
 
       <footer className="menu-foot">
@@ -113,12 +115,6 @@ export function MainMenu({
 
 // ── Cartão de operações diárias ───────────────────────────────────────
 
-function nextLocalMidnight(now: number): number {
-  const d = new Date(now);
-  d.setHours(24, 0, 0, 0);
-  return d.getTime();
-}
-
 function useNow(ms = 1000): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -134,35 +130,55 @@ function clock(toMs: number, now: number): string {
   return `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
 }
 
-/** Exemplo quando não há conta conectada. */
-function demoDaily(now: number): OperationRow[] {
-  const resetsAt = new Date(nextLocalMidnight(now)).toISOString();
-  const row = (id: string, title: string, progress: number, target: number, cr: number, xp: number, isBonus = false): OperationRow => ({
-    id,
-    kind: "daily",
-    title,
-    progress,
-    target,
-    rewardCredits: cr,
-    rewardXp: xp,
-    complete: progress >= target,
-    claimed: false,
-    claimable: progress >= target,
-    resetsAt,
-    isBonus,
-  });
-  return [
-    row("d1", "Complete 3 checkpoints", 3, 3, 150, 60),
-    row("d2", "Vença 1 partida Anti-Drone", 1, 1, 120, 50),
-    row("d3", "Voe com 2 aeronaves", 1, 2, 100, 40),
-    row("d4", "Bônus diário", 2, 3, 250, 100, true),
-  ];
+function OpsCard({
+  feed,
+  onOpen,
+  onRetry,
+}: {
+  feed: Remote<OperationRow[]>;
+  onOpen: () => void;
+  onRetry?: (() => void) | undefined;
+}) {
+  if (feed.status !== "ready" || feed.data.length === 0) {
+    const text =
+      feed.status === "loading"
+        ? "Carregando operações…"
+        : feed.status === "error"
+          ? `Não foi possível carregar. ${feed.message}`
+          : feed.status === "signedout"
+            ? "Sem conta conectada ao servidor. Entre ou jogue como convidado com o servidor online."
+            : "Nenhuma operação diária ativa agora.";
+    return (
+      <aside className="ops-brief is-active" aria-label="Operações diárias" aria-busy={feed.status === "loading"}>
+        <span className="ops-brief__scan" aria-hidden />
+        <header className="ops-brief__head">
+          <p className="ops-brief__kicker">
+            <span className="ops-brief__dot" aria-hidden />
+            Operações diárias
+          </p>
+        </header>
+        <p className="ops-brief__sum" role={feed.status === "error" ? "alert" : "status"}>
+          {text}
+        </p>
+        {feed.status === "error" && onRetry ? (
+          <button type="button" className="ops-brief__cta" data-sfx="select" onClick={onRetry}>
+            Tentar de novo
+            <span aria-hidden>›</span>
+          </button>
+        ) : feed.status === "ready" ? (
+          <button type="button" className="ops-brief__cta" data-sfx="select" onClick={onOpen}>
+            Abrir operações
+            <span aria-hidden>›</span>
+          </button>
+        ) : null}
+      </aside>
+    );
+  }
+  return <OpsBrief rows={feed.data} onOpen={onOpen} />;
 }
 
-function OpsCard({ ops, onOpen }: { ops: OperationRow[] | null; onOpen: () => void }) {
+function OpsBrief({ rows, onOpen }: { rows: OperationRow[]; onOpen: () => void }) {
   const now = useNow();
-  const demo = ops === null || ops.length === 0;
-  const rows = demo ? demoDaily(now) : ops;
   const regular = rows.filter((o) => !o.isBonus);
   const bonus = rows.find((o) => o.isBonus) ?? null;
   const ready = rows.filter((o) => o.claimable && !o.claimed);
@@ -170,9 +186,9 @@ function OpsCard({ ops, onOpen }: { ops: OperationRow[] | null; onOpen: () => vo
   const allClaimed = rows.length > 0 && rows.every((o) => o.claimed);
   const readyCr = ready.reduce((s, o) => s + o.rewardCredits, 0);
   const readyXp = ready.reduce((s, o) => s + o.rewardXp, 0);
-  const resetMs = rows[0] ? Date.parse(rows[0].resetsAt) : nextLocalMidnight(now);
-  const resetAt = Number.isFinite(resetMs) ? resetMs : nextLocalMidnight(now);
-  const urgent = resetAt - now < 2 * 3600 * 1000;
+  const resetAt = rows[0] ? Date.parse(rows[0].resetsAt) : Number.NaN;
+  const hasReset = Number.isFinite(resetAt);
+  const urgent = hasReset && resetAt - now < 2 * 3600 * 1000;
   const state = ready.length > 0 ? "ready" : allClaimed ? "done" : "active";
   const title = state === "ready" ? "Recompensas prontas" : state === "done" ? "Dia cumprido" : "Daily em andamento";
 
@@ -184,7 +200,6 @@ function OpsCard({ ops, onOpen }: { ops: OperationRow[] | null; onOpen: () => vo
           <span className="ops-brief__dot" aria-hidden />
           Operações diárias
         </p>
-        {demo ? <span className="ops-brief__demo">exemplo</span> : null}
       </header>
       <h2 className="ops-brief__title">{title}</h2>
       <p className="ops-brief__sum">
@@ -237,7 +252,7 @@ function OpsCard({ ops, onOpen }: { ops: OperationRow[] | null; onOpen: () => vo
       <div className="ops-brief__foot">
         <span className={`ops-brief__timer${urgent ? " is-urgent" : ""}`}>
           <small>Renova em</small>
-          {clock(resetAt, now)}
+          {hasReset ? clock(resetAt, now) : "—"}
         </span>
         {ready.length > 0 ? (
           <span className="ops-brief__loot">
