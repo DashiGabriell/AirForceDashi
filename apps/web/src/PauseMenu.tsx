@@ -26,6 +26,8 @@ import {
 } from "@afd/game-core";
 import type { QualityProfile } from "@afd/shared-types";
 import { gameAudio, type UiSfxRole } from "./audio/GameAudio";
+import { placeLabel } from "./placeLabel";
+import { Range, Seg, Switch } from "./Settings";
 
 export interface PauseJetMark {
   x: number;
@@ -42,8 +44,12 @@ export interface NavWaypointMark {
 interface Props {
   onResume: () => void;
   onMenu: () => void;
-  /** Ex.: "CHECKPOINT · Lv 3 · tempo congelado" */
-  meta?: string;
+  /** Nome do modo em PT (ex.: "ATAQUE", "VOO LIVRE"). */
+  modeLabel?: string;
+  /** Nível da missão, quando houver. */
+  level?: number | null;
+  /** Partida em rede: o mundo não congela durante a pausa. */
+  live?: boolean;
   jet?: PauseJetMark | null;
   settings: PlayerSettings;
   onSettingsChange: (partial: Partial<PlayerSettings>) => void;
@@ -209,6 +215,48 @@ function headingNorm(deg: number): number {
   return Math.floor(((deg % 360) + 360) % 360);
 }
 
+function pad3(deg: number): string {
+  return String(headingNorm(deg)).padStart(3, "0");
+}
+
+/** Distância (km) e rumo (0 = norte / −Z) do jato até um ponto. */
+function legTo(
+  from: { x: number; z: number },
+  to: { x: number; z: number },
+): { km: number; brg: number } {
+  const dx = to.x - from.x;
+  const dz = to.z - from.z;
+  return {
+    km: Math.hypot(dx, dz) / 1000,
+    brg: (Math.atan2(dx, -dz) * 180) / Math.PI,
+  };
+}
+
+const POI_KIND_LABEL: Record<PlaceOfInterest["kind"], string> = {
+  AIRPORT: "Base aérea",
+  CITY: "Ponto de interesse",
+  FARM: "Instalação",
+  SUBURB: "Setor",
+};
+
+/** Ícones do trilho de zoom (traço fino, herdam a cor do botão). */
+function RailIcon({ name }: { name: "plus" | "minus" | "jet" | "fit" | "expand" | "collapse" | "clear" }) {
+  const p = {
+    plus: "M8 3v10M3 8h10",
+    minus: "M3 8h10",
+    jet: "M8 1v4M8 11v4M1 8h4M11 8h4M8 6.2a1.8 1.8 0 1 0 0 3.6a1.8 1.8 0 1 0 0-3.6",
+    fit: "M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4",
+    expand: "M9.5 2H14v4.5M14 2L9.5 6.5M6.5 14H2V9.5M2 14l4.5-4.5",
+    collapse: "M14 6.5H9.5V2M9.5 6.5L14 2M2 9.5h4.5V14M6.5 9.5L2 14",
+    clear: "M3.5 3.5l9 9M12.5 3.5l-9 9",
+  }[name];
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden>
+      <path d={p} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="square" />
+    </svg>
+  );
+}
+
 function screenToWorldOnMap(
   frame: HTMLDivElement,
   clientX: number,
@@ -368,7 +416,9 @@ function ScaleBar({
   steps: number[];
 }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
-  useLayoutEffect(() => {
+  // useEffect (não layout): a ref do quadro (pai) só é ligada depois dos
+  // layout effects dos filhos — com layout effect ela ainda era null.
+  useEffect(() => {
     const el = frameRef.current;
     if (!el) return;
     const read = () => setBox({ w: el.clientWidth, h: el.clientHeight });
@@ -447,38 +497,49 @@ function TacMap({
   const navPct = navWaypoint
     ? worldToMapPct(navWaypoint.x, navWaypoint.z, view.worldSize)
     : null;
+  const navLeg = jet && navWaypoint ? legTo(jet, navWaypoint) : null;
+  const nearLabel = hoverPoi ?? nearName;
+  const zoomFrac = (zoom - ZOOM_MIN) / (ZOOM_MAX - ZOOM_MIN);
+
+  const legend = (
+    <ul className="pz-legend" aria-label="Legenda do mapa">
+      <li className="pz-leg pz-leg--jet">Você</li>
+      {navWaypoint || (expanded && onMarkNav) ? (
+        <li className="pz-leg pz-leg--nav">Waypoint</li>
+      ) : null}
+      {places.length > 0 ? (
+        <>
+          <li className="pz-leg pz-leg--airport">Base aérea</li>
+          <li className="pz-leg pz-leg--city">Ponto</li>
+          <li className="pz-leg pz-leg--farm">Instalação</li>
+          <li className="pz-leg pz-leg--suburb">Setor</li>
+        </>
+      ) : null}
+    </ul>
+  );
 
   return (
     <section
-      className={`pause-map${expanded ? " pause-map--expanded" : ""}`}
-      aria-label={expanded ? "Mapa tático expandido" : "Mapa tático"}
+      className={`pause-map pz-map${expanded ? " pause-map--expanded" : ""}`}
+      aria-label={expanded ? "Mapa tático em tela cheia" : "Mapa tático"}
     >
-      <header className="pause-map__head">
-        <div className="pause-map__head-main">
-          <span className="pause-map__kicker">
-            {expanded ? "TACMAP · EXPANDIDO" : "TACMAP"}
+      <header className="pz-map__head">
+        <div className="pz-map__id">
+          <span className="pz-map__kicker">
+            {expanded ? "Mapa tático · tela cheia" : "Mapa tático"}
           </span>
-          <span className="pause-map__title">{view.title}</span>
+          <span className="pz-map__title">{view.title}</span>
         </div>
-        <div className="pause-map__head-meta">
-          <span className="pause-map__chip">
-            {visibleKm.toFixed(1)} km vista
+        <div className="pz-map__chips">
+          <span className="pz-chip">
+            <em>VISTA</em>
+            {visibleKm.toFixed(1)} km
           </span>
-          <span className="pause-map__chip pause-map__chip--zoom">
-            ×{zoom.toFixed(1)}
+          <span className="pz-chip">
+            <em>ZOOM</em>×{zoom.toFixed(1)}
           </span>
-          <button
-            type="button"
-            className="pause-map__chip pause-map__chip--btn"
-            data-sfx="select"
-            aria-pressed={expanded}
-            aria-label={expanded ? "Recolher mapa" : "Expandir mapa 4×"}
-            onClick={onToggleExpand}
-          >
-            {expanded ? "RECOLHER" : "EXPANDIR 4×"}
-          </button>
-          {toolbarExtra}
         </div>
+        {toolbarExtra ? <div className="pz-map__actions">{toolbarExtra}</div> : null}
       </header>
 
       <div
@@ -530,6 +591,7 @@ function TacMap({
             {places.map((p) => {
               const pct = worldToMapPct(p.x, p.z, view.worldSize);
               const kind = p.kind.toLowerCase();
+              const label = placeLabel(p.name);
               return (
                 <button
                   key={p.name}
@@ -542,15 +604,15 @@ function TacMap({
                     top: `${pct.top}%`,
                     transform: `translate(-50%, -50%) scale(${1 / zoom})`,
                   }}
-                  title={p.name}
-                  aria-label={p.name}
+                  title={`${label} · ${POI_KIND_LABEL[p.kind]}`}
+                  aria-label={`${label}, ${POI_KIND_LABEL[p.kind]}`}
                   onMouseEnter={() => setHoverPoi(p.name)}
                   onMouseLeave={() => setHoverPoi(null)}
                   onFocus={() => setHoverPoi(p.name)}
                   onBlur={() => setHoverPoi(null)}
                 >
                   {showPoiLabels || hoverPoi === p.name ? (
-                    <span className="pause-map__poi-label">{p.name}</span>
+                    <span className="pause-map__poi-label">{label}</span>
                   ) : null}
                 </button>
               );
@@ -563,7 +625,7 @@ function TacMap({
                   top: `${navPct.top}%`,
                   transform: `translate(-50%, -50%) scale(${1 / zoom})`,
                 }}
-                title="Waypoint NAV"
+                title="Waypoint"
               />
             ) : null}
             {jetPct ? (
@@ -585,13 +647,14 @@ function TacMap({
           </div>
         </div>
 
+        <div className="pz-vignette" aria-hidden />
         <div className="pause-map__compass" aria-hidden>
           <span className="pause-map__rose-n">N</span>
           {expanded ? (
             <>
-              <span className="pause-map__rose-e">E</span>
+              <span className="pause-map__rose-e">L</span>
               <span className="pause-map__rose-s">S</span>
-              <span className="pause-map__rose-w">W</span>
+              <span className="pause-map__rose-w">O</span>
             </>
           ) : null}
         </div>
@@ -604,114 +667,137 @@ function TacMap({
         />
 
         <div
-          className="pause-map__zoom"
+          className="pause-map__zoom pz-rail"
           role="group"
-          aria-label="Zoom do mapa"
+          aria-label="Controles do mapa"
           onPointerDown={(e) => e.stopPropagation()}
           onDoubleClick={(e) => e.stopPropagation()}
         >
           <button
             type="button"
-            className="pause-map__zbtn"
+            className="pause-map__zbtn pz-rail__btn"
             data-sfx="select"
             aria-label="Aproximar"
+            title="Aproximar (+)"
             disabled={zoom >= ZOOM_MAX - 0.01}
             onClick={() => bumpZoom(1)}
           >
-            +
+            <RailIcon name="plus" />
           </button>
+          <span className="pz-rail__gauge" aria-hidden>
+            <i style={{ height: `${Math.round(zoomFrac * 100)}%` }} />
+          </span>
           <button
             type="button"
-            className="pause-map__zbtn"
+            className="pause-map__zbtn pz-rail__btn"
             data-sfx="select"
             aria-label="Afastar"
+            title="Afastar (−)"
             disabled={zoom <= ZOOM_MIN + 0.01}
             onClick={() => bumpZoom(-1)}
           >
-            −
+            <RailIcon name="minus" />
           </button>
+          <span className="pz-rail__sep" aria-hidden />
           <button
             type="button"
-            className="pause-map__zbtn pause-map__zbtn--wide"
+            className="pause-map__zbtn pz-rail__btn"
             data-sfx="select"
-            aria-label="Recentrar no jato"
+            aria-label="Centrar no jato"
+            title="Centrar no jato (duplo-clique)"
             disabled={!jet}
             onClick={() => focusJet(2.6)}
           >
-            JET
+            <RailIcon name="jet" />
           </button>
           <button
             type="button"
-            className="pause-map__zbtn pause-map__zbtn--wide"
+            className="pause-map__zbtn pz-rail__btn"
             data-sfx="select"
-            aria-label="Resetar zoom"
+            aria-label="Enquadrar o mapa inteiro"
+            title="Enquadrar tudo (0)"
             disabled={zoom <= 1.01 && Math.abs(pan.x) < 1 && Math.abs(pan.y) < 1}
             onClick={resetView}
           >
-            FIT
+            <RailIcon name="fit" />
           </button>
           <button
             type="button"
-            className={`pause-map__zbtn pause-map__zbtn--wide${
-              expanded ? " is-on" : ""
-            }`}
+            className={`pause-map__zbtn pz-rail__btn${expanded ? " is-on" : ""}`}
             data-sfx="select"
-            aria-label={expanded ? "Recolher mapa" : "Expandir mapa 4×"}
+            aria-label={expanded ? "Recolher mapa" : "Mapa em tela cheia"}
             aria-pressed={expanded}
+            title={expanded ? "Recolher (F)" : "Tela cheia (F)"}
             onClick={onToggleExpand}
           >
-            {expanded ? "−4×" : "+4×"}
+            <RailIcon name={expanded ? "collapse" : "expand"} />
           </button>
           {navWaypoint && onClearNav ? (
             <button
               type="button"
-              className="pause-map__zbtn pause-map__zbtn--wide pause-map__zbtn--nav"
+              className="pause-map__zbtn pz-rail__btn pz-rail__btn--nav"
               data-sfx="deny"
-              aria-label="Limpar waypoint"
+              aria-label="Remover waypoint"
+              title="Remover waypoint"
               onClick={onClearNav}
             >
-              CLR
+              <RailIcon name="clear" />
             </button>
           ) : null}
         </div>
+      </div>
 
-        <div className="pause-map__hint" aria-hidden>
-          {expanded
-            ? "arraste o oceano · scroll · RMB = NAV · Esc recolhe"
-            : "scroll · arraste · expandir 4× · duplo-clique"}
+      <footer className="pz-map__foot">
+        <div className="pz-map__ro">
+          {jet ? (
+            <>
+              <div className="pz-ro">
+                <span className="pz-ro__k">Posição</span>
+                <span className="pz-ro__v">
+                  {formatCoord(jet.x)} · {formatCoord(jet.z)}
+                </span>
+              </div>
+              <div className="pz-ro">
+                <span className="pz-ro__k">Rumo</span>
+                <span className="pz-ro__v">{pad3(jet.headingDeg)}°</span>
+              </div>
+              <div className="pz-ro pz-ro--grow">
+                <span className="pz-ro__k">
+                  {hoverPoi ? "Sob o cursor" : "Mais próximo"}
+                </span>
+                <span className="pz-ro__v">
+                  {nearLabel ? placeLabel(nearLabel) : "—"}
+                </span>
+              </div>
+              {navLeg ? (
+                <div className="pz-ro pz-ro--nav">
+                  <span className="pz-ro__k">Waypoint</span>
+                  <span className="pz-ro__v">
+                    {navLeg.km.toFixed(1)} km · {pad3(navLeg.brg)}°
+                  </span>
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <div className="pz-ro pz-ro--grow">
+              <span className="pz-ro__k">Posição</span>
+              <span className="pz-ro__v">Indisponível</span>
+            </div>
+          )}
         </div>
-      </div>
-
-      <div className="pause-map__legend" aria-hidden>
-        <span className="pause-map__leg pause-map__leg--jet">Você</span>
-        <span className="pause-map__leg pause-map__leg--nav">NAV</span>
-        <span className="pause-map__leg pause-map__leg--airport">Base</span>
-        <span className="pause-map__leg pause-map__leg--city">POI</span>
-        <span className="pause-map__leg pause-map__leg--suburb">Setor</span>
-      </div>
-
-      <footer className="pause-map__footer">
-        {jet ? (
-          <>
-            <span className="pause-map__readout">
-              <em>POS</em> {formatCoord(jet.x)} · {formatCoord(jet.z)}
-            </span>
-            <span className="pause-map__readout">
-              <em>HDG</em> {headingNorm(jet.headingDeg)}°
-            </span>
-            <span className="pause-map__readout pause-map__readout--place">
-              <em>NEAR</em> {hoverPoi ?? nearName ?? "—"}
-            </span>
-            {navWaypoint ? (
-              <span className="pause-map__readout pause-map__readout--nav">
-                <em>NAV</em> {formatCoord(navWaypoint.x)} ·{" "}
-                {formatCoord(navWaypoint.z)}
-              </span>
-            ) : null}
-          </>
-        ) : (
-          <span>Posição indisponível</span>
-        )}
+        {legend}
+        {expanded ? (
+          <p className="pz-map__hint">
+            <kbd>Arrastar</kbd> mover <kbd>Roda</kbd> zoom
+            {onMarkNav ? (
+              <>
+                {" "}
+                <kbd>Botão direito</kbd> marcar waypoint
+              </>
+            ) : null}{" "}
+            <kbd>Esc</kbd> recolher
+          </p>
+        ) : null}
       </footer>
     </section>
   );
@@ -720,7 +806,9 @@ function TacMap({
 export const PauseMenu = memo(function PauseMenu({
   onResume,
   onMenu,
-  meta,
+  modeLabel,
+  level = null,
+  live = false,
   jet,
   settings,
   onSettingsChange,
@@ -734,6 +822,7 @@ export const PauseMenu = memo(function PauseMenu({
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [hoverPoi, setHoverPoi] = useState<string | null>(null);
+  const [soundOn, setSoundOn] = useState(() => gameAudio.isUiArmed);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -1003,7 +1092,6 @@ export const PauseMenu = memo(function PauseMenu({
       ) as HTMLElement | null;
       if (!target || !root.contains(target)) return;
 
-      const isToggle = target.hasAttribute("data-audio-toggle");
       let role = (target.getAttribute("data-sfx") || "select") as UiSfxRole;
       if (
         (target as HTMLButtonElement).disabled ||
@@ -1013,10 +1101,6 @@ export const PauseMenu = memo(function PauseMenu({
       }
 
       void (async () => {
-        if (isToggle) {
-          await gameAudio.toggleUi();
-          return;
-        }
         await gameAudio.armUi();
         gameAudio.playUi(role);
         punch(target);
@@ -1029,7 +1113,6 @@ export const PauseMenu = memo(function PauseMenu({
         "button[data-sfx]",
       ) as HTMLElement | null;
       if (!target || !root.contains(target)) return;
-      if (target.hasAttribute("data-audio-toggle")) return;
       void gameAudio.armUi().then(() => gameAudio.playUi("select"));
     };
 
@@ -1042,20 +1125,31 @@ export const PauseMenu = memo(function PauseMenu({
   }, []);
 
   useEffect(() => {
+    // Fase de captura + stopPropagation: o input de voo (window, bolha) não
+    // vê as teclas que a pausa tratou — senão Esc fecharia o painel E
+    // retomaria o voo, e F viraria tunô ao retomar.
     const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) {
+        if (e.code !== "Escape") return;
+      }
+      const take = () => {
+        e.preventDefault();
+        e.stopPropagation();
+      };
       if (e.code === "Escape") {
         if (configOpen) {
-          e.preventDefault();
+          take();
           setConfigOpen(false);
           return;
         }
         if (abandonOpen) {
-          e.preventDefault();
+          take();
           setAbandonOpen(false);
           return;
         }
         if (mapExpanded) {
-          e.preventDefault();
+          take();
           sizeBeforeToggleRef.current = frameRef.current
             ? layerSide(frameRef.current, true)
             : 0;
@@ -1066,21 +1160,21 @@ export const PauseMenu = memo(function PauseMenu({
       }
       if (configOpen || abandonOpen) return;
       if (e.code === "Equal" || e.code === "NumpadAdd") {
-        e.preventDefault();
+        take();
         bumpZoom(1);
       } else if (e.code === "Minus" || e.code === "NumpadSubtract") {
-        e.preventDefault();
+        take();
         bumpZoom(-1);
       } else if (e.code === "Digit0" || e.code === "Numpad0") {
-        e.preventDefault();
+        take();
         resetView();
       } else if (e.code === "KeyF") {
-        e.preventDefault();
-        toggleExpand();
+        take();
+        if (!e.repeat) toggleExpand();
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [abandonOpen, bumpZoom, configOpen, mapExpanded, resetView, toggleExpand]);
 
   const masterPct = Math.round(settings.masterVolume * 100);
@@ -1159,97 +1253,191 @@ export const PauseMenu = memo(function PauseMenu({
       : {}),
   };
 
+  const bg = (
+    <div className="game-overlay__bg" aria-hidden="true">
+      <img
+        className="game-overlay__bg-img"
+        src="/ui/title_bg.jpg"
+        alt=""
+        decoding="async"
+      />
+      <div className="game-overlay__veil pz-veil" />
+    </div>
+  );
+
+  const toggleSound = () => {
+    void gameAudio.toggleUi().then(setSoundOn);
+  };
+
   return (
     <div ref={rootRef} className="pause-root">
       {!mapExpanded ? (
-        <div className="game-overlay game-overlay--pause" id="pause-overlay">
-          <div className="game-overlay__bg" aria-hidden="true">
-            <img
-              className="game-overlay__bg-img"
-              src="/ui/title_bg.jpg"
-              alt=""
-              decoding="async"
-            />
-            <div className="game-overlay__veil" />
-          </div>
-
-          <div className="overlay-card pause pause--with-map">
-            <div className="pause__layout">
-              <TacMap {...tacMapProps} expanded={false} />
-
-              <div className="pause__side">
-                <p className="pause__status">
-                  <span className="pause__status-dot" aria-hidden />
-                  Sistema em espera
+        <div className="game-overlay game-overlay--pause pz" id="pause-overlay">
+          {bg}
+          <div className="pz-shell">
+            <header className="pz-top">
+              <div className="pz-top__id">
+                <p className={`pz-top__kicker${live ? " is-live" : ""}`}>
+                  <span className="pz-top__dot" aria-hidden />
+                  {live
+                    ? "Partida ao vivo · o combate continua"
+                    : "Sistema em espera · tempo congelado"}
                 </p>
-                <h3 className="pause__title">PAUSA</h3>
-                <div className="pause__accent" />
-                {meta ? <p className="pause__meta">{meta}</p> : null}
-                <p className="pause__side-copy">
-                  Tempo congelado. Expanda o tacmap (F / 4×) para navegar com
-                  mais liberdade.
-                </p>
-                <div className="pause__actions">
+                <h2 className="pz-top__title">Pausa</h2>
+              </div>
+              <div className="pz-top__tags">
+                {modeLabel ? (
+                  <span className="pz-tag pz-tag--mode">{modeLabel}</span>
+                ) : null}
+                {level != null ? (
+                  <span className="pz-tag">
+                    <em>NÍVEL</em>
+                    {level}
+                  </span>
+                ) : null}
+                <span className="pz-tag">
+                  <em>MAPA</em>
+                  {view.title}
+                </span>
+              </div>
+            </header>
+
+            <div className="pz-body">
+              <div className="pz-panel pz-panel--map">
+                <TacMap {...tacMapProps} expanded={false} />
+              </div>
+
+              <nav className="pz-menu" aria-label="Menu de pausa">
+                <button
+                  type="button"
+                  className="pz-resume"
+                  data-sfx="confirm"
+                  onClick={onResume}
+                >
+                  <span className="pz-resume__txt">
+                    <span className="pz-resume__k">Voltar ao combate</span>
+                    <span className="pz-resume__t">Retomar voo</span>
+                  </span>
+                  <kbd className="pz-kbd pz-kbd--light">Esc</kbd>
+                </button>
+
+                <div className="pz-list">
                   <button
                     type="button"
-                    className="btn btn--primary"
-                    data-sfx="confirm"
-                    onClick={onResume}
-                  >
-                    Retomar
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--ghost"
+                    className="pz-item"
                     data-sfx="select"
                     onClick={toggleExpand}
                   >
-                    Expandir mapa
+                    <span className="pz-item__ico" aria-hidden>
+                      <RailIcon name="expand" />
+                    </span>
+                    <span className="pz-item__txt">
+                      <span className="pz-item__t">Mapa tático</span>
+                      <span className="pz-item__d">
+                        Tela cheia{onNavWaypointChange ? " · marcar waypoint" : ""}
+                      </span>
+                    </span>
+                    <kbd className="pz-kbd">F</kbd>
                   </button>
                   <button
                     type="button"
-                    className="btn btn--ghost"
-                    data-sfx="toggle"
-                    data-audio-toggle
-                  >
-                    Som
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--ghost"
+                    className="pz-item"
                     data-sfx="select"
                     onClick={() => setConfigOpen(true)}
                   >
-                    Config
+                    <span className="pz-item__ico" aria-hidden>
+                      <svg viewBox="0 0 16 16" width="14" height="14">
+                        <path
+                          d="M2 4h7M13 4h1M2 12h1M7 12h7M9 2.5v3M5 10.5v3"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.6"
+                        />
+                      </svg>
+                    </span>
+                    <span className="pz-item__txt">
+                      <span className="pz-item__t">Configurações</span>
+                      <span className="pz-item__d">Áudio, mira, flares e gráficos</span>
+                    </span>
+                    <span className="pz-item__go" aria-hidden>
+                      ›
+                    </span>
                   </button>
                   <button
                     type="button"
-                    className="btn btn--ghost"
-                    data-sfx="deny"
-                    onClick={() => setAbandonOpen(true)}
+                    role="switch"
+                    aria-checked={soundOn}
+                    className={`pz-item pz-item--sound${soundOn ? " is-on" : ""}`}
+                    onClick={toggleSound}
                   >
-                    Abandonar
+                    <span className="pz-item__ico" aria-hidden>
+                      <svg viewBox="0 0 16 16" width="14" height="14">
+                        <path
+                          d={
+                            soundOn
+                              ? "M2 6h3l4-3v10l-4-3H2zM11.5 5.5a3.5 3.5 0 0 1 0 5M13.5 3.5a6.3 6.3 0 0 1 0 9"
+                              : "M2 6h3l4-3v10l-4-3H2zM11 6l4 4M15 6l-4 4"
+                          }
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                        />
+                      </svg>
+                    </span>
+                    <span className="pz-item__txt">
+                      <span className="pz-item__t">Som</span>
+                      <span className="pz-item__d">
+                        {soundOn ? "Ligado" : "Mudo"} · música e efeitos
+                      </span>
+                    </span>
+                    <span className="cx-switch__track pz-item__switch" aria-hidden>
+                      <span className="cx-switch__thumb" />
+                    </span>
                   </button>
                 </div>
-              </div>
+
+                <button
+                  type="button"
+                  className="pz-item pz-item--danger"
+                  data-sfx="deny"
+                  onClick={() => setAbandonOpen(true)}
+                >
+                  <span className="pz-item__ico" aria-hidden>
+                    <svg viewBox="0 0 16 16" width="14" height="14">
+                      <path
+                        d="M6 2H2.5v12H6M10 4.5L13.5 8 10 11.5M13.5 8H6"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                      />
+                    </svg>
+                  </span>
+                  <span className="pz-item__txt">
+                    <span className="pz-item__t">Abandonar partida</span>
+                    <span className="pz-item__d">Sem a recompensa desta partida</span>
+                  </span>
+                </button>
+              </nav>
             </div>
+
+            <footer className="pz-keys" aria-label="Atalhos">
+              <span><kbd className="pz-kbd">Esc</kbd> Retomar</span>
+              <span><kbd className="pz-kbd">F</kbd> Mapa em tela cheia</span>
+              <span>
+                <kbd className="pz-kbd">+</kbd>
+                <kbd className="pz-kbd">−</kbd> Zoom
+              </span>
+              <span><kbd className="pz-kbd">0</kbd> Enquadrar</span>
+              <span><kbd className="pz-kbd">2× clique</kbd> Centrar no jato</span>
+            </footer>
           </div>
         </div>
       ) : (
         <div
-          className="game-overlay game-overlay--pause game-overlay--map-expand"
+          className="game-overlay game-overlay--pause game-overlay--map-expand pz"
           id="pause-map-expand"
         >
-          <div className="game-overlay__bg" aria-hidden="true">
-            <img
-              className="game-overlay__bg-img"
-              src="/ui/title_bg.jpg"
-              alt=""
-              decoding="async"
-            />
-            <div className="game-overlay__veil game-overlay__veil--map" />
-          </div>
-
+          {bg}
           <div className="pause-map-expand-shell">
             <TacMap
               {...tacMapProps}
@@ -1258,19 +1446,21 @@ export const PauseMenu = memo(function PauseMenu({
                 <>
                   <button
                     type="button"
-                    className="btn btn--ghost pause-map__head-btn"
+                    className="pz-btn"
                     data-sfx="select"
                     onClick={toggleExpand}
                   >
+                    <RailIcon name="collapse" />
                     Recolher
+                    <kbd className="pz-kbd">F</kbd>
                   </button>
                   <button
                     type="button"
-                    className="btn btn--primary pause-map__head-btn"
+                    className="pz-btn pz-btn--cta"
                     data-sfx="confirm"
                     onClick={onResume}
                   >
-                    Retomar
+                    Retomar voo
                   </button>
                 </>
               }
@@ -1280,238 +1470,193 @@ export const PauseMenu = memo(function PauseMenu({
       )}
 
       {configOpen ? (
-        <div className="game-overlay game-overlay--pause" id="config-overlay">
-          <div className="game-overlay__bg" aria-hidden="true">
-            <img
-              className="game-overlay__bg-img"
-              src="/ui/title_bg.jpg"
-              alt=""
-              decoding="async"
-            />
-            <div className="game-overlay__veil" />
-          </div>
-          <div className="overlay-card pause-cfg">
-            <h3 className="pause__title">CONFIG</h3>
-            <div className="pause__accent" />
-            <p className="pause__meta">Ajustes de voo — áudio, mira e qualidade</p>
+        <div className="game-overlay game-overlay--pause pz pz--modal" id="config-overlay">
+          {bg}
+          <section
+            className="pz-dialog pz-dialog--cfg"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pz-cfg-title"
+          >
+            <header className="pz-dialog__head">
+              <p className="pz-dialog__kicker">Pausa · ajustes rápidos</p>
+              <h3 className="pz-dialog__title" id="pz-cfg-title">
+                Configurações
+              </h3>
+            </header>
 
-            <div className="pause-cfg__rows">
-              <label className="pause-cfg__row">
-                <span className="pause-cfg__label">
-                  Volume master
-                  <span className="pause-cfg__hint">Saída geral</span>
+            <div className="pz-cfg">
+              <p className="pz-cfg__group">Áudio</p>
+              <div className="pz-cfg__row">
+                <span className="pz-cfg__label">
+                  Volume geral
+                  <span className="pz-cfg__hint">Saída de todo o jogo</span>
                 </span>
-                <span className="pause-cfg__control">
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={masterPct}
-                    onChange={(e) =>
-                      patch({ masterVolume: Number(e.target.value) / 100 })
-                    }
-                  />
-                  <span className="pause-cfg__val">{masterPct}</span>
+                <Range
+                  value={masterPct}
+                  min={0}
+                  max={100}
+                  label="Volume geral"
+                  display={`${masterPct}%`}
+                  onChange={(v) => patch({ masterVolume: v / 100 })}
+                />
+              </div>
+              <div className="pz-cfg__row">
+                <span className="pz-cfg__label">
+                  Efeitos
+                  <span className="pz-cfg__hint">Motor, armas e interface</span>
                 </span>
-              </label>
-
-              <label className="pause-cfg__row">
-                <span className="pause-cfg__label">
-                  Volume SFX
-                  <span className="pause-cfg__hint">Motor · armas · UI</span>
-                </span>
-                <span className="pause-cfg__control">
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={sfxPct}
-                    onChange={(e) =>
-                      patch({ sfxVolume: Number(e.target.value) / 100 })
-                    }
-                  />
-                  <span className="pause-cfg__val">{sfxPct}</span>
-                </span>
-              </label>
-
-              <label className="pause-cfg__row">
-                <span className="pause-cfg__label">
+                <Range
+                  value={sfxPct}
+                  min={0}
+                  max={100}
+                  label="Volume dos efeitos"
+                  display={`${sfxPct}%`}
+                  onChange={(v) => patch({ sfxVolume: v / 100 })}
+                />
+              </div>
+              <div className="pz-cfg__row">
+                <span className="pz-cfg__label">
                   Música de combate
-                  <span className="pause-cfg__hint">ON/OFF durante a play</span>
+                  <span className="pz-cfg__hint">Trilha durante a partida</span>
                 </span>
-                <span className="pause-cfg__control">
-                  <button
-                    type="button"
-                    className={`chip${settings.fightMusicEnabled ? " chip--on" : ""}`}
-                    data-sfx="toggle"
-                    onClick={() =>
-                      patch({ fightMusicEnabled: !settings.fightMusicEnabled })
-                    }
-                  >
-                    {settings.fightMusicEnabled ? "ON" : "OFF"}
-                  </button>
+                <Switch
+                  on={settings.fightMusicEnabled}
+                  label="Música de combate"
+                  onToggle={() =>
+                    patch({ fightMusicEnabled: !settings.fightMusicEnabled })
+                  }
+                />
+              </div>
+              <div className="pz-cfg__row">
+                <span className="pz-cfg__label">
+                  Volume da música
+                  <span className="pz-cfg__hint">Trilha de combate</span>
                 </span>
-              </label>
-
-              <label className="pause-cfg__row">
-                <span className="pause-cfg__label">
-                  Volume combate
-                  <span className="pause-cfg__hint">Fight theme loop</span>
-                </span>
-                <span className="pause-cfg__control">
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={fightMusicPct}
-                    disabled={!settings.fightMusicEnabled}
-                    onChange={(e) =>
-                      patch({ fightMusicVolume: Number(e.target.value) / 100 })
-                    }
-                  />
-                  <span className="pause-cfg__val">{fightMusicPct}</span>
-                </span>
-              </label>
-
-              <label className="pause-cfg__row">
-                <span className="pause-cfg__label">
-                  Sensibilidade
-                  <span className="pause-cfg__hint">Mouse look · free cam</span>
-                </span>
-                <span className="pause-cfg__control">
-                  <input
-                    type="range"
-                    min={35}
-                    max={200}
-                    value={sensPct}
-                    onChange={(e) =>
-                      patch({ mouseSens: Number(e.target.value) / 100 })
-                    }
-                  />
-                  <span className="pause-cfg__val">{sensPct}</span>
-                </span>
-              </label>
-
-              <div className="pause-cfg__row">
-                <span className="pause-cfg__label">
-                  Qualidade
-                  <span className="pause-cfg__hint">
-                    Resolução interna · aplica no próximo voo
-                  </span>
-                </span>
-                <div className="pause-cfg__quality" role="group" aria-label="Qualidade">
-                  {(
-                    [
-                      ["low", "Low"],
-                      ["medium", "Med"],
-                      ["high", "High"],
-                      ["ultra", "Ultra"],
-                    ] as const
-                  ).map(([id, label]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      className={`pause-cfg__qbtn${
-                        settings.quality === id ? " is-on" : ""
-                      }`}
-                      data-sfx="toggle"
-                      aria-pressed={settings.quality === id}
-                      onClick={() => patch({ quality: id as QualityProfile })}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                <Range
+                  value={fightMusicPct}
+                  min={0}
+                  max={100}
+                  label="Volume da música de combate"
+                  display={`${fightMusicPct}%`}
+                  disabled={!settings.fightMusicEnabled}
+                  onChange={(v) => patch({ fightMusicVolume: v / 100 })}
+                />
               </div>
 
-              <div className="pause-cfg__row">
-                <span className="pause-cfg__label">
-                  Flares
-                  <span className="pause-cfg__hint">
-                    X manual · auto em míssil inbound
-                  </span>
+              <p className="pz-cfg__group">Controle e combate</p>
+              <div className="pz-cfg__row">
+                <span className="pz-cfg__label">
+                  Sensibilidade do mouse
+                  <span className="pz-cfg__hint">Olhar e câmera livre</span>
                 </span>
-                <div
-                  className="pause-cfg__quality"
-                  role="group"
-                  aria-label="Modo de flares"
-                >
-                  {(
-                    [
-                      ["manual", "Man"],
-                      ["auto", "Auto"],
-                      ["both", "Ambos"],
-                    ] as const
-                  ).map(([id, label]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      className={`pause-cfg__qbtn${
-                        settings.flareMode === id ? " is-on" : ""
-                      }`}
-                      data-sfx="toggle"
-                      aria-pressed={settings.flareMode === id}
-                      title={FLARE_MODE_LABEL[id]}
-                      onClick={() => patch({ flareMode: id as FlareMode })}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                <Range
+                  value={sensPct}
+                  min={35}
+                  max={200}
+                  label="Sensibilidade do mouse"
+                  display={`${sensPct}%`}
+                  onChange={(v) => patch({ mouseSens: v / 100 })}
+                />
+              </div>
+              <div className="pz-cfg__row">
+                <span className="pz-cfg__label">
+                  Flares
+                  <span className="pz-cfg__hint">X dispara · auto com míssil chegando</span>
+                </span>
+                <Seg<FlareMode>
+                  value={settings.flareMode}
+                  label="Modo de flares"
+                  options={[
+                    ["manual", "Manual", FLARE_MODE_LABEL.manual],
+                    ["auto", "Auto", FLARE_MODE_LABEL.auto],
+                    ["both", "Ambos", FLARE_MODE_LABEL.both],
+                  ]}
+                  onPick={(id) => patch({ flareMode: id })}
+                />
+              </div>
+
+              <p className="pz-cfg__group">Gráficos</p>
+              <div className="pz-cfg__row">
+                <span className="pz-cfg__label">
+                  Qualidade
+                  <span className="pz-cfg__hint">Vale a partir do próximo voo</span>
+                </span>
+                <Seg<QualityProfile>
+                  value={settings.quality}
+                  label="Qualidade gráfica"
+                  options={[
+                    ["low", "Baixa"],
+                    ["medium", "Média"],
+                    ["high", "Alta"],
+                    ["ultra", "Ultra"],
+                  ]}
+                  onPick={(id) => patch({ quality: id })}
+                />
               </div>
             </div>
 
-            <div className="pause__actions pause__actions--cfg">
+            <footer className="pz-dialog__foot">
+              <span className="pz-dialog__note">Salvo automaticamente</span>
               <button
                 type="button"
-                className="btn btn--primary"
+                className="pz-btn pz-btn--cta"
                 data-sfx="confirm"
                 onClick={() => setConfigOpen(false)}
               >
                 Voltar
+                <kbd className="pz-kbd pz-kbd--light">Esc</kbd>
               </button>
-            </div>
-          </div>
+            </footer>
+          </section>
         </div>
       ) : null}
 
       {abandonOpen ? (
-        <div className="game-overlay game-overlay--pause" id="abandon-overlay">
-          <div className="game-overlay__bg" aria-hidden="true">
-            <img
-              className="game-overlay__bg-img"
-              src="/ui/title_bg.jpg"
-              alt=""
-              decoding="async"
-            />
-            <div className="game-overlay__veil" />
-          </div>
-          <div className="overlay-card abandon">
-            <h3 className="pause__title">ABANDONAR?</h3>
-            <div className="pause__accent" />
-            <p className="body">
-              Você perde a recompensa desta partida. Credits/XP já no perfil e
-              itens comprados ficam intactos.
-            </p>
-            <div className="pause__actions">
+        <div className="game-overlay game-overlay--pause pz pz--modal" id="abandon-overlay">
+          {bg}
+          <section
+            className="pz-dialog pz-dialog--warn"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="pz-ab-title"
+          >
+            <header className="pz-dialog__head">
+              <p className="pz-dialog__kicker">Confirmação</p>
+              <h3 className="pz-dialog__title" id="pz-ab-title">
+                Abandonar partida?
+              </h3>
+            </header>
+            <ul className="pz-stakes">
+              <li className="pz-stake pz-stake--lose">
+                <b>Você perde</b>
+                <span>A recompensa desta partida — créditos e XP da missão.</span>
+              </li>
+              <li className="pz-stake pz-stake--keep">
+                <b>Fica com você</b>
+                <span>Créditos, XP e itens que já estão no seu perfil.</span>
+              </li>
+            </ul>
+            <footer className="pz-dialog__foot pz-dialog__foot--split">
               <button
                 type="button"
-                className="btn btn--primary"
-                data-sfx="confirm"
-                onClick={() => setAbandonOpen(false)}
-              >
-                Continuar voando
-              </button>
-              <button
-                type="button"
-                className="btn btn--ghost"
+                className="pz-btn pz-btn--danger"
                 data-sfx="deny"
                 onClick={onMenu}
               >
                 Sair sem recompensa
               </button>
-            </div>
-          </div>
+              <button
+                type="button"
+                className="pz-btn pz-btn--cta"
+                data-sfx="confirm"
+                autoFocus
+                onClick={() => setAbandonOpen(false)}
+              >
+                Continuar voando
+              </button>
+            </footer>
+          </section>
         </div>
       ) : null}
     </div>

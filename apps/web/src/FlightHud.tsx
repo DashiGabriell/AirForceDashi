@@ -34,6 +34,7 @@ import type {
 import type { CSSProperties } from "react";
 import { CockpitOverlay } from "./CockpitOverlay";
 import { HudKillConfirm } from "./HudKillConfirm";
+import { placeLabel } from "./placeLabel";
 import { TargetMarkers } from "./net/TargetMarkers";
 
 const ALT_WARN_LABEL: Record<Exclude<AltWarnLevel, "none">, string> = {
@@ -1639,7 +1640,7 @@ export function FlightHud({
       {!missionMode && !versus && place ? (
         <div className="fhud__place">
           <span className="fhud__place-kind">{PLACE_KIND_LABEL[place.kind] ?? place.kind}</span>
-          {place.name}
+          {placeLabel(place.name)}
         </div>
       ) : null}
 

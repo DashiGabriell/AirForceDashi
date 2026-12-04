@@ -62,7 +62,7 @@ function Ico({ d }: { d: string }) {
 /* Controles                                                           */
 /* ------------------------------------------------------------------ */
 
-function Switch({ on, onToggle, label }: { on: boolean; onToggle: () => void; label: string }) {
+export function Switch({ on, onToggle, label }: { on: boolean; onToggle: () => void; label: string }) {
   return (
     <button
       type="button"
@@ -81,7 +81,7 @@ function Switch({ on, onToggle, label }: { on: boolean; onToggle: () => void; la
   );
 }
 
-function Range({
+export function Range({
   value,
   min,
   max,
@@ -119,7 +119,7 @@ function Range({
   );
 }
 
-function Seg<T extends string>({
+export function Seg<T extends string>({
   value,
   options,
   label,

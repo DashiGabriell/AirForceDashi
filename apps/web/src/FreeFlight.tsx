@@ -323,6 +323,8 @@ export function FreeFlight({
       {paused ? (
         <PauseMenu
           mapId={mapId}
+          modeLabel={net ? "TVT" : "VOO LIVRE"}
+          live={!!net}
           jet={
             jetPose && telemetry
               ? {

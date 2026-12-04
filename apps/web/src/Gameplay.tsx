@@ -48,6 +48,16 @@ import { PerfHud } from "./PerfHud";
 import { ResultOverlay } from "./ResultOverlay";
 import { TouchControls } from "./TouchControls";
 
+/** Nome do modo exibido na pausa. */
+const PAUSE_MODE_LABEL: Record<PlayMode, string> = {
+  [PlayMode.NONE]: "MISSÃO",
+  [PlayMode.FREE_FLIGHT]: "VOO LIVRE",
+  [PlayMode.CHECKPOINT]: "CHECKPOINT",
+  [PlayMode.ANTI_DRONE]: "ANTI-DRONE",
+  [PlayMode.ATTACK]: "ATAQUE",
+  [PlayMode.TARGET_PRACTICE]: "TIRO AO ALVO",
+};
+
 interface Props {
   sessionSeed: Partial<GameSession>;
   progress: LocalProgress;
@@ -499,9 +509,12 @@ export function Gameplay({
       {paused && !reward ? (
         <PauseMenu
           mapId={sessionSeed.mapId}
-          meta={`${String(sessionSeed.playMode ?? "mission").toUpperCase()} · Lv ${
-            sessionSeed.missionLevel ?? 1
-          } · tempo congelado`}
+          modeLabel={PAUSE_MODE_LABEL[sessionSeed.playMode ?? PlayMode.NONE]}
+          level={
+            sessionSeed.playMode === PlayMode.FREE_FLIGHT
+              ? null
+              : (sessionSeed.missionLevel ?? 1)
+          }
           jet={
             jetPose && telemetry
               ? {
