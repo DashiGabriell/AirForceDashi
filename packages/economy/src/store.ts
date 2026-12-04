@@ -17,6 +17,7 @@ import type {
 import type { PlayerSettingsBlob } from "./settings";
 import { levelFromXp, rankFromLevel } from "./xp";
 
+/** Só a semente de contas novas; a temporada em vigor vem de EconomyService.currentSeason(). */
 export const CURRENT_SEASON_ID = "s1_lake_dusk";
 
 export class EconomyStore {

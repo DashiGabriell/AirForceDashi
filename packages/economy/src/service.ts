@@ -13,16 +13,21 @@ import {
   DC_PACKS,
   PASS_OFFERS,
   PREMIUM_CATALOG,
-  SEASON_LEVELS,
-  SEASON_XP_PER_LEVEL,
   buildSeasonRewards,
-  seasonEndsAt,
   seasonLevelFromXp,
+  type PassRewardDef,
 } from "./monetization";
+import {
+  DEFAULT_LIVEOPS_CATALOG,
+  activeSeason,
+  rollOperations,
+  type LiveOpsCatalog,
+  type RolledOperation,
+  type SeasonDef,
+} from "./liveops";
 import {
   MASTERY_XP_CAP,
   MEDAL_CATALOG,
-  OPERATION_DEFS,
   masteryLevelFromXp,
   masteryRewardsFor,
   nextResetIso,
@@ -33,9 +38,10 @@ import type {
   EconomyFlags,
   MatchMode,
   PlayerAccount,
+  PlayerOperationProgress,
   PlayerWallet,
 } from "./schemas";
-import { CURRENT_SEASON_ID, EconomyStore } from "./store";
+import { EconomyStore } from "./store";
 import { xpProgress } from "./xp";
 
 export interface GrantMatchInput {
@@ -99,6 +105,53 @@ export interface ServerMatchOutcome {
 export class EconomyService {
   readonly store = new EconomyStore();
   flags: EconomyFlags = defaultFlags();
+  /** Temporadas + pool de missões (LiveOps). A API troca pelo do Supabase. */
+  liveOps: LiveOpsCatalog = DEFAULT_LIVEOPS_CATALOG;
+  /** Relógio injetável (testes de virada de período/temporada). */
+  now: () => Date = () => new Date();
+
+  setLiveOpsCatalog(catalog: LiveOpsCatalog): void {
+    this.liveOps = catalog;
+    this.rewardsCache.clear();
+  }
+
+  /** Temporada em vigor agora. */
+  currentSeason(): SeasonDef {
+    return activeSeason(this.liveOps, this.now());
+  }
+
+  private readonly rewardsCache = new Map<string, PassRewardDef[]>();
+
+  private seasonDef(seasonId: string): SeasonDef {
+    return (
+      this.liveOps.seasons.find((s) => s.id === seasonId) ?? this.currentSeason()
+    );
+  }
+
+  private seasonRewards(def: SeasonDef): PassRewardDef[] {
+    if (def.rewards?.length) return def.rewards;
+    let cached = this.rewardsCache.get(def.id);
+    if (!cached) {
+      cached = buildSeasonRewards(def.id, def.levels);
+      this.rewardsCache.set(def.id, cached);
+    }
+    return cached;
+  }
+
+  /** Missões sorteadas do dia e da semana correntes. */
+  private currentOperations(): { defs: RolledOperation[]; dayKey: string; weekKey: string } {
+    const now = this.now();
+    const dayKey = periodKeyFor("daily", now);
+    const weekKey = periodKeyFor("weekly", now);
+    return {
+      defs: [
+        ...rollOperations(this.liveOps, "daily", dayKey, now),
+        ...rollOperations(this.liveOps, "weekly", weekKey, now),
+      ],
+      dayKey,
+      weekKey,
+    };
+  }
 
   authGuest(callsign?: string): {
     token: string;
@@ -402,21 +455,21 @@ export class EconomyService {
   }
 
   listOperations(playerId: string) {
-    this.ensureOperationRows(playerId);
-    const rows = this.store.operations.get(playerId) ?? [];
-    const dayKey = periodKeyFor("daily");
-    const weekKey = periodKeyFor("weekly");
-    return OPERATION_DEFS.map((def) => {
+    const rows = this.ensureOperationRows(playerId);
+    const { defs, dayKey, weekKey } = this.currentOperations();
+    const now = this.now();
+    const rowFor = (id: string, key: string) =>
+      rows.find((r) => r.defId === id && r.periodKey === key);
+    return defs.map((def) => {
       const key = def.kind === "daily" ? dayKey : weekKey;
-      const row = rows.find((r) => r.defId === def.id && r.periodKey === key);
+      const row = rowFor(def.id, key);
       const progress = row?.progress ?? 0;
       const claimed = row?.claimed ?? false;
       let complete = progress >= def.target;
       if (def.isBonus && def.requires) {
         complete = def.requires.every((id) => {
-          const sibDef = OPERATION_DEFS.find((d) => d.id === id)!;
-          const sib = rows.find((r) => r.defId === id && r.periodKey === key);
-          return (sib?.progress ?? 0) >= sibDef.target;
+          const sibDef = defs.find((d) => d.id === id && d.kind === def.kind);
+          return !!sibDef && (rowFor(id, key)?.progress ?? 0) >= sibDef.target;
         });
       }
       return {
@@ -427,7 +480,7 @@ export class EconomyService {
         complete,
         claimed,
         claimable: complete && !claimed,
-        resetsAt: nextResetIso(def.kind),
+        resetsAt: nextResetIso(def.kind, now),
       };
     });
   }
@@ -437,7 +490,7 @@ export class EconomyService {
     const op = ops.find((o) => o.id === defId);
     if (!op) throw new EconomyError("unknown_operation", 404);
     if (!op.claimable) throw new EconomyError("not_claimable", 400);
-    const refId = `op_${defId}_${op.periodKey}`;
+    const refId = `op_${defId}_${op.periodKey}_${playerId}`;
     if (this.store.grantIds.has(refId)) {
       throw new EconomyError("already_claimed", 409);
     }
@@ -453,7 +506,7 @@ export class EconomyService {
       row.claimed = true;
     }
     this.store.operations.set(playerId, rows);
-    if (defId === "daily_bonus") {
+    if (op.isBonus && op.kind === "daily") {
       this.unlockMedal(playerId, "daily_complete");
     }
     return {
@@ -677,12 +730,15 @@ export class EconomyService {
 
   getSeasonSnapshot(playerId: string) {
     const season = this.ensureSeason(playerId);
-    const rewards = buildSeasonRewards(season.seasonId);
+    const def = this.seasonDef(season.seasonId);
+    const rewards = this.seasonRewards(def);
     return {
       ...season,
-      endsAt: seasonEndsAt(),
-      maxLevel: SEASON_LEVELS,
-      xpPerLevel: SEASON_XP_PER_LEVEL,
+      seasonName: def.name,
+      startsAt: def.startsAt,
+      endsAt: def.endsAt,
+      maxLevel: def.levels,
+      xpPerLevel: def.xpPerLevel,
       rewards: rewards.map((r) => ({
         ...r,
         claimable:
@@ -708,8 +764,9 @@ export class EconomyService {
     }
     season.hasPremium = true;
     if (offer.bonusLevels > 0) {
-      season.xp += offer.bonusLevels * SEASON_XP_PER_LEVEL;
-      season.level = seasonLevelFromXp(season.xp);
+      const def = this.seasonDef(season.seasonId);
+      season.xp += offer.bonusLevels * def.xpPerLevel;
+      season.level = seasonLevelFromXp(season.xp, def.levels, def.xpPerLevel);
     }
     this.store.telemetry.passPurchases += 1;
     this.store.telemetry.stubCheckouts += 1;
@@ -724,7 +781,8 @@ export class EconomyService {
 
   claimPassReward(playerId: string, level: number, track: "free" | "premium") {
     const season = this.ensureSeason(playerId);
-    if (level < 1 || level > SEASON_LEVELS) {
+    const def = this.seasonDef(season.seasonId);
+    if (level < 1 || level > def.levels) {
       throw new EconomyError("invalid_level", 400);
     }
     if (season.level < level) throw new EconomyError("level_locked", 400);
@@ -735,7 +793,7 @@ export class EconomyService {
       track === "free" ? season.claimedFree : season.claimedPremium;
     if (claimed.includes(level)) throw new EconomyError("already_claimed", 409);
 
-    const reward = buildSeasonRewards(season.seasonId).find(
+    const reward = this.seasonRewards(def).find(
       (r) => r.level === level && r.track === track,
     );
     if (!reward) throw new EconomyError("unknown_reward", 404);
@@ -789,18 +847,25 @@ export class EconomyService {
     };
   }
 
+  /**
+   * Progresso do jogador na temporada em vigor. Quando a temporada vira, o
+   * registro recomeça (XP, premium e resgates são por temporada); o que já foi
+   * resgatado continua no inventário/carteira.
+   */
   private ensureSeason(playerId: string) {
+    const current = this.currentSeason();
     let season = this.store.getSeason(playerId);
-    if (!season) {
+    if (!season || season.seasonId !== current.id) {
       season = {
         playerId,
-        seasonId: CURRENT_SEASON_ID,
+        seasonId: current.id,
         xp: 0,
         level: 1,
         hasPremium: false,
         claimedFree: [],
         claimedPremium: [],
-        starterPackOwned: false,
+        // Starter pack é compra única da conta, não da temporada.
+        starterPackOwned: season?.starterPackOwned ?? false,
       };
       this.store.seasons.set(playerId, season);
     }
@@ -809,9 +874,10 @@ export class EconomyService {
 
   private addSeasonXp(playerId: string, amount: number): number {
     const season = this.ensureSeason(playerId);
+    const def = this.seasonDef(season.seasonId);
     const gain = Math.max(0, amount);
     season.xp += gain;
-    season.level = seasonLevelFromXp(season.xp);
+    season.level = seasonLevelFromXp(season.xp, def.levels, def.xpPerLevel);
     return gain;
   }
 
@@ -902,11 +968,16 @@ export class EconomyService {
     return row;
   }
 
-  private ensureOperationRows(playerId: string) {
-    const dayKey = periodKeyFor("daily");
-    const weekKey = periodKeyFor("weekly");
-    const rows = this.store.operations.get(playerId) ?? [];
-    for (const def of OPERATION_DEFS) {
+  /**
+   * Garante uma linha por missão sorteada no período corrente e descarta as de
+   * períodos encerrados (o blob do jogador não cresce para sempre).
+   */
+  private ensureOperationRows(playerId: string): PlayerOperationProgress[] {
+    const { defs, dayKey, weekKey } = this.currentOperations();
+    const rows = (this.store.operations.get(playerId) ?? []).filter(
+      (r) => r.periodKey === dayKey || r.periodKey === weekKey,
+    );
+    for (const def of defs) {
       const key = def.kind === "daily" ? dayKey : weekKey;
       if (!rows.some((r) => r.defId === def.id && r.periodKey === key)) {
         rows.push({ defId: def.id, periodKey: key, progress: 0, claimed: false });
@@ -916,6 +987,7 @@ export class EconomyService {
     return rows;
   }
 
+  /** Avança cada missão sorteada pela sua métrica (e filtro de modo). */
   private progressOperationsFromMatch(
     playerId: string,
     stats: {
@@ -926,51 +998,46 @@ export class EconomyService {
     },
   ): number {
     const rows = this.ensureOperationRows(playerId);
-    const dayKey = periodKeyFor("daily");
-    const weekKey = periodKeyFor("weekly");
-    let sets = this.store.opSets.get(playerId);
-    if (!sets || sets.dayKey !== dayKey || sets.weekKey !== weekKey) {
-      sets = {
-        aircraft: new Set(),
-        modes: new Set(),
-        dayKey,
-        weekKey,
-      };
-      this.store.opSets.set(playerId, sets);
-    }
-    sets.aircraft.add(stats.aircraftId);
-    sets.modes.add(stats.mode);
+    const { defs, dayKey, weekKey } = this.currentOperations();
 
     let updated = 0;
-    const bump = (defId: string, key: string, amount: number) => {
-      const row = rows.find((r) => r.defId === defId && r.periodKey === key);
-      if (!row || row.claimed) return;
-      const def = OPERATION_DEFS.find((d) => d.id === defId)!;
-      const next = Math.min(def.target, row.progress + amount);
+    for (const def of defs) {
+      if (def.isBonus) continue;
+      if (def.modes && !def.modes.includes(stats.mode)) continue;
+      const key = def.kind === "daily" ? dayKey : weekKey;
+      const row = rows.find((r) => r.defId === def.id && r.periodKey === key);
+      if (!row || row.claimed) continue;
+
+      let next = row.progress;
+      switch (def.metric) {
+        case "matches":
+          next += 1;
+          break;
+        case "wins":
+          if (stats.won) next += 1;
+          break;
+        case "kills":
+          next += Math.max(0, stats.kills);
+          break;
+        // Mesmo critério de antes: objetivo especial = partida vencida.
+        case "special_objectives":
+          if (stats.won) next += 1;
+          break;
+        case "distinct_aircraft":
+        case "distinct_modes": {
+          const value = def.metric === "distinct_aircraft" ? stats.aircraftId : stats.mode;
+          const seen = new Set(row.seen ?? []);
+          seen.add(value);
+          row.seen = [...seen];
+          next = seen.size;
+          break;
+        }
+      }
+      next = Math.min(def.target, next);
       if (next !== row.progress) {
         row.progress = next;
         updated += 1;
       }
-    };
-
-    bump("daily_matches", dayKey, 1);
-    bump("daily_kills", dayKey, stats.kills);
-    bump("weekly_matches", weekKey, 1);
-    if (stats.won) bump("weekly_special", weekKey, 1);
-
-    const aircraftRow = rows.find(
-      (r) => r.defId === "daily_aircraft" && r.periodKey === dayKey,
-    );
-    if (aircraftRow && !aircraftRow.claimed) {
-      aircraftRow.progress = Math.min(2, sets.aircraft.size);
-      updated += 1;
-    }
-    const modesRow = rows.find(
-      (r) => r.defId === "weekly_modes" && r.periodKey === weekKey,
-    );
-    if (modesRow && !modesRow.claimed) {
-      modesRow.progress = Math.min(3, sets.modes.size);
-      updated += 1;
     }
 
     this.store.operations.set(playerId, rows);

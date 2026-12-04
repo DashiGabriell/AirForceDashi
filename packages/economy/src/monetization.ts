@@ -58,9 +58,12 @@ export interface PassRewardDef {
 }
 
 /** Compact sample track — Free interesting, Premium more variety, no combat. */
-export function buildSeasonRewards(seasonId: string): PassRewardDef[] {
+export function buildSeasonRewards(
+  seasonId: string,
+  levels = SEASON_LEVELS,
+): PassRewardDef[] {
   const out: PassRewardDef[] = [];
-  for (let level = 1; level <= SEASON_LEVELS; level++) {
+  for (let level = 1; level <= levels; level++) {
     if (level % 2 === 1) {
       out.push({
         level,
@@ -106,7 +109,7 @@ export function buildSeasonRewards(seasonId: string): PassRewardDef[] {
   }
   // Final reward
   out.push({
-    level: SEASON_LEVELS,
+    level: levels,
     track: "premium",
     kind: "cosmetic",
     itemId: `bp_${seasonId}_finale`,
@@ -168,15 +171,17 @@ export const PREMIUM_CATALOG: PremiumCosmetic[] = [
   },
 ];
 
+/** @deprecated o fim vem da temporada (SeasonDef.endsAt em liveops.ts). */
 export function seasonEndsAt(from = new Date()): string {
   const d = new Date(from.getTime());
   d.setUTCDate(d.getUTCDate() + SEASON_WEEKS * 7);
   return d.toISOString();
 }
 
-export function seasonLevelFromXp(xp: number): number {
-  return Math.min(
-    SEASON_LEVELS,
-    Math.max(1, Math.floor(xp / SEASON_XP_PER_LEVEL) + 1),
-  );
+export function seasonLevelFromXp(
+  xp: number,
+  levels = SEASON_LEVELS,
+  xpPerLevel = SEASON_XP_PER_LEVEL,
+): number {
+  return Math.min(levels, Math.max(1, Math.floor(xp / xpPerLevel) + 1));
 }

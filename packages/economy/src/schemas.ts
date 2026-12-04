@@ -143,6 +143,7 @@ export interface PlayerAccount {
 export type OperationKind = "daily" | "weekly";
 export type OperationMetric =
   | "matches"
+  | "wins"
   | "kills"
   | "distinct_aircraft"
   | "distinct_modes"
@@ -159,6 +160,8 @@ export interface OperationDef {
   /** Bonus mission that requires all siblings complete */
   isBonus?: boolean;
   requires?: string[];
+  /** Só conta partidas destes modos (ausente = qualquer modo). */
+  modes?: MatchMode[];
 }
 
 export interface PlayerOperationProgress {
@@ -166,6 +169,8 @@ export interface PlayerOperationProgress {
   periodKey: string;
   progress: number;
   claimed: boolean;
+  /** Métricas "distinct_*": valores já contados neste período. */
+  seen?: string[];
 }
 
 export interface AircraftMasteryRow {

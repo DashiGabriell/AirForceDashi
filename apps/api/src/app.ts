@@ -40,7 +40,9 @@ export function createApiApp(
 
   let bootstrapped = false;
   async function ensureBoot(): Promise<void> {
-    if (!persist || bootstrapped) return;
+    if (!persist) return;
+    await refreshLiveOps();
+    if (bootstrapped) return;
     bootstrapped = true;
     try {
       await persist.loadTelemetry(eco.store);
@@ -48,6 +50,35 @@ export function createApiApp(
     } catch (e) {
       console.warn("[afd-api] supabase boot load failed", e);
     }
+  }
+
+  // Catálogo LiveOps: relido a cada LIVEOPS_TTL_MS, para mudanças no banco
+  // (nova temporada, missão desligada) valerem sem deploy.
+  const LIVEOPS_TTL_MS = 5 * 60_000;
+  let liveOpsLoadedAt = -Infinity;
+  let liveOpsLoading: Promise<void> | null = null;
+  function refreshLiveOps(): Promise<void> {
+    if (!persist || Date.now() - liveOpsLoadedAt < LIVEOPS_TTL_MS) {
+      return Promise.resolve();
+    }
+    liveOpsLoading ??= (async () => {
+      try {
+        const loaded = await persist.loadLiveOpsCatalog();
+        if (loaded) {
+          eco.setLiveOpsCatalog(loaded.catalog);
+          if (loaded.rejected.length) {
+            console.warn("[afd-api] liveops rows rejected", loaded.rejected);
+          }
+        }
+      } catch (e) {
+        // Mantém o catálogo atual (padrão ou o último carregado).
+        console.warn("[afd-api] liveops load failed", e);
+      } finally {
+        liveOpsLoadedAt = Date.now();
+        liveOpsLoading = null;
+      }
+    })();
+    return liveOpsLoading;
   }
 
   async function resolvePlayer(authHeader: string | undefined): Promise<string> {

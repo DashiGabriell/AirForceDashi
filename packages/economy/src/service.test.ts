@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ITEM_CATALOG } from "./catalog";
+import { DEFAULT_LIVEOPS_CATALOG } from "./liveops";
 import {
   EconomyService,
   TVT_ABANDON_PENALTY,
@@ -125,6 +126,13 @@ describe("EconomyService", () => {
 
   it("progresses daily ops and claims idempotently", () => {
     const eco = new EconomyService();
+    // Só as 3 diárias clássicas no pool: o sorteio não depende da data.
+    eco.setLiveOpsCatalog({
+      ...DEFAULT_LIVEOPS_CATALOG,
+      missionPool: DEFAULT_LIVEOPS_CATALOG.missionPool.filter((m) =>
+        ["daily_matches", "daily_kills", "daily_aircraft", "daily_bonus"].includes(m.id),
+      ),
+    });
     const g = eco.authGuest();
     eco.grantMatchReward(g.playerId, {
       matchId: "op1",

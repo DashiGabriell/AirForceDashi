@@ -1,4 +1,8 @@
 import type {
+  LiveOpsCatalog,
+  MissionPoolEntry,
+  PassRewardDef,
+  SeasonDef,
   AircraftId,
   AircraftMasteryRow,
   LeaderboardEntry,
@@ -10,7 +14,7 @@ import type {
   TelemetryCounters,
   WalletTransaction,
 } from "@afd/economy";
-import { EconomyStore, sanitizeSettings } from "@afd/economy";
+import { EconomyStore, sanitizeCatalog, sanitizeSettings } from "@afd/economy";
 import type { AfdSupabase } from "./client";
 
 type OpSetsBlob = {
@@ -388,6 +392,79 @@ export class SupabaseEconomyPersist {
         store.leaderboards.set(mode, list);
       }
     }
+  }
+
+  /**
+   * Catálogo LiveOps (20261204120000_afd_liveops_catalog.sql). `null` quando as
+   * tabelas ainda não existem — a API segue com o catálogo padrão do código.
+   */
+  async loadLiveOpsCatalog(): Promise<{ catalog: LiveOpsCatalog; rejected: string[] } | null> {
+    const [seasonsRes, rewardsRes, poolRes, settingsRes] = await Promise.all([
+      this.db.from("afd_seasons").select("*"),
+      this.db.from("afd_season_rewards").select("*"),
+      this.db.from("afd_mission_pool").select("*").eq("active", true),
+      this.db.from("afd_liveops_settings").select("*").eq("id", 1).maybeSingle(),
+    ]);
+    // 42P01 / PGRST205: tabela inexistente (migration não aplicada).
+    const missing = (e: { code?: string } | null) =>
+      !!e && (e.code === "42P01" || e.code === "PGRST205");
+    if (missing(seasonsRes.error) || missing(poolRes.error)) return null;
+    for (const r of [seasonsRes, rewardsRes, poolRes, settingsRes]) {
+      if (r.error) throw new Error(`load_liveops: ${r.error.message}`);
+    }
+
+    const rewardsBySeason = new Map<string, PassRewardDef[]>();
+    for (const row of rewardsRes.data ?? []) {
+      const list = rewardsBySeason.get(row.season_id as string) ?? [];
+      list.push({
+        level: Number(row.level),
+        track: row.track as PassRewardDef["track"],
+        kind: row.kind as PassRewardDef["kind"],
+        ...(row.amount != null ? { amount: Number(row.amount) } : {}),
+        ...(row.item_id ? { itemId: row.item_id as string } : {}),
+        label: row.label as string,
+      });
+      rewardsBySeason.set(row.season_id as string, list);
+    }
+
+    const seasons: SeasonDef[] = (seasonsRes.data ?? []).map((row) => {
+      const rewards = rewardsBySeason.get(row.id as string);
+      return {
+        id: row.id as string,
+        name: row.name as string,
+        startsAt: new Date(row.starts_at as string).toISOString(),
+        endsAt: new Date(row.ends_at as string).toISOString(),
+        levels: Number(row.levels),
+        xpPerLevel: Number(row.xp_per_level),
+        ...(rewards ? { rewards } : {}),
+      };
+    });
+
+    const missionPool: MissionPoolEntry[] = (poolRes.data ?? []).map((row) => ({
+      id: row.id as string,
+      kind: row.kind as MissionPoolEntry["kind"],
+      title: row.title as string,
+      metric: row.metric as MissionPoolEntry["metric"],
+      target: Number(row.target),
+      rewardCredits: Number(row.reward_credits),
+      rewardXp: Number(row.reward_xp),
+      weight: Number(row.weight),
+      ...((row.modes as string[] | null)?.length
+        ? { modes: row.modes as MatchMode[] }
+        : {}),
+      ...(row.is_bonus ? { isBonus: true } : {}),
+      ...(row.starts_at ? { startsAt: new Date(row.starts_at as string).toISOString() } : {}),
+      ...(row.ends_at ? { endsAt: new Date(row.ends_at as string).toISOString() } : {}),
+    }));
+
+    const st = settingsRes.data;
+    return sanitizeCatalog({
+      seasons,
+      missionPool,
+      ...(st
+        ? { slots: { daily: Number(st.daily_slots), weekly: Number(st.weekly_slots) } }
+        : {}),
+    });
   }
 
   async loadTelemetry(store: EconomyStore): Promise<void> {

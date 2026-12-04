@@ -83,6 +83,9 @@ export interface SeasonReward {
 
 export interface SeasonSnapshot {
   seasonId: string;
+  /** Nome da temporada em vigor (catálogo LiveOps). */
+  seasonName?: string;
+  startsAt?: string;
   xp: number;
   level: number;
   hasPremium: boolean;
