@@ -7,6 +7,7 @@
  * supabase/migrations/20261204120000_afd_liveops_catalog.sql). Sem banco, usa
  * DEFAULT_LIVEOPS_CATALOG abaixo, que espelha o seed da migration.
  */
+import type { EventDef } from "./events";
 import type { PassRewardDef } from "./monetization";
 import type { MatchMode, OperationDef, OperationKind, OperationMetric } from "./schemas";
 
@@ -48,6 +49,8 @@ export interface LiveOpsCatalog {
   missionPool: MissionPoolEntry[];
   /** Quantas missões normais sortear por período. */
   slots: Record<OperationKind, number>;
+  /** Eventos (janelas com multiplicadores e missões próprias). */
+  events: EventDef[];
 }
 
 /** Missão sorteada para um período (o que listOperations expõe). */
@@ -67,6 +70,7 @@ export const DEFAULT_LIVEOPS_CATALOG: LiveOpsCatalog = {
     },
   ],
   slots: { daily: 3, weekly: 3 },
+  events: [],
   missionPool: [
     // ── Diárias ──
     { id: "daily_matches", kind: "daily", title: "Complete 2 partidas", metric: "matches", target: 2, rewardCredits: 100, rewardXp: 100, weight: 10 },
@@ -191,6 +195,7 @@ export function sanitizeCatalog(raw: {
   seasons: SeasonDef[];
   missionPool: MissionPoolEntry[];
   slots?: Partial<Record<OperationKind, number>>;
+  events?: EventDef[];
 }): { catalog: LiveOpsCatalog; rejected: string[] } {
   const rejected: string[] = [];
   const seasons = raw.seasons.filter((s) => {
@@ -223,6 +228,7 @@ export function sanitizeCatalog(raw: {
       seasons: seasons.length ? seasons : d.seasons,
       missionPool: missionPool.some((m) => !m.isBonus) ? missionPool : d.missionPool,
       slots: { ...d.slots, ...(raw.slots ?? {}) },
+      events: raw.events ?? [],
     },
     rejected,
   };

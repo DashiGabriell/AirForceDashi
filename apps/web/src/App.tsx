@@ -14,7 +14,9 @@ import {
 } from "@afd/game-core";
 import {
   clearApiToken,
+  fetchEvents,
   fetchMail,
+  type LiveEventChip,
   fetchOperations,
   loadApiToken,
   loadErrorMessage,
@@ -37,6 +39,7 @@ import { Hangar } from "./Hangar";
 import type { HubId } from "./HubNav";
 import { Lobby } from "./Lobby";
 import { Login } from "./Login";
+import { EventsPanel } from "./EventsPanel";
 import { MailPanel } from "./MailPanel";
 import { MainMenu } from "./MainMenu";
 import { PreMission, type MissionLaunch } from "./PreMission";
@@ -84,6 +87,8 @@ export function App() {
   const [opsReady, setOpsReady] = useState(0);
   const [mailUnread, setMailUnread] = useState(0);
   const [mailOpen, setMailOpen] = useState(false);
+  const [liveEvents, setLiveEvents] = useState<LiveEventChip[]>([]);
+  const [eventsOpen, setEventsOpen] = useState(false);
   /** Operações diárias da conta para o cartão do menu. */
   const [dailyOps, setDailyOps] = useState<Remote<OperationRow[]>>(() =>
     loadApiToken() ? { status: "loading" } : { status: "signedout" },
@@ -184,6 +189,18 @@ export function App() {
     }
   }, []);
 
+  const refreshEvents = useCallback(async (token: string | null) => {
+    if (!token) {
+      setLiveEvents([]);
+      return;
+    }
+    try {
+      setLiveEvents((await fetchEvents(token)).live);
+    } catch {
+      // API antiga / offline: sem chip de evento.
+    }
+  }, []);
+
   /** Aplica a sessão da API (login, cadastro, convidado ou token restaurado). */
   const applySession = useCallback(
     (session: Session, base: LocalProgress) => {
@@ -196,6 +213,7 @@ export function App() {
       setLevel(snapshot.progression.level);
       setDashiCoins(snapshot.wallet.dashiCoins);
       setMailUnread(snapshot.mail?.unread ?? 0);
+      setLiveEvents(snapshot.events ?? []);
       const next = snapshotToProgress(snapshot, base);
       // Perfil já tem configurações: estão em dia. Senão, a sincronização abaixo
       // envia as do aparelho para o perfil.
@@ -288,6 +306,8 @@ export function App() {
     setOpsReady(0);
     setMailUnread(0);
     setMailOpen(false);
+    setLiveEvents([]);
+    setEventsOpen(false);
     setDailyOps({ status: "signedout" });
     setScreen("menu");
     setAuthStage("login");
@@ -297,6 +317,7 @@ export function App() {
     if (hub === "menu") {
       void refreshOpsBadge(apiToken);
       void refreshMailBadge(apiToken);
+      void refreshEvents(apiToken);
     }
     if (hub === "career") setCareerTab("ops");
     setScreen(hub === "menu" ? "menu" : hub);
@@ -540,7 +561,21 @@ export function App() {
         onNavigate={goHub}
         mailUnread={mailUnread}
         onMail={apiToken && apiOnline ? () => setMailOpen(true) : undefined}
+        liveEvents={liveEvents}
+        onEvents={apiToken && apiOnline ? () => setEventsOpen(true) : undefined}
       />
+      {eventsOpen && apiToken ? (
+        <EventsPanel
+          token={apiToken}
+          onClose={() => setEventsOpen(false)}
+          onEvents={(v) => setLiveEvents(v.live)}
+          onMailSent={() => void refreshMailBadge(apiToken)}
+          onWallet={(w) => {
+            updateProgress({ ...progress, credits: w.credits });
+            setDashiCoins(w.dashiCoins);
+          }}
+        />
+      ) : null}
       {mailOpen && apiToken ? (
         <MailPanel
           token={apiToken}

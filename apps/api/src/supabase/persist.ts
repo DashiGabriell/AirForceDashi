@@ -15,7 +15,13 @@ import type {
   WalletTransaction,
 } from "@afd/economy";
 import type { MailDef, PlayerMailState } from "@afd/economy";
-import { EconomyStore, sanitizeCatalog, sanitizeMail, sanitizeSettings } from "@afd/economy";
+import {
+  EconomyStore,
+  sanitizeCatalog,
+  sanitizeEvents,
+  sanitizeMail,
+  sanitizeSettings,
+} from "@afd/economy";
 import type { AfdSupabase } from "./client";
 
 type OpSetsBlob = {
@@ -536,14 +542,29 @@ export class SupabaseEconomyPersist {
       ...(row.ends_at ? { endsAt: new Date(row.ends_at as string).toISOString() } : {}),
     }));
 
+    // Eventos (20261204160000): sem as tabelas, catálogo sem eventos.
+    const since = new Date(Date.now() - 86_400_000).toISOString();
+    const [eventsRes, eventMissionsRes] = await Promise.all([
+      this.db.from("afd_events").select("*").eq("active", true).gte("ends_at", since),
+      this.db.from("afd_event_missions").select("*"),
+    ]);
+    let events: ReturnType<typeof sanitizeEvents> = { events: [], rejected: [] };
+    if (!isMissingTable(eventsRes.error) && !isMissingTable(eventMissionsRes.error)) {
+      if (eventsRes.error) throw new Error(`load_events: ${eventsRes.error.message}`);
+      if (eventMissionsRes.error) throw new Error(`load_event_missions: ${eventMissionsRes.error.message}`);
+      events = sanitizeEvents(eventsRes.data ?? [], eventMissionsRes.data ?? []);
+    }
+
     const st = settingsRes.data;
-    return sanitizeCatalog({
+    const result = sanitizeCatalog({
       seasons,
       missionPool,
       ...(st
         ? { slots: { daily: Number(st.daily_slots), weekly: Number(st.weekly_slots) } }
         : {}),
+      events: events.events,
     });
+    return { ...result, rejected: [...result.rejected, ...events.rejected] };
   }
 
   async loadTelemetry(store: EconomyStore): Promise<void> {

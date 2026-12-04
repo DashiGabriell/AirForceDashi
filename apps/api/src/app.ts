@@ -454,6 +454,29 @@ export function createApiApp(
     return c.json(eco.telemetrySummary());
   });
 
+  // ── Eventos ──
+  app.get("/events", async (c) => {
+    try {
+      const playerId = await resolvePlayer(c.req.header("Authorization"));
+      return c.json(eco.listEvents(playerId));
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
+  app.post("/events/claim", async (c) => {
+    try {
+      const playerId = await resolvePlayer(c.req.header("Authorization"));
+      const body = await c.req.json().catch(() => null);
+      if (!body?.eventId || !body?.missionId) return c.json({ error: "invalid_body" }, 400);
+      const result = eco.claimEventMission(playerId, String(body.eventId), String(body.missionId));
+      await afterWrite(playerId);
+      return c.json(result);
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
   // ── Caixa de correio ──
   app.get("/mail", async (c) => {
     try {

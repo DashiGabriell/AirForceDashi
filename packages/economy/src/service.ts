@@ -7,6 +7,12 @@ import {
   normalizeCallsign,
   normalizeEmail,
 } from "./credentials";
+import {
+  eventBoostFor,
+  eventIsLive,
+  eventPeriodKey,
+  type EventDef,
+} from "./events";
 import { defaultFlags } from "./flags";
 import {
   mailRewardLabel,
@@ -47,6 +53,7 @@ import type {
   EconomyFlags,
   MatchMode,
   PlayerAccount,
+  OperationMetric,
   PlayerOperationProgress,
   PlayerWallet,
 } from "./schemas";
@@ -109,6 +116,22 @@ export interface ServerMatchOutcome {
   penalty: number;
   /** Credits after the grant (null for an unknown player). */
   balance: number | null;
+}
+
+/** Resultado de uma partida paga (ou repetida / abandonada). */
+export interface GrantMatchResult {
+  idempotent: boolean;
+  wallet: PlayerWallet;
+  credited: number;
+  xp: number;
+  penalty: number;
+  masteryXp: number;
+  seasonXp: number;
+  medalsUnlocked: string[];
+  operationsUpdated: number;
+  note?: string;
+  /** Multiplicadores de evento aplicados (ausente = nenhum). */
+  eventBoost?: { eventIds: string[]; credits: number; xp: number; seasonXp: number };
 }
 
 export class EconomyService {
@@ -272,6 +295,12 @@ export class EconomyService {
       operations: this.listOperations(playerId),
       season: this.getSeasonSnapshot(playerId),
       mail: (({ unread, claimable }) => ({ unread, claimable }))(this.listMail(playerId)),
+      events: this.liveEvents().map((e) => ({
+        id: e.id,
+        name: e.name,
+        endsAt: e.endsAt,
+        multipliers: e.multipliers,
+      })),
       settings: this.store.settings.get(playerId) ?? {},
       flags: this.flags,
     };
@@ -358,7 +387,7 @@ export class EconomyService {
     });
   }
 
-  grantMatchReward(playerId: string, input: GrantMatchInput) {
+  grantMatchReward(playerId: string, input: GrantMatchInput): GrantMatchResult {
     if (input.mode === "tvt" && !input.trusted) {
       // Only the game server knows who won a TvT match.
       throw new EconomyError("tvt_server_only", 403);
@@ -421,12 +450,20 @@ export class EconomyService {
       credits += 30;
     }
 
+    // Evento ao vivo no modo: multiplica Credits/XP (o maior entre eventos).
+    const boost = eventBoostFor(this.liveOps.events, input.mode, this.now());
+    if (boost.credits > 1) credits = Math.round(credits * boost.credits);
+    if (boost.xp > 1) xp = Math.round(xp * boost.xp);
+
     this.store.appendTx(playerId, credits, `match_${input.mode}`, input.matchId);
     this.store.addXp(playerId, xp);
     this.store.grantIds.add(input.matchId);
     this.store.telemetry.matchesRewarded += 1;
 
     const seasonXp = this.addSeasonXp(playerId, input.won ? 120 : 40);
+
+    const eventSeasonXp =
+      boost.seasonXp > 1 ? this.addSeasonXp(playerId, Math.round(seasonXp * (boost.seasonXp - 1))) : 0;
 
     const aircraftId = input.aircraftId ?? "f22";
     const masteryXp =
@@ -465,9 +502,20 @@ export class EconomyService {
       xp,
       penalty: 0,
       masteryXp,
-      seasonXp,
+      seasonXp: seasonXp + eventSeasonXp,
       medalsUnlocked,
       operationsUpdated,
+      /** Multiplicadores de evento aplicados (ausente = nenhum). */
+      ...(boost.eventIds.length
+        ? {
+            eventBoost: {
+              eventIds: boost.eventIds,
+              credits: boost.credits,
+              xp: boost.xp,
+              seasonXp: boost.seasonXp,
+            },
+          }
+        : {}),
     };
   }
 
@@ -848,6 +896,106 @@ export class EconomyService {
     };
   }
 
+  // ── Eventos ──────────────────────────────────────────────────────
+
+  /** Eventos ao vivo agora. */
+  liveEvents(): EventDef[] {
+    const now = this.now();
+    return this.liveOps.events.filter((e) => eventIsLive(e, now));
+  }
+
+  /** Eventos ao vivo (com progresso) e os que começam nos próximos 7 dias. */
+  listEvents(playerId: string) {
+    const rows = this.ensureOperationRows(playerId);
+    const st = this.mailStateOf(playerId);
+    const now = this.now();
+    const soon = now.getTime() + 7 * 86_400_000;
+    const view = (e: EventDef) => {
+      const key = eventPeriodKey(e.id);
+      const live = eventIsLive(e, now);
+      const missions = e.missions.map((m) => {
+        const row = rows.find((r) => r.defId === m.id && r.periodKey === key);
+        const progress = live ? (row?.progress ?? 0) : 0;
+        const claimed = row?.claimed ?? false;
+        const complete = progress >= m.target;
+        return { ...m, progress, complete, claimed, claimable: live && complete && !claimed };
+      });
+      const finalMailId = eventFinalMailId(e.id, playerId);
+      return {
+        id: e.id,
+        name: e.name,
+        description: e.description,
+        startsAt: e.startsAt,
+        endsAt: e.endsAt,
+        live,
+        multipliers: e.multipliers,
+        ...(e.modes ? { modes: e.modes } : {}),
+        missions,
+        finalRewards: e.finalRewards.map((r) => ({ ...r, label: mailRewardLabel(r) })),
+        /** Prêmio final já foi para a caixa de correio. */
+        finalSent: this.hasPersonalMail(playerId, finalMailId) || st.claimed.includes(finalMailId),
+      };
+    };
+    const upcoming = this.liveOps.events.filter(
+      (e) => !eventIsLive(e, now) && Date.parse(e.startsAt) > now.getTime() && Date.parse(e.startsAt) <= soon,
+    );
+    return {
+      live: this.liveEvents().map(view),
+      upcoming: upcoming.map(view),
+    };
+  }
+
+  claimEventMission(playerId: string, eventId: string, missionId: string) {
+    const event = this.liveEvents().find((e) => e.id === eventId);
+    if (!event) throw new EconomyError("event_not_live", 404);
+    const mission = event.missions.find((m) => m.id === missionId);
+    if (!mission) throw new EconomyError("unknown_mission", 404);
+    const key = eventPeriodKey(eventId);
+    const rows = this.ensureOperationRows(playerId);
+    const row = rows.find((r) => r.defId === missionId && r.periodKey === key);
+    if (!row || row.progress < mission.target) throw new EconomyError("not_claimable", 400);
+    const refId = `evt_${eventId}_${missionId}_${playerId}`;
+    if (row.claimed || this.store.grantIds.has(refId)) {
+      throw new EconomyError("already_claimed", 409);
+    }
+    if (mission.rewardCredits) {
+      this.store.appendTx(playerId, mission.rewardCredits, "event_mission", refId);
+    }
+    if (mission.rewardXp) this.store.addXp(playerId, mission.rewardXp);
+    this.store.grantIds.add(refId);
+    row.claimed = true;
+
+    // Todas resgatadas → prêmio final pela caixa de correio (id fixo: não duplica).
+    let finalMail: string | null = null;
+    const allClaimed = event.missions.every(
+      (m) => rows.find((r) => r.defId === m.id && r.periodKey === key)?.claimed,
+    );
+    if (allClaimed && event.finalRewards.length) {
+      const mail = this.sendMail(playerId, {
+        id: eventFinalMailId(eventId, playerId),
+        kind: "event",
+        title: event.finalTitle ?? `Prêmio do evento: ${event.name}`,
+        body: `Você completou todas as missões de ${event.name}. Obrigado por voar com a gente!`,
+        rewards: event.finalRewards,
+        // Fica 30 dias na caixa depois do fim do evento.
+        expiresAt: new Date(Date.parse(event.endsAt) + 30 * 86_400_000).toISOString(),
+      });
+      finalMail = mail.id;
+    }
+    return {
+      ok: true as const,
+      credited: mission.rewardCredits,
+      xp: mission.rewardXp,
+      finalMail,
+      wallet: this.store.getWallet(playerId)!,
+      events: this.listEvents(playerId),
+    };
+  }
+
+  private hasPersonalMail(playerId: string, mailId: string): boolean {
+    return (this.store.personalMail.get(playerId) ?? []).some((m) => m.id === mailId);
+  }
+
   // ── Caixa de correio ─────────────────────────────────────────────
 
   private mailStateOf(playerId: string): PlayerMailState {
@@ -1149,25 +1297,61 @@ export class EconomyService {
   }
 
   /**
-   * Garante uma linha por missão sorteada no período corrente e descarta as de
-   * períodos encerrados (o blob do jogador não cresce para sempre).
+   * Tudo o que avança com partidas agora: diárias/semanais sorteadas e as
+   * missões dos eventos ao vivo, cada uma com a chave do seu período.
+   */
+  private trackedOperations(): {
+    id: string;
+    key: string;
+    metric: OperationMetric;
+    target: number;
+    modes?: MatchMode[];
+    isBonus?: boolean;
+  }[] {
+    const { defs, dayKey, weekKey } = this.currentOperations();
+    const out: ReturnType<EconomyService["trackedOperations"]> = defs.map((d) => ({
+      id: d.id,
+      key: d.kind === "daily" ? dayKey : weekKey,
+      metric: d.metric,
+      target: d.target,
+      ...(d.modes ? { modes: d.modes } : {}),
+      ...(d.isBonus ? { isBonus: true } : {}),
+    }));
+    for (const e of this.liveEvents()) {
+      for (const m of e.missions) {
+        const modes = m.modes ?? e.modes;
+        out.push({
+          id: m.id,
+          key: eventPeriodKey(e.id),
+          metric: m.metric,
+          target: m.target,
+          ...(modes ? { modes } : {}),
+        });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Garante uma linha por missão em andamento e descarta as de períodos e
+   * eventos encerrados (o blob do jogador não cresce para sempre).
    */
   private ensureOperationRows(playerId: string): PlayerOperationProgress[] {
-    const { defs, dayKey, weekKey } = this.currentOperations();
-    const rows = (this.store.operations.get(playerId) ?? []).filter(
-      (r) => r.periodKey === dayKey || r.periodKey === weekKey,
-    );
-    for (const def of defs) {
-      const key = def.kind === "daily" ? dayKey : weekKey;
-      if (!rows.some((r) => r.defId === def.id && r.periodKey === key)) {
-        rows.push({ defId: def.id, periodKey: key, progress: 0, claimed: false });
+    const tracked = this.trackedOperations();
+    const keys = new Set(tracked.map((t) => t.key));
+    const { dayKey, weekKey } = this.currentOperations();
+    keys.add(dayKey).add(weekKey);
+    const rows = (this.store.operations.get(playerId) ?? []).filter((r) => keys.has(r.periodKey));
+    for (const t of tracked) {
+      if (!rows.some((r) => r.defId === t.id && r.periodKey === t.key)) {
+        rows.push({ defId: t.id, periodKey: t.key, progress: 0, claimed: false });
       }
     }
     this.store.operations.set(playerId, rows);
     return rows;
   }
 
-  /** Avança cada missão sorteada pela sua métrica (e filtro de modo). */
+  /** Avança cada missão em andamento pela sua métrica (e filtro de modo). */
   private progressOperationsFromMatch(
     playerId: string,
     stats: {
@@ -1178,14 +1362,12 @@ export class EconomyService {
     },
   ): number {
     const rows = this.ensureOperationRows(playerId);
-    const { defs, dayKey, weekKey } = this.currentOperations();
 
     let updated = 0;
-    for (const def of defs) {
+    for (const def of this.trackedOperations()) {
       if (def.isBonus) continue;
       if (def.modes && !def.modes.includes(stats.mode)) continue;
-      const key = def.kind === "daily" ? dayKey : weekKey;
-      const row = rows.find((r) => r.defId === def.id && r.periodKey === key);
+      const row = rows.find((r) => r.defId === def.id && r.periodKey === def.key);
       if (!row || row.claimed) continue;
 
       let next = row.progress;
@@ -1280,6 +1462,11 @@ export class EconomyService {
     this.store.medals.set(playerId, list);
     return true;
   }
+}
+
+/** Id da carta com o prêmio final de um evento (um por jogador). */
+export function eventFinalMailId(eventId: string, playerId: string): string {
+  return `evt_${eventId}_final_${playerId}`;
 }
 
 export class EconomyError extends Error {

@@ -39,6 +39,7 @@ export default defineConfig({
       "/payments": "http://localhost:8787",
       "/season": "http://localhost:8787",
       "/mail": "http://localhost:8787",
+      "/events": "http://localhost:8787",
       "/lobby": "http://localhost:8787",
     },
   },

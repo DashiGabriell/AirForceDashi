@@ -1,0 +1,192 @@
+/* ==================================================================
+   EVENTOS (.evp) — reaproveita a moldura do correio (.mbx) e o chip
+   no topo do menu (.evt-chip).
+   ================================================================== */
+
+.evp__body {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+  padding: 18px 22px 22px;
+  overflow-y: auto;
+}
+
+.evp__section {
+  margin-top: 6px;
+}
+
+.evp__err {
+  margin: 0;
+  padding: 9px 22px;
+  font-size: 0.82rem;
+  color: var(--c-red-hot, #f22e29);
+  background: rgba(209, 30, 36, 0.1);
+}
+
+.evp__card {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--c-line, #3a3a3e);
+  border-left: 3px solid var(--c-warn, #ff8c1e);
+  animation: mbx-fade 220ms ease-out both;
+}
+
+.evp__card.is-soon {
+  border-left-color: var(--c-line-hot, #55555c);
+  opacity: 0.75;
+}
+
+.evp__card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.evp__name {
+  margin: 0 0 4px;
+  font-family: var(--font-display, Impact, sans-serif);
+  font-size: 1.6rem;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.evp__boost {
+  flex: none;
+  padding: 6px 10px;
+  font: 700 0.72rem/1.2 var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #0e0e10;
+  background: var(--c-warn, #ff8c1e);
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
+}
+
+.evp__desc {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: #d6d6dc;
+}
+
+.evp__missions {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.evp__missions li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--c-line, #3a3a3e);
+}
+
+.evp__missions li.is-claimed {
+  opacity: 0.5;
+}
+
+.evp__m-main {
+  display: grid;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.evp__m-title {
+  font-size: 0.92rem;
+}
+
+.evp__bar {
+  position: relative;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.evp__bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--c-warn, #ff8c1e);
+  box-shadow: 0 0 8px rgba(255, 140, 30, 0.5);
+}
+
+.evp__m-meta {
+  font: 500 0.68rem/1 var(--font-mono, monospace);
+  letter-spacing: 0.06em;
+  color: var(--c-grey, #8c8c93);
+}
+
+.evp__final {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--c-line, #3a3a3e);
+}
+
+.evp__final-items {
+  font: 600 0.8rem/1.2 var(--font-mono, monospace);
+}
+
+.evp__sent {
+  font: 700 0.72rem/1 var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--c-ok, #7dffa0);
+}
+
+/* Chip do evento na barra do topo */
+.evt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 12px 0 10px;
+  font: 700 0.68rem/1 var(--font-mono, monospace);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #0e0e10;
+  background: var(--c-warn, #ff8c1e);
+  border: 0;
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
+  cursor: pointer;
+  animation: evt-pulse 2.4s ease-in-out infinite;
+}
+
+.evt-chip:hover,
+.evt-chip:focus-visible {
+  filter: brightness(1.12);
+}
+
+@keyframes evt-pulse {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.22);
+  }
+}
+
+@media (max-width: 680px) {
+  .evt-chip__label {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .evt-chip {
+    animation: none;
+  }
+}

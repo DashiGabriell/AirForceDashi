@@ -1,6 +1,8 @@
 import { avatarPublicPath, clampAvatarId } from "@afd/game-core";
 import type { HubId } from "./HubNav";
 import { Envelope } from "./MailPanel";
+import { Flare, boostLabel } from "./EventsPanel";
+import type { LiveEventChip } from "./api/economyClient";
 
 function fmt(n: number): string {
   return Math.max(0, Math.floor(n)).toLocaleString("pt-BR");
@@ -31,6 +33,9 @@ interface Props {
   /** Mostra o botão do correio (só com sessão na API). */
   onMail?: (() => void) | undefined;
   mailUnread?: number;
+  /** Eventos ao vivo: mostra o chip quando há algum. */
+  liveEvents?: LiveEventChip[];
+  onEvents?: (() => void) | undefined;
 }
 
 export function MenuTop({
@@ -55,6 +60,8 @@ export function MenuTop({
   onOps,
   onMail,
   mailUnread = 0,
+  liveEvents = [],
+  onEvents,
 }: Props) {
   const avatar = avatarPublicPath(clampAvatarId(avatarId));
   const rankLine = `${rank} · Lv ${Math.max(1, Math.floor(level))}`;
@@ -143,6 +150,22 @@ export function MenuTop({
             }}
           >
             {opsReady} {opsReady === 1 ? "missão" : "missões"}
+          </button>
+        ) : null}
+        {onEvents && liveEvents.length ? (
+          <button
+            type="button"
+            className="evt-chip glitch-el"
+            data-sfx="select"
+            title={liveEvents.map((e) => `${e.name}${boostLabel(e.multipliers) ? ` — ${boostLabel(e.multipliers)}` : ""}`).join(" | ")}
+            onClick={onEvents}
+          >
+            <Flare />
+            <span className="evt-chip__label">
+              {liveEvents.length > 1
+                ? `${liveEvents.length} eventos`
+                : boostLabel(liveEvents[0]!.multipliers) || "Evento"}
+            </span>
           </button>
         ) : null}
         {onMail ? (

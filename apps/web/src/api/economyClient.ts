@@ -39,6 +39,8 @@ export interface ApiSnapshot {
   operations?: OperationRow[];
   /** Resumo da caixa de correio (ausente em APIs antigas). */
   mail?: { unread: number; claimable: number };
+  /** Eventos ao vivo (ausente em APIs antigas). */
+  events?: LiveEventChip[];
   /** Configurações salvas no perfil ({} = nunca salvou). */
   settings?: Record<string, string | number | boolean>;
 }
@@ -422,6 +424,8 @@ export async function grantMatchReward(
   wallet: { credits: number };
   masteryXp?: number;
   medalsUnlocked?: string[];
+  /** Evento(s) que multiplicaram esta partida. */
+  eventBoost?: { eventIds: string[] } & EventMultipliers;
 }> {
   return req("/rewards/grant", { method: "POST", body: JSON.stringify(body) }, token);
 }
@@ -645,4 +649,75 @@ export async function claimAllMailApi(
   token: string,
 ): Promise<MailClaimResult & { granted: { mailId: string; rewards: string[] }[] }> {
   return req("/mail/claim-all", { method: "POST" }, token);
+}
+
+// ── Eventos ───────────────────────────────────────────────────────
+
+export interface EventMultipliers {
+  credits: number;
+  xp: number;
+  seasonXp: number;
+}
+
+/** Resumo do evento que vem no /me (chip do menu). */
+export interface LiveEventChip {
+  id: string;
+  name: string;
+  endsAt: string;
+  multipliers: EventMultipliers;
+}
+
+export interface EventMissionRow {
+  id: string;
+  title: string;
+  metric: string;
+  target: number;
+  rewardCredits: number;
+  rewardXp: number;
+  progress: number;
+  complete: boolean;
+  claimed: boolean;
+  claimable: boolean;
+}
+
+export interface EventRow {
+  id: string;
+  name: string;
+  description: string;
+  startsAt: string;
+  endsAt: string;
+  live: boolean;
+  multipliers: EventMultipliers;
+  modes?: string[];
+  missions: EventMissionRow[];
+  finalRewards: MailRewardRow[];
+  finalSent: boolean;
+}
+
+export interface EventsView {
+  live: EventRow[];
+  upcoming: EventRow[];
+}
+
+export async function fetchEvents(token: string): Promise<EventsView> {
+  return req("/events", {}, token);
+}
+
+export async function claimEventMissionApi(
+  token: string,
+  eventId: string,
+  missionId: string,
+): Promise<{
+  ok: true;
+  credited: number;
+  xp: number;
+  finalMail: string | null;
+  wallet: { credits: number; dashiCoins: number };
+  events: EventsView;
+}> {
+  return req(
+    "/events/claim",
+    { method: "POST", body: JSON.stringify({ eventId, missionId }) },
+    token,
+  );
 }

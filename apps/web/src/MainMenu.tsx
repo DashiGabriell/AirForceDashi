@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { OperationRow, Remote } from "./api/economyClient";
+import type { LiveEventChip, OperationRow, Remote } from "./api/economyClient";
 import type { HubId } from "./HubNav";
 import { MenuTop } from "./MenuTop";
 
@@ -18,6 +18,8 @@ interface Props {
   onNavigate: (hub: HubId) => void;
   mailUnread?: number;
   onMail?: (() => void) | undefined;
+  liveEvents?: LiveEventChip[];
+  onEvents?: (() => void) | undefined;
 }
 
 /** Espelho fiel de reestilo/telas/main-menu.html (+ SFX/glitch via HubFx) */
@@ -35,6 +37,8 @@ export function MainMenu({
   onNavigate,
   mailUnread = 0,
   onMail,
+  liveEvents = [],
+  onEvents,
 }: Props) {
   return (
     <>
@@ -53,6 +57,8 @@ export function MainMenu({
         onOps={() => onNavigate("career")}
         onMail={onMail}
         mailUnread={mailUnread}
+        liveEvents={liveEvents}
+        onEvents={onEvents}
       />
 
       <main className="menu-shell">
