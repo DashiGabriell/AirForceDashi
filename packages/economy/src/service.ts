@@ -97,6 +97,8 @@ export interface GrantMatchInput {
    * TvT is only paid this way: a client could claim any victory.
    */
   trusted?: boolean;
+  /** 0..1: share of the normal credits and XP (TvT against bots pays less). */
+  rewardScale?: number;
 }
 
 /** Frame timing and rounding a real clear may carry past its bound (s). */
@@ -161,6 +163,23 @@ export const TVT_ABANDON_PENALTY = 25;
  * participation: two friends cannot farm wins by having one leave at once.
  */
 export const TVT_MIN_FORFEIT_WIN_SEC = 60;
+/** A TvT match full of bots pays at most this share (anti-farm, docs/bots-ia-v1.md). */
+export const TVT_BOT_MATCH_MAX_SCALE = 0.5;
+/** …and never less than this share. */
+export const TVT_BOT_MATCH_MIN_SCALE = 0.1;
+
+/**
+ * Share of the normal TvT reward for a match with `bots` AI pilots: half at
+ * most, then by how many of the pilots were people. No bots = full pay.
+ */
+export function botMatchScale(humans: number, bots: number): number {
+  if (bots <= 0) return 1;
+  const share = humans / Math.max(1, humans + bots);
+  return Math.min(
+    TVT_BOT_MATCH_MAX_SCALE,
+    Math.max(TVT_BOT_MATCH_MIN_SCALE, TVT_BOT_MATCH_MAX_SCALE * share),
+  );
+}
 
 /** One finished TvT match as the game server reports it. */
 export interface ServerMatchReport {
@@ -169,12 +188,16 @@ export interface ServerMatchReport {
   winner: 0 | 1 | null;
   reason: "kills" | "time" | "forfeit";
   durationSec: number;
+  /** AI pilots in the match (they are not in `players`). */
+  bots?: number;
   players: {
     playerId: string;
     team: 0 | 1;
     kills: number;
     deaths: number;
     abandoned: boolean;
+    /** Of `kills`, how many were bots (they do not count for bonuses). */
+    botKills?: number;
     aircraftId?: AircraftId;
   }[];
 }
@@ -474,6 +497,7 @@ export class EconomyService {
   grantServerMatch(report: ServerMatchReport): ServerMatchOutcome[] {
     const earlyForfeit =
       report.reason === "forfeit" && report.durationSec < TVT_MIN_FORFEIT_WIN_SEC;
+    const scale = botMatchScale(report.players.length, report.bots ?? 0);
     return report.players.map((p) => {
       const won =
         !p.abandoned && !earlyForfeit && report.winner !== null && p.team === report.winner;
@@ -485,8 +509,10 @@ export class EconomyService {
         mode: "tvt",
         won,
         abandoned: p.abandoned,
-        kills: p.kills,
+        // Only people shot down count for the kill bonus, operations and medals.
+        kills: Math.max(0, p.kills - (p.botKills ?? 0)),
         trusted: true,
+        ...(scale < 1 ? { rewardScale: scale } : {}),
         ...(p.aircraftId ? { aircraftId: p.aircraftId } : {}),
       });
       return {
@@ -567,6 +593,11 @@ export class EconomyService {
     if (input.mode === "tvt" && input.won) {
       credits += 30;
     }
+    const scale = Math.min(1, Math.max(0, input.rewardScale ?? 1));
+    if (scale < 1) {
+      credits = Math.max(1, Math.round(credits * scale));
+      xp = Math.max(1, Math.round(xp * scale));
+    }
 
     // Evento ao vivo no modo: multiplica Credits/XP (o maior entre eventos).
     const boost = eventBoostFor(this.liveOps.events, input.mode, this.now());
@@ -578,13 +609,14 @@ export class EconomyService {
     this.store.grantIds.add(input.matchId);
     this.store.telemetry.matchesRewarded += 1;
 
-    const seasonXp = this.addSeasonXp(playerId, input.won ? 120 : 40);
+    const seasonXp = this.addSeasonXp(playerId, Math.round((input.won ? 120 : 40) * scale));
 
     const eventSeasonXp =
       boost.seasonXp > 1 ? this.addSeasonXp(playerId, Math.round(seasonXp * (boost.seasonXp - 1))) : 0;
 
-    // Primeira vitória do dia: bônus fixo, uma vez por dia UTC.
-    const firstWin = input.won ? this.payFirstWin(playerId) : null;
+    // Primeira vitória do dia: bônus fixo, uma vez por dia UTC. Partida com
+    // pagamento reduzido (TvT contra bots) não conta: o bônus fica para depois.
+    const firstWin = input.won && scale >= 1 ? this.payFirstWin(playerId) : null;
 
     const aircraftId = input.aircraftId ?? "f22";
     const masteryXp =

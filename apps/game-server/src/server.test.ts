@@ -162,7 +162,7 @@ describe("game server", () => {
     b.send({ t: "ready", ready: true });
     const start = await a.next("start");
     expect(Object.keys(start.match.spawns)).toHaveLength(2);
-    expect(server!.lobby.stats()).toEqual({ rooms: 1, players: 2, live: 1 });
+    expect(server!.lobby.stats()).toEqual({ rooms: 1, players: 2, bots: 0, live: 1 });
 
     // Fast-forward the countdown instead of waiting 5 s of wall clock.
     const room = server!.lobby.get(created.room.code)!;
@@ -176,7 +176,7 @@ describe("game server", () => {
     b.ws.close();
     await b.closed;
     await new Promise((r) => setTimeout(r, 50));
-    expect(server!.lobby.stats()).toEqual({ rooms: 1, players: 2, live: 1 });
+    expect(server!.lobby.stats()).toEqual({ rooms: 1, players: 2, bots: 0, live: 1 });
     expect(room.phase).toBe("playing");
   });
 

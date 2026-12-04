@@ -7,6 +7,7 @@ import {
   checkCheckpointRun,
   TVT_ABANDON_PENALTY,
   TVT_MIN_FORFEIT_WIN_SEC,
+  botMatchScale,
   type ServerMatchReport,
 } from "./service";
 
@@ -419,6 +420,41 @@ describe("EconomyService", () => {
       const again = eco.grantServerMatch(report());
       expect(again.every((o) => o.status === "repeat" && o.credited === 0)).toBe(true);
       expect(eco.getSnapshot(a.playerId).wallet.credits).toBe(oa.balance);
+    });
+
+    it("pays a match against bots much less, and bot kills earn no bonus", () => {
+      const full = setup();
+      const people = full.eco.grantServerMatch(
+        full.report({
+          players: [
+            { playerId: full.a.playerId, team: 0, kills: 5, deaths: 0, abandoned: false },
+            { playerId: full.b.playerId, team: 1, kills: 0, deaths: 5, abandoned: false },
+          ],
+        }),
+      );
+      const vsBots = setup();
+      const bots = vsBots.eco.grantServerMatch(
+        vsBots.report({
+          bots: 2,
+          players: [
+            { playerId: vsBots.a.playerId, team: 0, kills: 5, deaths: 0, abandoned: false, botKills: 5 },
+          ],
+        }),
+      );
+      const paidPeople = people.find((o) => o.playerId === full.a.playerId)!;
+      const paidBots = bots.find((o) => o.playerId === vsBots.a.playerId)!;
+      expect(paidBots).toMatchObject({ status: "paid", won: true });
+      expect(paidBots.credited).toBeGreaterThan(0);
+      // One person and two bots: at most a sixth of what the same win against people pays.
+      expect(paidBots.credited).toBeLessThanOrEqual(Math.ceil(paidPeople.credited / 6) + 1);
+      expect(paidBots.xp).toBeLessThan(paidPeople.xp);
+    });
+
+    it("scales bot matches between the floor and half pay", () => {
+      expect(botMatchScale(2, 0)).toBe(1);
+      expect(botMatchScale(1, 1)).toBeCloseTo(0.25);
+      expect(botMatchScale(1, 7)).toBeCloseTo(0.1);
+      expect(botMatchScale(7, 1)).toBeLessThanOrEqual(0.5);
     });
 
     it("fines a player who abandons, never below zero", () => {

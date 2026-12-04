@@ -7,7 +7,7 @@ import {
   type LocalProgress,
   type PlayerSettings,
 } from "@afd/game-core";
-import type { MatchResult, MatchReward, RoomState, TeamId } from "@afd/net-protocol";
+import type { BotSkill, MatchResult, MatchReward, RoomState, TeamId } from "@afd/net-protocol";
 import type { Aircraft } from "@afd/shared-types";
 import type { HubId } from "./HubNav";
 import { MenuTop } from "./MenuTop";
@@ -21,6 +21,12 @@ import { FreeFlight } from "./FreeFlight";
 import { PTT_PROX_LABEL, PTT_TEAM_LABEL, VoiceChat, useVoice } from "./net/VoiceChat";
 import { VoiceHud } from "./net/VoiceHud";
 import { MatchResultModal } from "./net/MatchResultModal";
+
+const BOT_SKILL_LABEL: Record<BotSkill, string> = {
+  easy: "FÁCIL",
+  normal: "NORMAL",
+  hard: "DIFÍCIL",
+};
 
 interface Props {
   apiToken: string | null;
@@ -59,6 +65,7 @@ export function Lobby({
   const [creating, setCreating] = useState(false);
   const [joining, setJoining] = useState(false);
   const [joinCode, setJoinCode] = useState("");
+  const [botSkill, setBotSkill] = useState<BotSkill>("normal");
 
   const loadout = currentLoadout(progress);
   // Voice lives as long as the connection (a hangar trip keeps it).
@@ -153,6 +160,7 @@ export function Lobby({
           not_in_room: "Você não está em uma sala.",
           bad_message: "Erro de comunicação com o servidor.",
           draining: "O servidor vai reiniciar em instantes. Tente de novo daqui a pouco.",
+          not_host: "Só o dono da sala pode adicionar ou remover bots.",
         };
         setMsg(errorMessages[code] || `Erro: ${code}${m ? ` (${m})` : ""}`);
         setBusy(false);
@@ -240,6 +248,16 @@ export function Lobby({
     client.setTeam(team);
   };
 
+  // Bots (room host, lobby only)
+  const handleAddBot = (team: TeamId) => {
+    if (!client || !room) return;
+    client.addBot(team, botSkill);
+  };
+  const handleRemoveBot = (id: string) => {
+    if (!client || !room) return;
+    client.removeBot(id);
+  };
+
   // Leave room
   const handleLeave = () => {
     if (!client) return;
@@ -302,6 +320,7 @@ export function Lobby({
   );
   const readyCount = room?.players.filter((p) => p.ready).length ?? 0;
   const totalSlots = room ? room.teamSize * 2 : 8;
+  const canEditBots = !!room && !!client && room.hostId === client.selfId && room.phase === "lobby";
 
   return (
     <>
@@ -431,6 +450,26 @@ export function Lobby({
               <p className="lobby-match__note">
                 Avião pago não altera combate — só identidade.
               </p>
+              {canEditBots ? (
+                <div className="lobby-bots" role="group" aria-label="Dificuldade dos bots">
+                  <span className="lobby-bots__label">BOTS</span>
+                  {(["easy", "normal", "hard"] as const).map((sk) => (
+                    <button
+                      key={sk}
+                      type="button"
+                      className={`btn btn--ghost lobby-bots__skill${botSkill === sk ? " is-on" : ""}`}
+                      aria-pressed={botSkill === sk}
+                      onClick={() => setBotSkill(sk)}
+                      data-sfx="toggle"
+                    >
+                      {BOT_SKILL_LABEL[sk]}
+                    </button>
+                  ))}
+                  <span className="lobby-bots__hint">
+                    Partidas com bots rendem menos Credits.
+                  </span>
+                </div>
+              ) : null}
             </section>
 
             <div className="lobby-teams">
@@ -478,7 +517,7 @@ export function Lobby({
                         return (
                           <li
                             key={p.id}
-                            className={`lobby-slot${isMe ? " is-you" : ""}${p.ready ? " is-ready" : ""}${isTalking(p.id) ? " is-talking" : ""}`}
+                            className={`lobby-slot${isMe ? " is-you" : ""}${p.ready ? " is-ready" : ""}${isTalking(p.id) ? " is-talking" : ""}${p.bot && canEditBots ? " is-bot-editable" : ""}`}
                           >
                             <img
                               className="lobby-slot__avatar"
@@ -497,13 +536,31 @@ export function Lobby({
                                 {aircraftLabel(p.aircraft as Aircraft)}
                               </span>
                             </div>
-                            <span
-                              className={`lobby-slot__ready tag ${
-                                p.ready ? "tag--ok" : "tag--warn"
-                              }`}
-                            >
-                              {p.ready ? "READY" : "WAIT"}
-                            </span>
+                            {p.bot ? (
+                              <span className="lobby-slot__ready tag tag--bot">
+                                BOT · {BOT_SKILL_LABEL[p.bot]}
+                              </span>
+                            ) : (
+                              <span
+                                className={`lobby-slot__ready tag ${
+                                  p.ready ? "tag--ok" : "tag--warn"
+                                }`}
+                              >
+                                {p.ready ? "READY" : "WAIT"}
+                              </span>
+                            )}
+                            {p.bot && canEditBots ? (
+                              <button
+                                type="button"
+                                className="btn btn--ghost lobby-slot__remove"
+                                onClick={() => handleRemoveBot(p.id)}
+                                aria-label={`Remover ${p.callsign}`}
+                                title="Remover bot"
+                                data-sfx="select"
+                              >
+                                ×
+                              </button>
+                            ) : null}
                           </li>
                         );
                       })}
@@ -523,9 +580,20 @@ export function Lobby({
                               Aguardando piloto
                             </span>
                           </div>
-                          <span className="lobby-slot__ready tag tag--dim">
-                            —
-                          </span>
+                          {canEditBots ? (
+                            <button
+                              type="button"
+                              className="btn btn--ghost lobby-slot__addbot"
+                              onClick={() => handleAddBot(tid as TeamId)}
+                              data-sfx="select"
+                            >
+                              + BOT
+                            </button>
+                          ) : (
+                            <span className="lobby-slot__ready tag tag--dim">
+                              —
+                            </span>
+                          )}
                         </li>
                       ))}
                     </ul>

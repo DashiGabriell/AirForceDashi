@@ -8,6 +8,7 @@ import {
   type IceServerInfo,
   type InputFrame,
   type JetPose,
+  type BotSkill,
   type JetSnapshot,
   type KillEvent,
   type MatchResult,
@@ -280,6 +281,14 @@ export class NetClient implements FlightNetLink {
   }
   setTeam(team: TeamId): void {
     this.send({ t: "team", team });
+  }
+  /** Room host, lobby only: an AI pilot on `team`. */
+  addBot(team: TeamId, skill: BotSkill): void {
+    this.send({ t: "add_bot", team, skill });
+  }
+  /** Room host, lobby only: takes an AI pilot out. */
+  removeBot(id: PlayerId): void {
+    this.send({ t: "remove_bot", id });
   }
   leave(): void {
     this.send({ t: "leave" });

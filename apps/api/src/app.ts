@@ -832,20 +832,26 @@ export function parseMatchReport(raw: unknown): ServerMatchReport | null {
     const kills = count(p.kills);
     const deaths = count(p.deaths);
     if (kills === null || deaths === null) return null;
+    const botKills = p.botKills === undefined ? 0 : count(p.botKills);
+    if (botKills === null || botKills > kills) return null;
     players.push({
       playerId: p.playerId,
       team: p.team,
       kills,
       deaths,
       abandoned: p.abandoned === true,
+      ...(botKills > 0 ? { botKills } : {}),
       ...(isAircraftId(p.aircraftId) ? { aircraftId: p.aircraftId } : {}),
     });
   }
+  const bots = r.bots === undefined ? 0 : Number(r.bots);
+  if (!Number.isInteger(bots) || bots < 0 || bots + players.length > MAX_MATCH_PLAYERS) return null;
   return {
     matchId: r.matchId,
     winner: r.winner,
     reason: r.reason,
     durationSec: Math.round(durationSec),
+    ...(bots > 0 ? { bots } : {}),
     players,
   };
 }

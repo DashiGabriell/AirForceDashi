@@ -445,6 +445,13 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
       room.relayRtc(peer.id, msg.to, msg.kind, msg.data);
       return;
     }
+    if (msg.t === "add_bot" || msg.t === "remove_bot") {
+      const err =
+        msg.t === "add_bot" ? room.addBot(peer.id, msg.team, msg.skill) : room.removeBot(peer.id, msg.id);
+      if (err) fail(c, err);
+      else log(msg.t, { code: room.code, player: peer.id, ...(msg.t === "add_bot" ? { skill: msg.skill } : { bot: msg.id }) });
+      return;
+    }
     if (msg.t === "ready") room.setReady(peer.id, msg.ready);
     else if (msg.t === "team") room.setTeam(peer.id, msg.team);
     else if (msg.t === "input") {

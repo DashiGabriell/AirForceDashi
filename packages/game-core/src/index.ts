@@ -23,6 +23,7 @@ export {
 export { Vec3, clamp, lerp, wrap, radToDeg } from "./math/vec3";
 export { Basis } from "./math/basis";
 export { Rng, timeSeed } from "./math/rng";
+export * from "./ai/BotBrain";
 export { FixedStepper } from "./sim/fixedStep";
 export { basisToQuat, quatToBasis, type Quat } from "./math/quat";
 export {

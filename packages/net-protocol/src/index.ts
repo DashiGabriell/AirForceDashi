@@ -53,6 +53,9 @@ export interface InputFrame {
 
 // ── Players / jets ───────────────────────────────────────────────────────
 
+/** Enemy AI difficulty (docs/bots-ia-v1.md). */
+export type BotSkill = "easy" | "normal" | "hard";
+
 export interface PlayerInfo {
   id: PlayerId;
   callsign: string;
@@ -63,6 +66,8 @@ export interface PlayerInfo {
   /** Pilot portrait (0..5); 0 when an older client did not send one. */
   avatarId: number;
   ready: boolean;
+  /** Set on AI pilots added by the room host: their difficulty. */
+  bot?: BotSkill;
 }
 
 /** Bits in {@link JetSnapshot.flags}. */
@@ -155,6 +160,8 @@ export interface MatchPlayerResult {
   deaths: number;
   /** Left before the end (Fase 5 uses it for the abandon penalty). */
   abandoned: boolean;
+  /** AI pilot (no account, no reward). */
+  bot?: boolean;
 }
 
 export interface MatchResult {
@@ -242,6 +249,10 @@ export type ClientMessage =
   | { t: "leave" }
   | { t: "ready"; ready: boolean }
   | { t: "team"; team: TeamId }
+  /** Room host, lobby only: an AI pilot on `team`. */
+  | { t: "add_bot"; team: TeamId; skill: BotSkill }
+  /** Room host, lobby only: takes an AI pilot out. */
+  | { t: "remove_bot"; id: PlayerId }
   | { t: "input"; frames: InputFrame[] }
   | { t: "ping"; c: number }
   /** Voice opt-ins. Both default to off; kept while the socket lives. */
@@ -296,7 +307,9 @@ export type ErrorCode =
   /** hello pediu um jato que o jogador não tem, ou arma incompatível com o jato. */
   | "loadout"
   /** O servidor vai reiniciar: termina as partidas em andamento, mas não começa novas. */
-  | "draining";
+  | "draining"
+  /** Só o dono da sala pode fazer isso (adicionar ou remover bots). */
+  | "not_host";
 
 /** What the economy paid this player for the last match (sent after `end`). */
 export interface MatchReward {
@@ -486,6 +499,10 @@ function avatarIdOf(v: unknown): number {
   return Math.min(MAX_AVATAR_ID, Math.max(0, Math.trunc(v)));
 }
 
+export function isBotSkill(v: unknown): v is BotSkill {
+  return v === "easy" || v === "normal" || v === "hard";
+}
+
 /** Cannon ammo id: short string; anything else is "" (the server checks it). */
 function gunAmmoIdOf(v: unknown): string {
   return typeof v === "string" ? v.slice(0, 16) : "";
@@ -549,6 +566,13 @@ export function decodeClient(raw: string): ClientMessage | null {
       return typeof m.ready === "boolean" ? { t: "ready", ready: m.ready } : null;
     case "team":
       return m.team === 0 || m.team === 1 ? { t: "team", team: m.team } : null;
+    case "add_bot":
+      if (m.team !== 0 && m.team !== 1) return null;
+      return isBotSkill(m.skill) ? { t: "add_bot", team: m.team, skill: m.skill } : null;
+    case "remove_bot":
+      return typeof m.id === "string" && m.id.length > 0 && m.id.length <= 64
+        ? { t: "remove_bot", id: m.id }
+        : null;
     case "input": {
       if (!Array.isArray(m.f) || m.f.length > SIM_HZ) return null;
       const frames: InputFrame[] = [];

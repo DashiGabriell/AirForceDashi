@@ -342,9 +342,37 @@ describe("TvT rewards", () => {
       report(a.playerId, b.playerId, {
         players: [{ playerId: a.playerId, team: 0, kills: -1, deaths: 0 }],
       }),
+      // More bot kills than kills, a negative bot count, or more than 8 pilots in all.
+      report(a.playerId, b.playerId, {
+        players: [{ playerId: a.playerId, team: 0, kills: 1, deaths: 0, botKills: 2 }],
+      }),
+      report(a.playerId, b.playerId, { bots: -1 }),
+      report(a.playerId, b.playerId, { bots: 7 }),
     ]) {
       expect((await post(app, bad)).status).toBe(400);
     }
+  });
+
+  it("pays a match against bots less than the same match against a person", async () => {
+    const { app } = createApiApp(undefined, { persist: null, gameServerSecret: SECRET });
+    const a = await guest(app, "A");
+    const b = await guest(app, "B");
+    const c = await guest(app, "C");
+    type Body = { players: { playerId: string; status: string; credited: number }[] };
+    const people = (await (await post(app, report(a.playerId, b.playerId))).json()) as Body;
+    const vsBot = (await (
+      await post(app, {
+        ...report(c.playerId, b.playerId),
+        matchId: "0f8c2d4e-2222-4a2b-9c3d-123456789abc",
+        bots: 1,
+        players: [{ playerId: c.playerId, team: 0, kills: 2, deaths: 0, abandoned: false, botKills: 2 }],
+      })
+    ).json()) as Body;
+    const pa = people.players.find((p) => p.playerId === a.playerId)!;
+    const pc = vsBot.players.find((p) => p.playerId === c.playerId)!;
+    expect(pc.status).toBe("paid");
+    expect(pc.credited).toBeGreaterThan(0);
+    expect(pc.credited).toBeLessThan(pa.credited / 2);
   });
 
   it("pays both players once; a resent report pays nobody again", async () => {

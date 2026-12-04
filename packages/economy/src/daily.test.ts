@@ -133,3 +133,18 @@ describe("mission swap", () => {
     });
   });
 });
+
+describe("first win against bots", () => {
+  it("does not spend the bonus on a reduced-pay match", () => {
+    const { eco, playerId } = setup();
+    const r = eco.grantMatchReward(playerId, {
+      matchId: "tvt:bots",
+      mode: "tvt",
+      won: true,
+      trusted: true,
+      rewardScale: 0.3,
+    });
+    expect(r.firstWin).toBeUndefined();
+    expect(eco.getDaily(playerId).firstWin.available).toBe(true);
+  });
+});

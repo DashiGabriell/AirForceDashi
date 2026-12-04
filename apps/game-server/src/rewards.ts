@@ -13,7 +13,11 @@ const REPORT_TIMEOUT_MS = 8000;
 /** Waits before each retry (a cold serverless start can take a few seconds). */
 const RETRY_DELAYS_MS = [1000, 4000, 15000];
 
-/** Body of `POST /server/match-result` (see apps/api parseMatchReport). */
+/**
+ * Body of `POST /server/match-result` (see apps/api parseMatchReport). Bots
+ * have no account: they stay out of `players`; `bots` and each person's
+ * `botKills` let the economy pay a match against bots less.
+ */
 export function reportBody(report: RoomMatchReport) {
   const { result, aircraft } = report;
   return {
@@ -21,17 +25,22 @@ export function reportBody(report: RoomMatchReport) {
     winner: result.winner,
     reason: result.reason,
     durationSec: result.durationSec,
-    players: result.players.map((p) => {
-      const a = aircraft[p.id];
-      return {
-        playerId: p.id,
-        team: p.team,
-        kills: p.kills,
-        deaths: p.deaths,
-        abandoned: p.abandoned,
-        ...(a !== undefined && isKnownAircraft(a) ? { aircraftId: aircraftIdOf(a) } : {}),
-      };
-    }),
+    bots: report.bots,
+    players: result.players
+      .filter((p) => !p.bot)
+      .map((p) => {
+        const a = aircraft[p.id];
+        const botKills = Math.min(p.kills, report.botKills[p.id] ?? 0);
+        return {
+          playerId: p.id,
+          team: p.team,
+          kills: p.kills,
+          deaths: p.deaths,
+          abandoned: p.abandoned,
+          ...(botKills > 0 ? { botKills } : {}),
+          ...(a !== undefined && isKnownAircraft(a) ? { aircraftId: aircraftIdOf(a) } : {}),
+        };
+      }),
   };
 }
 

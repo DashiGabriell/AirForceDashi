@@ -3041,6 +3041,64 @@ body.tela.tela--lobby {
   flex-shrink: 0;
 }
 
+/* —— Bots (dono da sala) —— */
+.lobby-slot.is-bot-editable {
+  grid-template-columns: 44px 1fr auto auto;
+}
+
+.tag--bot {
+  color: #b9c3ff;
+  border-color: rgba(150, 165, 255, 0.4);
+}
+
+.lobby-slot__remove,
+.lobby-slot__addbot {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+}
+
+.lobby-slot__remove {
+  padding: 2px 9px;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.lobby-bots {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.lobby-bots__label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--c-grey);
+}
+
+.lobby-bots__skill {
+  padding: 3px 10px;
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+}
+
+.lobby-bots__skill.is-on {
+  color: var(--c-white);
+  border-color: var(--c-red-hot);
+}
+
+.lobby-bots__hint {
+  flex-basis: 100%;
+  text-align: center;
+  font-size: 11px;
+  color: var(--c-grey-dim);
+}
+
 .lobby-dock {
   position: relative;
   z-index: 3;

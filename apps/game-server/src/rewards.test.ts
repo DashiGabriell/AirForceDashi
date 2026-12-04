@@ -19,6 +19,8 @@ const report: RoomMatchReport = {
       { id: "b", callsign: "B", team: 1, kills: 3, deaths: 10, abandoned: true },
     ],
   },
+  bots: 0,
+  botKills: {},
 };
 
 const json = (status: number, body: unknown) =>
@@ -31,11 +33,33 @@ describe("match reporter", () => {
       winner: 0,
       reason: "kills",
       durationSec: 200,
+      bots: 0,
       players: [
         { playerId: "a", team: 0, kills: 10, deaths: 3, abandoned: false, aircraftId: "f22" },
         { playerId: "b", team: 1, kills: 3, deaths: 10, abandoned: true, aircraftId: "f15" },
       ],
     });
+  });
+
+  it("leaves bots out and sends the bot count and each person's bot kills", () => {
+    const withBots: RoomMatchReport = {
+      ...report,
+      aircraft: { a: Aircraft.F22_RAPTOR, "bot-ABCDE-1": Aircraft.F16_FALCON },
+      result: {
+        ...report.result,
+        players: [
+          { id: "a", callsign: "A", team: 0, kills: 4, deaths: 1, abandoned: false },
+          { id: "bot-ABCDE-1", callsign: "VIPER", team: 1, kills: 1, deaths: 4, abandoned: false, bot: true },
+        ],
+      },
+      bots: 1,
+      botKills: { a: 4 },
+    };
+    const body = reportBody(withBots);
+    expect(body.bots).toBe(1);
+    expect(body.players).toEqual([
+      { playerId: "a", team: 0, kills: 4, deaths: 1, abandoned: false, botKills: 4, aircraftId: "f22" },
+    ]);
   });
 
   it("posts with the secret and returns each paid player's reward", async () => {

@@ -2,6 +2,8 @@ import {
   ARENA_HALF,
   ARENA_MARGIN,
   ARENA_SPAWN,
+  BOT_NAMES,
+  BotBrain,
   CRUISE_ALT,
   CountermeasureSystem,
   GUN_CONVERGENCE,
@@ -10,15 +12,18 @@ import {
   TargetLockTracker,
   Vec3,
   basisToQuat,
+  defaultLoadoutFor,
   gunMuzzlesWorld,
   normalizeGunAmmo,
   resolveLoadoutPerformance,
   sensorFor,
+  type BotView,
   type LockCandidate,
 } from "@afd/game-core";
 import {
   Btn,
   JetFlag,
+  type BotSkill,
   SIM_DT,
   SIM_HZ,
   type ErrorCode,
@@ -73,6 +78,8 @@ export interface Peer {
   /** Voice opt-ins (off unless the client sends `voice`). */
   voiceTeam?: boolean;
   voiceProx?: boolean;
+  /** AI pilot added by the host: its difficulty. Bots have no socket and no account. */
+  bot?: BotSkill;
   send: (msg: ServerMessage) => void;
 }
 
@@ -145,6 +152,10 @@ interface Slot {
   combat: Combat | null;
   /** Grows on every reconnection: voice links to this player are renegotiated. */
   voiceEpoch: number;
+  /** AI pilot's brain, made at each countdown (null for humans). */
+  brain: BotBrain | null;
+  /** Radar lock range of a bot's jet, m (what its brain plans launches with). */
+  botLockRange: number;
 }
 
 export const COUNTDOWN_SECONDS = 5;
@@ -168,6 +179,8 @@ const STARVE_TICKS = 6;
 const PULSE_BUTTONS = Btn.FIRE | Btn.FLARE | Btn.BARREL_ROLL;
 /** Held buttons that must not repeat on a dry queue (no firing on stale input). */
 const STALE_DROP = PULSE_BUTTONS | Btn.GUN;
+/** Fighters a bot may fly (all can lock air targets). */
+const BOT_AIRCRAFT: readonly Aircraft[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 export interface RoomOptions {
   /** Players needed (all ready, both teams filled) to start. 1 = solo test. */
@@ -201,14 +214,21 @@ export interface RoomMatchStart {
   matchId: string;
   teamSize: TeamSize;
   players: number;
+  /** Of `players`, how many are bots. */
+  bots: number;
 }
 
 /** A finished match as the server hands it to the economy. */
 export interface RoomMatchReport {
   code: string;
+  /** Every player, bots included (flagged `bot`); the economy only pays humans. */
   result: MatchResult;
   /** `Aircraft` each player flew (leavers included). */
   aircraft: Record<PlayerId, number>;
+  /** AI pilots that took part. */
+  bots: number;
+  /** Bot kills of each human (they pay less than kills of people). */
+  botKills: Record<PlayerId, number>;
 }
 
 export const DEFAULT_KILL_LIMIT = 10;
@@ -257,6 +277,12 @@ export class Room {
   private voice = new Map<string, VoiceChannel>();
   /** Last `voice_links` sent to each player (JSON), to send only changes. */
   private voiceSent = new Map<PlayerId, string>();
+  /** Numbering of bot ids in this room. */
+  private botSeq = 0;
+  /** Bots in the match under way (count at the countdown). */
+  private matchBots = 0;
+  /** Bots each player shot down this match. */
+  private botKills = new Map<PlayerId, number>();
 
   constructor(
     readonly code: string,
@@ -275,8 +301,19 @@ export class Room {
     return this.slots.size;
   }
 
+  /** No human left (bots alone never keep a room open). */
   get empty(): boolean {
-    return this.slots.size === 0;
+    return this.humanCount() === 0;
+  }
+
+  /** Humans in the room. */
+  get humans(): number {
+    return this.humanCount();
+  }
+
+  /** AI pilots in the room. */
+  get bots(): number {
+    return this.slots.size - this.humanCount();
   }
 
   /** A match is under way (countdown or playing). */
@@ -296,8 +333,14 @@ export class Room {
       return null;
     }
     if (this.phase !== "lobby") return "room_full";
-    if (this.slots.size >= this.teamSize * 2) return "room_full";
-    const team: TeamId = this.teamCount(0) <= this.teamCount(1) ? 0 : 1;
+    let team: TeamId = this.teamCount(0) <= this.teamCount(1) ? 0 : 1;
+    if (this.slots.size >= this.teamSize * 2) {
+      // Full, but a bot can give its seat to a person (lobby only).
+      const seat = this.botToReplace();
+      if (!seat) return "room_full";
+      this.slots.delete(seat.peer.id);
+      team = seat.team;
+    }
     this.slots.set(peer.id, {
       peer,
       team,
@@ -310,10 +353,101 @@ export class Room {
       starved: 0,
       combat: null,
       voiceEpoch: 0,
+      brain: null,
+      botLockRange: 0,
     });
     this.broadcastRoom();
     this.refreshVoice();
     return null;
+  }
+
+  /**
+   * Host only, lobby only: an AI pilot joins `team` (always ready). Returns an
+   * error code on refusal.
+   */
+  addBot(by: PlayerId, team: TeamId, skill: BotSkill): ErrorCode | null {
+    if (by !== this.hostId || !this.slots.has(by)) return "not_host";
+    if (this.phase !== "lobby") return "room_full";
+    if (this.teamCount(team) >= this.teamSize) return "room_full";
+    const n = ++this.botSeq;
+    const used = new Set([...this.slots.values()].map((s) => s.peer.callsign));
+    // Always "BOT-…": every screen that shows a callsign shows it is a bot.
+    const name = BOT_NAMES.map((x) => `BOT-${x}`).find((x) => !used.has(x)) ?? `BOT-${n}`;
+    const aircraft = BOT_AIRCRAFT[(n * 7 + this.code.charCodeAt(0)) % BOT_AIRCRAFT.length]!;
+    const loadout = defaultLoadoutFor(aircraft);
+    const peer: Peer = {
+      id: `bot-${this.code}-${n}`,
+      callsign: name,
+      aircraft,
+      skinId: "factory",
+      aaWeaponId: loadout.aaWeaponId,
+      agWeaponId: loadout.agWeaponId,
+      gunAmmoId: loadout.gunAmmoId ?? "",
+      avatarId: n % 6,
+      bot: skill,
+      send: () => {},
+    };
+    this.slots.set(peer.id, {
+      peer,
+      team,
+      ready: true,
+      jet: null,
+      inputs: [],
+      last: { seq: 0, bank: 0, pitch: 0, buttons: 0 },
+      ack: 0,
+      budget: 0,
+      starved: 0,
+      combat: null,
+      voiceEpoch: 0,
+      brain: null,
+      botLockRange: sensorFor(aircraft).lockRange,
+    });
+    this.lineupChanged();
+    return null;
+  }
+
+  /** Host only, lobby only: takes a bot out. */
+  removeBot(by: PlayerId, botId: PlayerId): ErrorCode | null {
+    if (by !== this.hostId || !this.slots.has(by)) return "not_host";
+    const s = this.slots.get(botId);
+    if (!s?.peer.bot) return "bad_message";
+    if (this.phase !== "lobby") return "room_full";
+    this.slots.delete(botId);
+    this.lineupChanged();
+    return null;
+  }
+
+  /** Bots changed: people confirm the new line-up (no match starts by surprise). */
+  private lineupChanged(): void {
+    for (const s of this.slots.values()) if (!s.peer.bot) s.ready = false;
+    this.broadcastRoom();
+  }
+
+  /** The bot whose seat a joining person takes: on the team with fewer people. */
+  private botToReplace(): Slot | null {
+    let pick: Slot | null = null;
+    let pickHumans = Infinity;
+    for (const s of this.slots.values()) {
+      if (!s.peer.bot) continue;
+      const humans = this.humansOn(s.team);
+      if (humans < pickHumans) {
+        pick = s;
+        pickHumans = humans;
+      }
+    }
+    return pick;
+  }
+
+  private humanCount(): number {
+    let n = 0;
+    for (const s of this.slots.values()) if (!s.peer.bot) n++;
+    return n;
+  }
+
+  private humansOn(team: TeamId): number {
+    let n = 0;
+    for (const s of this.slots.values()) if (!s.peer.bot && s.team === team) n++;
+    return n;
   }
 
   leave(id: PlayerId): void {
@@ -331,9 +465,18 @@ export class Room {
     }
     this.slots.delete(id);
     this.voiceSent.delete(id);
+    // Bots never play on their own: the last person out takes them along.
+    if (this.humanCount() === 0) {
+      for (const [bid, b] of this.slots) if (b.peer.bot) this.slots.delete(bid);
+    }
     if (this.hostId === id) {
-      const next = this.slots.keys().next();
-      if (!next.done) this.hostId = next.value;
+      // Never a bot: only a person can add or remove bots.
+      for (const [hid, h] of this.slots) {
+        if (!h.peer.bot) {
+          this.hostId = hid;
+          break;
+        }
+      }
     }
     if (this.phase === "countdown" && !this.canStart()) {
       this.phase = "lobby";
@@ -507,6 +650,7 @@ export class Room {
     if (this.phase !== "playing") return;
     this.playTicks++;
 
+    for (const s of this.slots.values()) if (s.brain) this.driveBot(s);
     const before = new Map<PlayerId, Point>();
     for (const s of this.slots.values()) {
       if (s.jet) before.set(s.peer.id, { x: s.jet.position.x, y: s.jet.position.y, z: s.jet.position.z });
@@ -553,6 +697,7 @@ export class Room {
         skinId: s.peer.skinId,
         avatarId: s.peer.avatarId,
         ready: s.ready,
+        ...(s.peer.bot ? { bot: s.peer.bot } : {}),
       });
     }
     return {
@@ -578,6 +723,8 @@ export class Room {
   private canStart(): boolean {
     if (this.opts.canStartMatch && !this.opts.canStartMatch()) return false;
     if (this.slots.size < Math.max(1, this.opts.minPlayers)) return false;
+    // A room of bots alone never starts: someone has to be there to play.
+    if (this.humanCount() === 0) return false;
     for (const s of this.slots.values()) if (!s.ready) return false;
     // Solo test rooms (minPlayers 1) may start with one team empty.
     if (this.opts.minPlayers >= 2 && (this.teamCount(0) === 0 || this.teamCount(1) === 0)) {
@@ -640,9 +787,13 @@ export class Room {
     this.departed = [];
     this.playTicks = 0;
     let i = 0;
+    this.matchBots = 0;
+    this.botKills = new Map();
     for (const s of this.slots.values()) {
       // Each player's flare scatter has its own stream, derived from the match seed.
       s.combat = this.makeCombat(s.peer, spawns[s.peer.id]!, (seed + ++i * 0x9e3779b1) >>> 0);
+      s.brain = s.peer.bot ? new BotBrain(s.peer.bot, (seed ^ Math.imul(i, 0x85ebca6b)) >>> 0) : null;
+      if (s.peer.bot) this.matchBots++;
       s.peer.send({ t: "start", match: this.match });
     }
     this.opts.onMatchStart?.({
@@ -650,6 +801,7 @@ export class Room {
       matchId: this.match.matchId,
       teamSize: this.teamSize,
       players: this.slots.size,
+      bots: this.matchBots,
     });
   }
 
@@ -697,6 +849,64 @@ export class Room {
     jet.setHandling(perf.handling);
     jet.resetPose(new Vec3(spawn.x, spawn.y, spawn.z), spawn.heading, perf.handling.baseSpeed);
     return jet;
+  }
+
+  /**
+   * A bot's turn: its brain reads the match as a pilot would and queues one
+   * input frame, which then goes through the same flight and combat path as a
+   * person's input.
+   */
+  private driveBot(s: Slot): void {
+    const brain = s.brain!;
+    const jet = s.jet;
+    const c = s.combat;
+    if (!jet || !c) return;
+    if (!c.alive) {
+      brain.reset();
+      return;
+    }
+    const enemies: BotView["enemies"] = [];
+    for (const o of this.slots.values()) {
+      if (o.team === s.team || !this.targetable(o)) continue;
+      const p = o.jet!.position;
+      const v = o.jet!.velocity;
+      enemies.push({ id: o.peer.id, pos: { x: p.x, y: p.y, z: p.z }, vel: { x: v.x, y: v.y, z: v.z } });
+    }
+    const threats: BotView["threats"] = [];
+    for (const m of this.missiles) {
+      if (m.target === s.peer.id && !m.decoy) threats.push({ x: m.x, y: m.y, z: m.z });
+    }
+    const lock = c.lock.state;
+    const gp = c.gun.profile;
+    const nose = jet.basis.nose();
+    const cmd = brain.think(
+      {
+        pos: { x: jet.position.x, y: jet.position.y, z: jet.position.z },
+        vel: { x: jet.velocity.x, y: jet.velocity.y, z: jet.velocity.z },
+        nose: { x: nose.x, y: nose.y, z: nose.z },
+        speed: jet.speed,
+        baseSpeed: c.baseSpeed,
+        enemies,
+        lock: { phase: lock.phase, targetId: lock.targetId },
+        lockRange: s.botLockRange,
+        missilesReady: c.arsenal.ready,
+        missileReach: c.arsenal.profile.speed * c.arsenal.profile.life,
+        flaresReady: c.flares.ready,
+        threats,
+        hasGun: c.gun.hasGun,
+        gunAmmo: c.gun.ammo,
+        gunRange: gp ? gp.muzzleVelocity * gp.life * 0.75 : 0,
+        gunSpeed: gp ? gp.muzzleVelocity : 1,
+      },
+      SIM_DT,
+    );
+    let buttons = 0;
+    if (cmd.afterburner) buttons |= Btn.AFTERBURNER;
+    if (cmd.fire) buttons |= Btn.FIRE;
+    if (cmd.flare) buttons |= Btn.FLARE;
+    if (cmd.gun) buttons |= Btn.GUN;
+    const newest = s.inputs.length ? s.inputs[s.inputs.length - 1]!.seq : s.ack;
+    s.inputs.push({ seq: newest + 1, bank: cmd.bank, pitch: cmd.pitch, buttons });
   }
 
   /**
@@ -1022,6 +1232,9 @@ export class Room {
     c.gunFiring = false;
     victim.jet?.velocity.set(0, 0, 0);
     this.score[team]++;
+    if (victim.peer.bot && victim.peer.id !== ownerId) {
+      this.botKills.set(ownerId, (this.botKills.get(ownerId) ?? 0) + 1);
+    }
     const killer = this.slots.get(ownerId);
     if (killer?.combat) killer.combat.kills++;
     else {
@@ -1098,6 +1311,7 @@ export class Room {
         kills: s.combat?.kills ?? 0,
         deaths: s.combat?.deaths ?? 0,
         abandoned: false,
+        ...(s.peer.bot ? { bot: true } : {}),
       });
     }
     players.push(...this.departed);
@@ -1112,7 +1326,15 @@ export class Room {
     this.lastResult = result;
     this.broadcast({ t: "end", result });
     this.broadcastRoom();
-    this.opts.onMatchEnd?.({ code: this.code, result, aircraft: { ...this.matchAircraft } });
+    // Everyone left a match against bots: nobody to pay and nobody let down.
+    if (this.matchBots > 0 && this.humanCount() === 0) return;
+    this.opts.onMatchEnd?.({
+      code: this.code,
+      result,
+      aircraft: { ...this.matchAircraft },
+      bots: this.matchBots,
+      botKills: Object.fromEntries(this.botKills),
+    });
   }
 
   /** Result of the last finished match (tests / Fase 5 rewards). */
@@ -1125,9 +1347,11 @@ export class Room {
     this.missiles = [];
     this.departed = [];
     for (const s of this.slots.values()) {
-      s.ready = false;
+      // Bots are always ready; people choose again.
+      s.ready = !!s.peer.bot;
       s.jet = null;
       s.combat = null;
+      s.brain = null;
       s.inputs = [];
     }
     this.broadcastRoom();
