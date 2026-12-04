@@ -240,7 +240,9 @@ function OpsBrief({ rows, onOpen }: { rows: OperationRow[]; onOpen: () => void }
 
       {bonus ? (
         <div className="ops-brief__bonus">
-          <span>Bônus diário</span>
+          <span title="Bônus diário">
+            {bonus.title} · {Math.min(bonus.progress, bonus.target)}/{bonus.target}
+          </span>
           <span className="ops-brief__pips" aria-label={`${Math.min(bonus.progress, bonus.target)} de ${bonus.target}`}>
             {Array.from({ length: bonus.target }, (_, i) => (
               <i key={i} className={i < bonus.progress ? "is-on" : ""} />
