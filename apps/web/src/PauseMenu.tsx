@@ -13,6 +13,8 @@ import {
 } from "react";
 import {
   AIRBASE,
+  ARENA_HALF,
+  ARENA_MARGIN,
   MapId,
   METRO_CIRCLE_R,
   WORLD_SIZE,
@@ -63,8 +65,11 @@ interface Props {
 /** Per-map tacmap setup: bitmap, world extent and overlays. */
 interface PauseMapView {
   worldSize: number;
-  img: string;
+  /** Bitmap do mapa; null = mapa só de mar (Arena). */
+  img: string | null;
   title: string;
+  /** Limite da área de jogo, em % do lado (desenhado tracejado). */
+  zoneInsetPct?: number;
   /** Grid labels on the expanded map, km from the center. */
   tickKm: number[];
   /** Range rings around the jet, km. */
@@ -100,8 +105,23 @@ const PAUSE_MAP_METROPOLITAN: PauseMapView = {
   scaleSteps: [1000, 2000, 5000, 10000],
 };
 
+const PAUSE_MAP_ARENA: PauseMapView = {
+  worldSize: ARENA_HALF * 2,
+  img: null,
+  title: "Arena",
+  zoneInsetPct: (ARENA_MARGIN / (ARENA_HALF * 2)) * 100,
+  tickKm: [-12, -6, 0, 6, 12],
+  ringsKm: [5, 10],
+  airbase: false,
+  places: () => [],
+  nearRadius: 4500,
+  scaleSteps: [1000, 2000, 5000, 10000],
+};
+
 function pauseMapView(mapId: MapIdValue | undefined): PauseMapView {
-  return mapId === MapId.METROPOLITAN ? PAUSE_MAP_METROPOLITAN : PAUSE_MAP_PACIFIC;
+  if (mapId === MapId.METROPOLITAN) return PAUSE_MAP_METROPOLITAN;
+  if (mapId === MapId.ARENA) return PAUSE_MAP_ARENA;
+  return PAUSE_MAP_PACIFIC;
 }
 
 const ZOOM_MIN = 1;
@@ -230,6 +250,49 @@ function legTo(
     km: Math.hypot(dx, dz) / 1000,
     brg: (Math.atan2(dx, -dz) * 180) / Math.PI,
   };
+}
+
+/** Ordem de prioridade dos rótulos no mapa (menor = mostra primeiro). */
+const POI_LABEL_RANK: Record<PlaceOfInterest["kind"], number> = {
+  AIRPORT: 1,
+  CITY: 2,
+  SUBURB: 3,
+  FARM: 4,
+};
+const POI_LABEL_TOP = "Dashi AFB";
+
+/**
+ * Rótulos que cabem sem colidir, em px de tela. O rótulo não escala com o
+ * zoom (scale 1/zoom), então só a distância entre os pontos cresce: ao
+ * aproximar, os vizinhos se separam e voltam a aparecer.
+ */
+function declutterLabels(
+  places: PlaceOfInterest[],
+  pxPerM: number,
+): Set<string> {
+  const order = [...places].sort((a, b) => {
+    const ra = a.name === POI_LABEL_TOP ? 0 : POI_LABEL_RANK[a.kind];
+    const rb = b.name === POI_LABEL_TOP ? 0 : POI_LABEL_RANK[b.kind];
+    return ra - rb;
+  });
+  const boxes: Array<{ l: number; r: number; t: number; b: number }> = [];
+  const out = new Set<string>();
+  const GAP = 4;
+  for (const p of order) {
+    // Rótulo mono 9px em caixa alta, acima do ponto (ver .pause-map__poi-label).
+    const w = placeLabel(p.name).length * 6.6 + 18;
+    const cx = p.x * pxPerM;
+    const cy = p.z * pxPerM;
+    const box = { l: cx - w / 2, r: cx + w / 2, t: cy - 30, b: cy - 6 };
+    const hit = boxes.some(
+      (o) =>
+        box.l < o.r + GAP && o.l < box.r + GAP && box.t < o.b + GAP && o.t < box.b + GAP,
+    );
+    if (hit) continue;
+    boxes.push(box);
+    out.add(p.name);
+  }
+  return out;
 }
 
 const POI_KIND_LABEL: Record<PlaceOfInterest["kind"], string> = {
@@ -494,6 +557,23 @@ function TacMap({
   toolbarExtra,
 }: TacMapProps) {
   const showPoiLabels = zoom >= 1.8 || expanded;
+  const [mapSide, setMapSide] = useState(0);
+  useEffect(() => {
+    const el = frameRef.current;
+    if (!el) return;
+    const read = () => setMapSide(contentSide(el, expanded));
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [frameRef, expanded]);
+  const labeled = useMemo(
+    () =>
+      showPoiLabels && mapSide > 0
+        ? declutterLabels(places, (mapSide * zoom) / view.worldSize)
+        : new Set<string>(),
+    [showPoiLabels, mapSide, zoom, places, view.worldSize],
+  );
   const navPct = navWaypoint
     ? worldToMapPct(navWaypoint.x, navWaypoint.z, view.worldSize)
     : null;
@@ -555,14 +635,25 @@ function TacMap({
         }}
       >
         <div ref={layerRef} className="pause-map__layer">
-          <div className="pause-map__content">
-            <img
-              className="pause-map__img"
-              src={view.img}
-              alt={`Mapa ${view.title}`}
-              decoding="async"
-              draggable={false}
-            />
+          <div
+            className={`pause-map__content${view.img ? "" : " pause-map__content--sea"}`}
+          >
+            {view.img ? (
+              <img
+                className="pause-map__img"
+                src={view.img}
+                alt={`Mapa ${view.title}`}
+                decoding="async"
+                draggable={false}
+              />
+            ) : null}
+            {view.zoneInsetPct != null ? (
+              <span
+                className="pz-zone"
+                style={{ inset: `${view.zoneInsetPct}%` }}
+                aria-hidden
+              />
+            ) : null}
             {view.airbase ? <ChartOverlay /> : null}
             {expanded ? (
               <GridTicks zoom={zoom} ws={view.worldSize} ticks={view.tickKm} />
@@ -611,7 +702,7 @@ function TacMap({
                   onFocus={() => setHoverPoi(p.name)}
                   onBlur={() => setHoverPoi(null)}
                 >
-                  {showPoiLabels || hoverPoi === p.name ? (
+                  {labeled.has(p.name) || hoverPoi === p.name ? (
                     <span className="pause-map__poi-label">{label}</span>
                   ) : null}
                 </button>

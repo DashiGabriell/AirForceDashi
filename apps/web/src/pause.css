@@ -1192,3 +1192,25 @@
     animation: none;
   }
 }
+
+/* Mapa só de mar (Arena): oceano com grade bem visível e limite da área. */
+.pz .pause-map__content--sea {
+  background:
+    radial-gradient(ellipse at 50% 50%, rgba(40, 120, 160, 0.35), transparent 70%),
+    #0b3a55;
+}
+
+.pz .pause-map__content--sea .pause-map__grid {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.09) 1px, transparent 1px);
+  mix-blend-mode: normal;
+}
+
+.pz-zone {
+  position: absolute;
+  z-index: 1;
+  border: 1px dashed rgba(255, 176, 46, 0.75);
+  box-shadow: 0 0 0 9999px rgba(209, 30, 36, 0.08);
+  pointer-events: none;
+}

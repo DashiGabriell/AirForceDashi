@@ -76,6 +76,8 @@ export function FreeFlight({
   const [perf, setPerf] = useState<PerfSnapshot | null>(null);
   const [place, setPlace] = useState<PlaceOfInterest | null>(null);
   const [jetPose, setJetPose] = useState<JetPose | null>(null);
+  /** Mapa que a cena carregou de fato (o pedido pode cair no Pacific). */
+  const [liveMapId, setLiveMapId] = useState<MapIdValue | null>(null);
   const [aimHud, setAimHud] = useState<AimHudState | null>(null);
   const [weapon, setWeapon] = useState<WeaponHudState | null>(null);
   const [radarContacts, setRadarContacts] = useState<RadarHudContact[]>([]);
@@ -189,6 +191,7 @@ export function FreeFlight({
         }
         const isPaused = frame.session.paused;
         setPaused(isPaused);
+        setLiveMapId(frame.mapId);
         // While paused, skip React state spam — PauseMenu must not re-render at 60fps.
         if (!isPaused) {
           setTelemetry(frame.telemetry);
@@ -322,7 +325,7 @@ export function FreeFlight({
       />
       {paused ? (
         <PauseMenu
-          mapId={mapId}
+          mapId={liveMapId ?? mapId}
           modeLabel={net ? "TVT" : "VOO LIVRE"}
           live={!!net}
           jet={

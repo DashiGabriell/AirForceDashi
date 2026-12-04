@@ -97,6 +97,8 @@ export function Gameplay({
   const [flaresMax, setFlaresMax] = useState(0);
   const [rwrLevel, setRwrLevel] = useState<RwrLevel>("none");
   const [jetPose, setJetPose] = useState<JetPose | null>(null);
+  /** Mapa que a cena carregou de fato (o pedido pode cair no Pacific). */
+  const [liveMapId, setLiveMapId] = useState<MapId | null>(null);
   const [aimHud, setAimHud] = useState<AimHudState | null>(null);
   const [weapon, setWeapon] = useState<WeaponHudState | null>(null);
   const [navWaypoint, setNavWaypoint] = useState<{ x: number; z: number } | null>(
@@ -301,6 +303,7 @@ export function Gameplay({
       setFlaresMax(frame.flaresMax);
       setRwrLevel(frame.rwr.level);
       setJetPose(frame.jet);
+      setLiveMapId(frame.mapId);
         setAimHud(frame.aimHud);
         setWeapon(frame.weapon);
         setCheckpoint(frame.checkpoint);
@@ -508,7 +511,7 @@ export function Gameplay({
       />
       {paused && !reward ? (
         <PauseMenu
-          mapId={sessionSeed.mapId}
+          mapId={liveMapId ?? sessionSeed.mapId}
           modeLabel={PAUSE_MODE_LABEL[sessionSeed.playMode ?? PlayMode.NONE]}
           level={
             sessionSeed.playMode === PlayMode.FREE_FLIGHT

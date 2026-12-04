@@ -120,6 +120,9 @@ import { RemoteJets, type FlightNetLink } from "./net/RemoteJets";
 import { NetCombatTracker, type NetCombatHud } from "./net/NetCombat";
 import { placeOnScreen, type TargetMarker } from "./net/targetMarkers";
 
+/** Arena: só mar — o radar não desenha costa nem instalações. Ref estável. */
+const NO_RADAR_COAST: RadarPoly[] = [];
+
 /** Pose do jato para radar / cues em heading-up (eixos = Basis local). */
 export interface JetPose {
   x: number;
@@ -262,8 +265,13 @@ export interface FlightFrameState {
   sfx: FlightSfxEvent[];
   /** Free-flight radar blips (POIs + traffic). */
   radarContacts: RadarHudContact[];
-  /** Map-specific radar coast outlines (Metropolitan). Null = default Pacific outlines. */
+  /**
+   * Contornos de costa do radar do mapa jogado. Null = contornos padrão do
+   * Pacific; lista vazia = mapa sem terra (Arena).
+   */
   radarCoast: RadarPoly[] | null;
+  /** Mapa realmente carregado (após resolveMap): a UI segue este, não o pedido. */
+  mapId: MapId;
   checkpoint: CheckpointState | null;
   antidrone: AntiDroneState | null;
   attack: AttackState | null;
@@ -2093,7 +2101,8 @@ export async function createFlightScene(
         reticle: gunReticle,
       },
       radarContacts,
-      radarCoast: metroWorld?.radarCoast ?? null,
+      radarCoast: metroWorld?.radarCoast ?? (mapId === MapId.ARENA ? NO_RADAR_COAST : null),
+      mapId,
       jet: {
         x: jet.position.x,
         y: jet.position.y,
