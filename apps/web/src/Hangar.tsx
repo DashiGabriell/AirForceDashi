@@ -52,6 +52,8 @@ import { RemoteGate } from "./Career";
 import { FleetCardThumb } from "./FleetCardThumb";
 import type { HubId } from "./HubNav";
 import { MenuTop } from "./MenuTop";
+import { Notice, NOTICE_MS, type NoticeData } from "./Notice";
+import { friendlyError } from "./api/errorText";
 import { lobbySession } from "./net/lobbySession";
 import { StatRadar, type StatRadarPoint } from "./StatRadar";
 
@@ -376,7 +378,10 @@ export function Hangar({
   const [tab, setTab] = useState<Tab>("fleet");
   const [filter, setFilter] = useState<FleetFilter>("all");
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
+  /** Aviso de compra (id reinicia a animação quando o mesmo erro se repete). */
+  const [err, setErrState] = useState<(NoticeData & { id: number }) | null>(null);
+  const setErr = (n: NoticeData | null) =>
+    setErrState((prev) => (n ? { ...n, id: (prev?.id ?? 0) + 1 } : null));
   const [onboardOpen, setOnboardOpen] = useState(false);
   /** Ficha da Frota (país / ano / radar do loadout padrão). */
   const [infoAircraft, setInfoAircraft] = useState<Aircraft | null>(null);
@@ -421,7 +426,7 @@ export function Hangar({
 
   useEffect(() => {
     if (!err) return;
-    const t = window.setTimeout(() => setErr(null), 4200);
+    const t = window.setTimeout(() => setErrState(null), NOTICE_MS);
     return () => window.clearTimeout(t);
   }, [err]);
 
@@ -556,6 +561,22 @@ export function Hangar({
     onProgress({ ...progress, aircraft: a });
   };
 
+  /** Créditos insuficientes: quanto falta e atalho para ganhar mais. */
+  const creditsNotice = (label: string, cost: number): NoticeData => ({
+    tone: "err",
+    kicker: `Compra recusada · ${label}`,
+    title: "Créditos insuficientes",
+    meter: { have: progress.credits, need: cost, unit: "CR" },
+    detail: "Ganhe créditos em missões e operações.",
+    action: {
+      label: "Ganhar créditos",
+      onClick: () => {
+        setErrState(null);
+        onNavigate("career");
+      },
+    },
+  });
+
   const buyAircraft = async (a: Aircraft) => {
     const entry = fleetEntry(a);
     if (entry.unlockCost <= 0) {
@@ -580,15 +601,22 @@ export function Hangar({
         if (!res.ok)
           setErr(
             res.reason === "funds"
-              ? "Créditos insuficientes"
-              : res.reason === "already"
-                ? "Já possuída"
-                : "Indisponível",
+              ? creditsNotice(entry.label, entry.unlockCost)
+              : {
+                  tone: "err",
+                  kicker: "Compra recusada",
+                  title: res.reason === "already" ? "Você já possui esta aeronave" : "Aeronave indisponível",
+                },
           );
         onProgress(res.progress);
       }
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "falha");
+      const f = friendlyError(e, "Não foi possível comprar");
+      setErr(
+        f.code === "insufficient_credits"
+          ? creditsNotice(entry.label, entry.unlockCost)
+          : { tone: "err", kicker: "Compra recusada", title: f.title, detail: f.detail },
+      );
     } finally {
       setBusy(false);
     }
@@ -1095,12 +1123,7 @@ export function Hangar({
         </section>
       </main>
 
-      {err ? (
-        <div className="hg-toast" role="alert">
-          <Ico d={ICO.info} />
-          {err}
-        </div>
-      ) : null}
+      {err ? <Notice key={err.id} data={err} onClose={() => setErrState(null)} /> : null}
 
       {/* ============================ GUIA DE INÍCIO ============================ */}
       <div className="modal hg-modal" id="onboard-modal" hidden={!onboardOpen}>

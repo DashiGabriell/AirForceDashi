@@ -6,6 +6,7 @@ import "./reestilo-ds.css";
 import "./reestilo-telas.css";
 import "./hud.css";
 import "./pause.css";
+import "./notice.css";
 
 const root = document.getElementById("root");
 if (!root) {

@@ -18,6 +18,8 @@ import {
 import { RemoteGate } from "./Career";
 import type { HubId } from "./HubNav";
 import { MenuTop } from "./MenuTop";
+import { Notice, NOTICE_MS, type NoticeData } from "./Notice";
+import { friendlyError } from "./api/errorText";
 
 type Tab = "credits" | "premium" | "pass";
 type KindFilter = "all" | "skin" | "emblem" | "decal" | "frame";
@@ -179,7 +181,11 @@ export function Shop({
   const [retry, setRetry] = useState(0);
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
-  const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
+  /** Aviso de compra (id reinicia a animação quando o mesmo aviso se repete). */
+  const [toast, setToastState] = useState<(NoticeData & { id: number }) | null>(null);
+  const setToast = (n: NoticeData | null) =>
+    setToastState((prev) => (n ? { ...n, id: (prev?.id ?? 0) + 1 } : null));
+  const done = (title: string): NoticeData => ({ tone: "ok", kicker: "Compra concluída", title });
 
   useEffect(() => {
     let cancelled = false;
@@ -207,7 +213,7 @@ export function Shop({
 
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 4200);
+    const t = window.setTimeout(() => setToastState(null), NOTICE_MS);
     return () => window.clearTimeout(t);
   }, [toast]);
 
@@ -255,7 +261,12 @@ export function Shop({
 
   const ask = (p: Pending) => {
     if (!apiToken) {
-      setToast({ ok: false, text: "Entre na sua conta para comprar" });
+      setToast({
+        tone: "err",
+        kicker: "Conta necessária",
+        title: "Entre na sua conta para comprar",
+        detail: "Convidados não fazem compras na Loja.",
+      });
       return;
     }
     setPending(p);
@@ -268,27 +279,50 @@ export function Shop({
       if (pending.kind === "item") {
         const res = await purchaseItemApi(apiToken, pending.item.id);
         onProgress({ ...progress, credits: res.wallet.credits });
-        setToast({ ok: true, text: `Comprado · ${pending.item.name}` });
+        setToast(done(pending.item.name));
       } else if (pending.kind === "premium") {
         const res = await purchasePremiumApi(apiToken, pending.item.id);
         onDashiCoins(res.wallet.dashiCoins);
         onProgress({ ...progress, credits: res.wallet.credits });
-        setToast({ ok: true, text: `Comprado · ${pending.item.name}` });
+        setToast(done(pending.item.name));
       } else if (pending.kind === "pack") {
         const res = await stubCheckoutDc(apiToken, pending.pack.id);
         onDashiCoins(res.wallet.dashiCoins);
         onProgress({ ...progress, credits: res.wallet.credits });
-        setToast({ ok: true, text: `+${fmt(res.creditedDc)} Dashi Coins` });
+        setToast(done(`+${fmt(res.creditedDc)} Dashi Coins`));
       } else {
         await stubBuyPass(apiToken, pending.offer.id);
-        setToast({ ok: true, text: `${pending.offer.name} desbloqueado` });
+        setToast(done(`${pending.offer.name} desbloqueado`));
         setPending(null);
         onOpenSeason?.();
         return;
       }
       setPending(null);
     } catch (e) {
-      setToast({ ok: false, text: e instanceof Error ? e.message : "Falha na compra" });
+      const f = friendlyError(e, "Não foi possível comprar");
+      const name =
+        pending.kind === "pack"
+          ? pending.pack.name
+          : pending.kind === "pass"
+            ? pending.offer.name
+            : pending.item.name;
+      const meter =
+        f.code === "insufficient_credits" && pending.kind === "item"
+          ? { have: progress.credits, need: pending.item.costCredits, unit: "CR" }
+          : f.code === "insufficient_dc" && pending.kind === "premium"
+            ? { have: dashiCoins, need: pending.item.costDashiCoins, unit: "DC" }
+            : undefined;
+      setToast({
+        tone: "err",
+        kicker: `Compra recusada · ${name}`,
+        title: f.title,
+        detail: f.detail,
+        meter,
+        action:
+          f.code === "insufficient_credits"
+            ? { label: "Ganhar créditos", onClick: () => { setToastState(null); setPending(null); onNavigate("career"); } }
+            : undefined,
+      });
     } finally {
       setBusy(false);
     }
@@ -609,12 +643,7 @@ export function Shop({
         </section>
       </main>
 
-      {toast ? (
-        <div className={`hg-toast${toast.ok ? " hg-toast--ok" : ""}`} role="status">
-          <Ico d={toast.ok ? ICO.check! : ICO.info!} />
-          {toast.text}
-        </div>
-      ) : null}
+      {toast ? <Notice key={toast.id} data={toast} onClose={() => setToastState(null)} /> : null}
 
       {/* ============================ CONFIRMAÇÃO ============================ */}
       <div className="modal hg-modal" hidden={!pending}>
