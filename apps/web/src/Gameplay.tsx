@@ -41,6 +41,8 @@ import {
 } from "@afd/game-render";
 import { grantMatchReward } from "./api/economyClient";
 import { gameAudio, hearFromJet } from "./audio/GameAudio";
+import { BriefingCard } from "./BriefingCard";
+import { briefFor } from "./briefing";
 import { FlightBoot } from "./FlightBoot";
 import { FlightHud } from "./FlightHud";
 import { PauseMenu } from "./PauseMenu";
@@ -88,6 +90,9 @@ export function Gameplay({
   const [view, setView] = useState(Cam.CHASE);
   const [inspecting, setInspecting] = useState(false);
   const [paused, setPaused] = useState(false);
+  /** Card de instruções: segura a partida (pausada) até o jogador decolar. */
+  const [briefOpen, setBriefOpen] = useState(true);
+  const briefOpenRef = useRef(true);
   const [perf, setPerf] = useState<PerfSnapshot | null>(null);
   const [place, setPlace] = useState<PlaceOfInterest | null>(null);
   const [missilesReady, setMissilesReady] = useState(4);
@@ -270,6 +275,7 @@ export function Gameplay({
       cancelAnimationFrame(raf);
       scene = created;
       sceneRef.current = scene;
+      if (briefOpenRef.current) scene.setPaused(true);
       scene.setNavWaypoint(navWaypointRef.current);
       const input = new KeyboardFlightInput();
       inputRef.current = input;
@@ -474,10 +480,29 @@ export function Gameplay({
     sceneRef.current?.setNavWaypoint(navWaypoint);
   }, [navWaypoint]);
 
+  const startFlight = () => {
+    if (!briefOpenRef.current) return;
+    briefOpenRef.current = false;
+    setBriefOpen(false);
+    sceneRef.current?.setPaused(false);
+  };
+
   return (
     <div className="shell shell--play tela--game">
       <canvas ref={canvasRef} className="boot-canvas flight-canvas" />
       {booting && <FlightBoot progress={bootProgress} />}
+      {briefOpen ? (
+        <BriefingCard
+          brief={briefFor({
+            mode: sessionSeed.playMode ?? PlayMode.NONE,
+            level: sessionSeed.missionLevel,
+            mapId: liveMapId ?? sessionSeed.mapId,
+          })}
+          ready={!booting}
+          progress={bootProgress}
+          onStart={startFlight}
+        />
+      ) : null}
       <PerfHud snap={perf} />
       <FlightHud
         telemetry={telemetry}
@@ -517,7 +542,7 @@ export function Gameplay({
         edgeWarn={edgeWarn}
         obstacle={obstacle}
       />
-      {paused && !reward ? (
+      {paused && !reward && !briefOpen ? (
         <PauseMenu
           mapId={liveMapId ?? sessionSeed.mapId}
           modeLabel={PAUSE_MODE_LABEL[sessionSeed.playMode ?? PlayMode.NONE]}
@@ -586,7 +611,7 @@ export function Gameplay({
           onHangar={onExitMenu}
         />
       ) : null}
-      <TouchControls input={touchInput} visible={!paused && !reward} />
+      <TouchControls input={touchInput} visible={!paused && !reward && !briefOpen} />
     </div>
   );
 }

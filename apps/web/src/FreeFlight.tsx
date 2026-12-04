@@ -10,7 +10,7 @@ import {
   type RadarPoly,
   type RwrLevel,
 } from "@afd/game-core";
-import { Aircraft, Cam, type PerfSnapshot } from "@afd/shared-types";
+import { Aircraft, Cam, PlayMode, type PerfSnapshot } from "@afd/shared-types";
 import {
   PerfMonitor,
   createFlightScene,
@@ -24,6 +24,8 @@ import {
   type TargetMarker,
 } from "@afd/game-render";
 import { gameAudio, hearFromJet } from "./audio/GameAudio";
+import { BriefingCard } from "./BriefingCard";
+import { briefFor } from "./briefing";
 import { FlightBoot } from "./FlightBoot";
 import { FlightHud } from "./FlightHud";
 import { PauseMenu } from "./PauseMenu";
@@ -73,6 +75,13 @@ export function FreeFlight({
   const [view, setView] = useState(Cam.CHASE);
   const [inspecting, setInspecting] = useState(false);
   const [paused, setPaused] = useState(false);
+  /**
+   * Card de instruções. Offline segura o voo (pausado) até decolar; online não
+   * segura nada: fecha sozinho quando o servidor libera a partida.
+   */
+  const [briefOpen, setBriefOpen] = useState(true);
+  const briefOpenRef = useRef(true);
+  const [netLive, setNetLive] = useState(false);
   const [perf, setPerf] = useState<PerfSnapshot | null>(null);
   const [place, setPlace] = useState<PlaceOfInterest | null>(null);
   const [jetPose, setJetPose] = useState<JetPose | null>(null);
@@ -168,6 +177,8 @@ export function FreeFlight({
       cancelAnimationFrame(raf);
       scene = created;
       sceneRef.current = scene;
+      if (briefOpenRef.current && !net) scene.setPaused(true);
+      let liveSeen = false;
       scene.setNavWaypoint(navWaypointRef.current);
       const input = new KeyboardFlightInput();
       detach = input.attach(window);
@@ -193,6 +204,10 @@ export function FreeFlight({
         const isPaused = frame.session.paused;
         setPaused(isPaused);
         setLiveMapId(frame.mapId);
+        if (net && !liveSeen && net.live()) {
+          liveSeen = true;
+          setNetLive(true);
+        }
         // While paused, skip React state spam — PauseMenu must not re-render at 60fps.
         if (!isPaused) {
           setTelemetry(frame.telemetry);
@@ -293,10 +308,36 @@ export function FreeFlight({
     sceneRef.current?.setNavWaypoint(navWaypoint);
   }, [navWaypoint]);
 
+  const closeBrief = () => {
+    if (!briefOpenRef.current) return;
+    briefOpenRef.current = false;
+    setBriefOpen(false);
+    if (!net) sceneRef.current?.setPaused(false);
+  };
+
+  // Online: a partida começou e a cena está pronta → o card sai da frente.
+  useEffect(() => {
+    if (net && netLive && !booting) closeBrief();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [net, netLive, booting]);
+
   return (
     <div className="shell">
       <canvas ref={canvasRef} className="boot-canvas flight-canvas" />
       {booting && <FlightBoot progress={bootProgress} />}
+      {briefOpen ? (
+        <BriefingCard
+          brief={briefFor({
+            mode: PlayMode.FREE_FLIGHT,
+            mapId: liveMapId ?? mapId,
+            versus: !!net,
+          })}
+          ready={!booting}
+          progress={bootProgress}
+          onStart={closeBrief}
+          versus={!!net}
+        />
+      ) : null}
       {/* Diagnóstico de rede junto do FPS (F3), fora do HUD do jogador. */}
       <PerfHud snap={perf} extra={net ? netInfo : null} />
       {net && matchHud ? <MatchHud hud={matchHud} /> : null}
@@ -328,7 +369,7 @@ export function FreeFlight({
         clockHour={clockHour}
         clockPhase={clockPhase}
       />
-      {paused ? (
+      {paused && !briefOpen ? (
         <PauseMenu
           mapId={liveMapId ?? mapId}
           modeLabel={net ? "TVT" : "VOO LIVRE"}

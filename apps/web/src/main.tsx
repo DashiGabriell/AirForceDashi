@@ -8,6 +8,7 @@ import "./hud.css";
 import "./pause.css";
 import "./notice.css";
 import "./pilot-chip.css";
+import "./briefing.css";
 import "./cockpit.css";
 
 const root = document.getElementById("root");
