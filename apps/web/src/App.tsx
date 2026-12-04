@@ -454,6 +454,7 @@ export function App() {
         dashiCoins={dashiCoins}
         rank={rank}
         pilotLevel={level}
+        pilotXp={apiToken ? progress.xp : undefined}
         onBack={() => setScreen("menu")}
         onNavigate={goHub}
         onLaunch={(m) => {
@@ -586,6 +587,7 @@ export function App() {
         callsign={progress.callsign}
         rank={rank}
         level={level}
+        xp={apiToken ? progress.xp : undefined}
         avatarId={progress.avatarId}
         onPlay={() => setScreen("pre")}
         onNavigate={goHub}

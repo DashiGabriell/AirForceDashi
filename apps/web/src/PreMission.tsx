@@ -46,6 +46,7 @@ interface Props {
   dashiCoins?: number;
   rank?: string;
   pilotLevel?: number;
+  pilotXp?: number | undefined;
   onLaunch: (launch: MissionLaunch) => void;
   onBack: () => void;
   onNavigate?: (hub: HubId) => void;
@@ -125,6 +126,7 @@ export function PreMission({
   dashiCoins = 0,
   rank = "Cadete",
   pilotLevel = 1,
+  pilotXp,
   onLaunch,
   onBack,
   onNavigate,
@@ -236,6 +238,7 @@ export function PreMission({
         callsign={progress.callsign}
         rank={rank}
         level={pilotLevel}
+        xp={pilotXp}
         avatarId={progress.avatarId}
         showPilot
         onBack={onBack}

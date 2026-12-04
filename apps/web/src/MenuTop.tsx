@@ -1,3 +1,4 @@
+import { xpProgress } from "@afd/economy";
 import { avatarPublicPath, clampAvatarId } from "@afd/game-core";
 import type { HubId } from "./HubNav";
 import { Envelope } from "./MailPanel";
@@ -20,6 +21,8 @@ interface Props {
   callsign?: string;
   rank?: string;
   level?: number;
+  /** XP total: com ele o chip mostra o progresso até o próximo nível. */
+  xp?: number | undefined;
   avatarId?: number;
   showPilot?: boolean;
   showAudio?: boolean;
@@ -51,6 +54,7 @@ export function MenuTop({
   callsign = "DASHI-1",
   rank = "Cadete",
   level = 1,
+  xp,
   avatarId = 0,
   showPilot = false,
   showAudio = true,
@@ -68,7 +72,10 @@ export function MenuTop({
   onDailyLogin,
 }: Props) {
   const avatar = avatarPublicPath(clampAvatarId(avatarId));
-  const rankLine = `${rank} · Lv ${Math.max(1, Math.floor(level))}`;
+  const prog = xp != null ? xpProgress(xp) : null;
+  const lv = prog ? prog.level : Math.max(1, Math.floor(level));
+  const rankLine = `${prog ? prog.rank : rank} · Lv ${lv}`;
+  const xpPct = prog && prog.need > 0 ? Math.min(100, (prog.into / prog.need) * 100) : 0;
   const showOps = showOpsBadge || opsReady > 0;
 
   return (
@@ -208,7 +215,12 @@ export function MenuTop({
             type="button"
             className="pilot-chip glitch-el"
             data-sfx="select"
-            aria-label="Perfil"
+            aria-label={
+              prog
+                ? `Perfil — ${rankLine}, ${fmt(prog.into)} de ${fmt(prog.need)} XP`
+                : "Perfil"
+            }
+            title={prog ? `${fmt(prog.into)} / ${fmt(prog.need)} XP até o Lv ${lv + 1}` : undefined}
             onClick={() => onNavigate?.("profile")}
           >
             <img
@@ -222,6 +234,17 @@ export function MenuTop({
             <span className="pilot-chip__text">
               <span className="pilot-chip__name">{callsign.toUpperCase()}</span>
               <span className="pilot-chip__rank">{rankLine}</span>
+              {prog ? (
+                <span className="pilot-chip__xp" aria-hidden>
+                  <span className="pilot-chip__bar">
+                    <i style={{ width: `${xpPct}%` }} />
+                  </span>
+                  <span className="pilot-chip__xpv">
+                    {fmt(prog.into)}
+                    <small>/{fmt(prog.need)} XP</small>
+                  </span>
+                </span>
+              ) : null}
             </span>
           </button>
         ) : null}

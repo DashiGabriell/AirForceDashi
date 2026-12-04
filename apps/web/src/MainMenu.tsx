@@ -14,6 +14,7 @@ interface Props {
   callsign?: string;
   rank?: string;
   level?: number;
+  xp?: number | undefined;
   avatarId?: number;
   onPlay: () => void;
   onNavigate: (hub: HubId) => void;
@@ -36,6 +37,7 @@ export function MainMenu({
   callsign = "DASHI-1",
   rank = "Cadete",
   level = 1,
+  xp,
   avatarId = 0,
   onPlay,
   onNavigate,
@@ -56,6 +58,7 @@ export function MainMenu({
         callsign={callsign}
         rank={rank}
         level={level}
+        xp={xp}
         avatarId={avatarId}
         showPilot
         showOpsBadge

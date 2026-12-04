@@ -1,0 +1,99 @@
+/* ==================================================================
+   CHIP DO PILOTO — progresso de XP até o próximo nível.
+   Barra fina vermelha + leitura mono "into/need XP".
+   ================================================================== */
+
+.pilot-chip__xp {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  min-width: 128px;
+}
+
+.pilot-chip__bar {
+  position: relative;
+  flex: 1 1 auto;
+  height: 4px;
+  min-width: 64px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.09);
+  clip-path: polygon(2px 0, 100% 0, calc(100% - 2px) 100%, 0 100%);
+}
+
+.pilot-chip__bar i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, var(--c-red, #d11e24), var(--c-red-hot, #f22e29));
+  box-shadow: 0 0 8px rgba(242, 46, 41, 0.65);
+  transition: width 900ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: pilot-xp-fill 900ms 150ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: left;
+}
+
+/* brilho que percorre a barra */
+.pilot-chip__bar i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  transform: translateX(-100%);
+  animation: pilot-xp-sheen 3.8s 1.2s ease-in-out infinite;
+}
+
+@keyframes pilot-xp-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes pilot-xp-sheen {
+  0%,
+  70% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.pilot-chip__xpv {
+  flex: 0 0 auto;
+  font: 600 10px/1 var(--font-mono);
+  letter-spacing: 0.06em;
+  color: var(--c-white, #fff);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pilot-chip__xpv small {
+  font-size: inherit;
+  color: var(--c-grey, #9aa0a6);
+}
+
+.pilot-chip:hover .pilot-chip__bar i {
+  box-shadow: 0 0 12px rgba(242, 46, 41, 0.9);
+}
+
+@media (max-width: 560px) {
+  .pilot-chip__xpv {
+    display: none;
+  }
+
+  .pilot-chip__xp {
+    min-width: 72px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pilot-chip__bar i,
+  .pilot-chip__bar i::after {
+    animation: none;
+    transition: none;
+  }
+}
