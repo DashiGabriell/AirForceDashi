@@ -9,6 +9,7 @@
  */
 import type { EventDef } from "./events";
 import type { PassRewardDef } from "./monetization";
+import type { ShopOfferDef } from "./shop";
 import type { MatchMode, OperationDef, OperationKind, OperationMetric } from "./schemas";
 
 export interface SeasonDef {
@@ -51,6 +52,8 @@ export interface LiveOpsCatalog {
   slots: Record<OperationKind, number>;
   /** Eventos (janelas com multiplicadores e missões próprias). */
   events: EventDef[];
+  /** Ofertas agendadas da vitrine (o resto é sorteado por dia). */
+  shopOffers: ShopOfferDef[];
 }
 
 /** Missão sorteada para um período (o que listOperations expõe). */
@@ -71,6 +74,7 @@ export const DEFAULT_LIVEOPS_CATALOG: LiveOpsCatalog = {
   ],
   slots: { daily: 3, weekly: 3 },
   events: [],
+  shopOffers: [],
   missionPool: [
     // ── Diárias ──
     { id: "daily_matches", kind: "daily", title: "Complete 2 partidas", metric: "matches", target: 2, rewardCredits: 100, rewardXp: 100, weight: 10 },
@@ -232,6 +236,7 @@ export function sanitizeCatalog(raw: {
   missionPool: MissionPoolEntry[];
   slots?: Partial<Record<OperationKind, number>>;
   events?: EventDef[];
+  shopOffers?: ShopOfferDef[];
 }): { catalog: LiveOpsCatalog; rejected: string[] } {
   const rejected: string[] = [];
   const seasons = raw.seasons.filter((s) => {
@@ -265,6 +270,7 @@ export function sanitizeCatalog(raw: {
       missionPool: missionPool.some((m) => !m.isBonus) ? missionPool : d.missionPool,
       slots: { ...d.slots, ...(raw.slots ?? {}) },
       events: raw.events ?? [],
+      shopOffers: raw.shopOffers ?? [],
     },
     rejected,
   };

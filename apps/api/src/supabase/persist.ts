@@ -22,6 +22,7 @@ import {
   sanitizeEvents,
   sanitizeMail,
   sanitizeSettings,
+  sanitizeShopOffers,
 } from "@afd/economy";
 import type { AfdSupabase } from "./client";
 
@@ -573,6 +574,18 @@ export class SupabaseEconomyPersist {
       events = sanitizeEvents(eventsRes.data ?? [], eventMissionsRes.data ?? []);
     }
 
+    // Vitrine (20261204180000): sem a tabela, só o sorteio diário.
+    const offersRes = await this.db
+      .from("afd_shop_offers")
+      .select("*")
+      .eq("active", true)
+      .gte("ends_at", new Date().toISOString());
+    let shop: ReturnType<typeof sanitizeShopOffers> = { offers: [], rejected: [] };
+    if (!isMissingTable(offersRes.error)) {
+      if (offersRes.error) throw new Error(`load_shop_offers: ${offersRes.error.message}`);
+      shop = sanitizeShopOffers(offersRes.data ?? []);
+    }
+
     const st = settingsRes.data;
     const result = sanitizeCatalog({
       seasons,
@@ -581,8 +594,12 @@ export class SupabaseEconomyPersist {
         ? { slots: { daily: Number(st.daily_slots), weekly: Number(st.weekly_slots) } }
         : {}),
       events: events.events,
+      shopOffers: shop.offers,
     });
-    return { ...result, rejected: [...result.rejected, ...events.rejected] };
+    return {
+      ...result,
+      rejected: [...result.rejected, ...events.rejected, ...shop.rejected],
+    };
   }
 
   async loadTelemetry(store: EconomyStore): Promise<void> {

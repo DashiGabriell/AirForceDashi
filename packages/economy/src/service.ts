@@ -28,6 +28,7 @@ import {
   type PlayerDailyState,
 } from "./daily";
 import { defaultFlags } from "./flags";
+import { buildRotation, type RotationOffer } from "./shop";
 import {
   mailRewardLabel,
   mailVisibleTo,
@@ -849,6 +850,74 @@ export class EconomyService {
     this.store.inventory.set(playerId, inv);
     this.store.telemetry.purchases += 1;
     return { ok: true, cost, wallet: this.store.getWallet(playerId)!, inventory: inv };
+  }
+
+  // ── Vitrine do dia (loja rotativa) ───────────────────────────────
+
+  /** Ofertas da vitrine agora (mesmas para todos). */
+  shopRotation(): RotationOffer[] {
+    const now = this.now();
+    return buildRotation({
+      dayKey: periodKeyFor("daily", now),
+      now,
+      dayEndsAt: nextResetIso("daily", now),
+      scheduled: this.liveOps.shopOffers,
+      prices: this.flags.prices,
+    });
+  }
+
+  /** Vitrine com o que o jogador já tem marcado (sem conta: nada marcado). */
+  listShopRotation(playerId?: string) {
+    const inv = playerId ? (this.store.inventory.get(playerId) ?? []) : [];
+    const offers = this.shopRotation().map((o) => ({
+      ...o,
+      owned: inv.some((i) => i.itemId === o.itemId),
+    }));
+    const now = this.now();
+    return {
+      offers,
+      /** Próxima troca da vitrine (a oferta agendada pode durar mais). */
+      refreshesAt: nextResetIso("daily", now),
+    };
+  }
+
+  /** Compra pela vitrine: o preço é o da oferta em vigor, recalculado aqui. */
+  purchaseRotationOffer(playerId: string, offerId: string) {
+    if (!this.flags.shopEnabled) throw new EconomyError("shop_disabled", 403);
+    if (!this.store.accounts.has(playerId)) throw new EconomyError("not_found", 404);
+    const offer = this.shopRotation().find((o) => o.offerId === offerId);
+    if (!offer) throw new EconomyError("offer_expired", 410);
+    const inv = this.store.inventory.get(playerId) ?? [];
+    if (inv.some((i) => i.itemId === offer.itemId)) {
+      throw new EconomyError("already_owned", 409);
+    }
+    const refId = `buy_rot_${offer.itemId}_${playerId}`;
+    try {
+      if (offer.currency === "cr") {
+        this.store.appendTx(playerId, -offer.price, "shop_rotation", refId);
+      } else {
+        this.store.appendTx(playerId, 0, "shop_rotation", refId, -offer.price);
+      }
+    } catch {
+      throw new EconomyError(offer.currency === "cr" ? "insufficient_credits" : "insufficient_dc", 402);
+    }
+    inv.push({
+      playerId,
+      itemId: offer.itemId,
+      equipped: false,
+      acquiredAt: this.now().toISOString(),
+    });
+    this.store.inventory.set(playerId, inv);
+    this.store.telemetry.purchases += 1;
+    return {
+      ok: true as const,
+      offerId,
+      itemId: offer.itemId,
+      currency: offer.currency,
+      price: offer.price,
+      wallet: this.store.getWallet(playerId)!,
+      ...this.listShopRotation(playerId),
+    };
   }
 
   equipItem(playerId: string, itemId: string) {

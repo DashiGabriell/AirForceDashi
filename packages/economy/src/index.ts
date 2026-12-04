@@ -9,6 +9,7 @@ export * from "./liveops";
 export * from "./mail";
 export * from "./events";
 export * from "./daily";
+export * from "./shop";
 export * from "./settings";
 export { EconomyStore, CURRENT_SEASON_ID } from "./store";
 export {

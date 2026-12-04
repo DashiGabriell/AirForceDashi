@@ -29,6 +29,10 @@ const BY_CODE: Record<string, Omit<FriendlyError, "code">> = {
   unknown_aircraft: { title: "Aeronave indisponível" },
   unknown_item: { title: "Item indisponível" },
   unknown_offer: { title: "Oferta indisponível" },
+  offer_expired: {
+    title: "Esta oferta saiu da vitrine",
+    detail: "A vitrine foi renovada. Veja as ofertas de agora.",
+  },
   unknown_pack: { title: "Pacote indisponível" },
   unauthorized: {
     title: "Sessão expirada",

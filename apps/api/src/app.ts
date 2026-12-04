@@ -436,6 +436,31 @@ export function createApiApp(
     }
   });
 
+  // ── Vitrine do dia ──
+  app.get("/shop/rotation", async (c) => {
+    try {
+      // Sem conta também vê a vitrine (sem marcar o que já tem).
+      const token = bearer(c.req.header("Authorization"));
+      const playerId = token ? await resolvePlayer(c.req.header("Authorization")) : null;
+      return c.json(eco.listShopRotation(playerId ?? undefined));
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
+  app.post("/shop/rotation/purchase", async (c) => {
+    try {
+      const playerId = await resolvePlayer(c.req.header("Authorization"));
+      const body = await c.req.json().catch(() => null);
+      if (!body?.offerId) return c.json({ error: "invalid_body" }, 400);
+      const result = eco.purchaseRotationOffer(playerId, String(body.offerId));
+      await afterWrite(playerId);
+      return c.json(result);
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
   app.post("/inventory/equip", async (c) => {
     try {
       const playerId = await resolvePlayer(c.req.header("Authorization"));

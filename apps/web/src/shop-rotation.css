@@ -1,0 +1,112 @@
+/* ==================================================================
+   VITRINE DO DIA (.shp-deal) — cartões da loja rotativa, sobre o
+   .shp-item da Loja: selo de desconto, preço cheio riscado, destaque
+   ocupando duas colunas e estado "possuído".
+   ================================================================== */
+
+.shp-deal__intro {
+  margin: 0 0 14px;
+}
+
+.shp-renew {
+  gap: 8px;
+}
+
+.shp-renew strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.shp-deal .shp-item__art {
+  height: 124px;
+}
+
+.shp-deal__off {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 5px 8px;
+  font: 700 13px/1 var(--font-mono, monospace);
+  color: #0e0e10;
+  background: var(--car-gold, #f5c24b);
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
+}
+
+.shp-deal__flag {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  padding: 4px 8px;
+  font: 700 8px/1 var(--font-mono, monospace);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #fff;
+  background: rgba(209, 30, 36, 0.92);
+}
+
+.shp-deal__ends {
+  margin: 8px 0 0;
+  font: 600 9px/1 var(--font-mono, monospace);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--c-grey, #8c8c93);
+  font-variant-numeric: tabular-nums;
+}
+
+.shp-deal__was {
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--c-grey, #8c8c93);
+  text-decoration-color: rgba(242, 46, 41, 0.8);
+}
+
+/* Destaque: duas colunas e arte mais alta */
+.shp-deal--featured {
+  grid-column: span 2;
+  box-shadow: 0 0 0 1px rgba(245, 194, 75, 0.25);
+}
+
+.shp-deal--featured .shp-item__art {
+  height: 160px;
+  background:
+    radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--rc) 36%, transparent), transparent 65%),
+    linear-gradient(135deg, rgba(245, 194, 75, 0.12), transparent 55%),
+    #08090c;
+}
+
+.shp-deal--featured .shp-item__name {
+  font-size: 1.7rem;
+}
+
+/* Já possuído */
+.shp-deal.is-owned {
+  opacity: 0.55;
+}
+
+.shp-deal.is-owned:hover {
+  transform: none;
+  box-shadow: none;
+}
+
+.shp-deal.is-owned .shp-item__buy {
+  cursor: default;
+}
+
+.shp-deal.is-owned .shp-item__buy:hover {
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.shp-deal.is-owned .shp-item__cta {
+  color: var(--c-ok, #7dffa0);
+}
+
+.shp-deal.is-owned .shp-item__cta::after {
+  content: " ✓";
+  color: var(--c-ok, #7dffa0);
+}
+
+@media (max-width: 680px) {
+  .shp-deal--featured {
+    grid-column: auto;
+  }
+}

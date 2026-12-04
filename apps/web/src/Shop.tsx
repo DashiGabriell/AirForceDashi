@@ -4,24 +4,29 @@ import { SEASON_LEVELS } from "@afd/economy";
 import {
   fetchPremiumShop,
   fetchShop,
+  fetchShopRotation,
   loadErrorMessage,
   purchaseItemApi,
   purchasePremiumApi,
+  purchaseRotationApi,
   stubBuyPass,
   stubCheckoutDc,
   type DcPack,
   type PassOffer,
   type PremiumItem,
   type Remote,
+  type RotationOfferRow,
   type ShopItem,
+  type ShopRotation,
 } from "./api/economyClient";
 import { RemoteGate } from "./Career";
 import type { HubId } from "./HubNav";
 import { MenuTop } from "./MenuTop";
 import { Notice, NOTICE_MS, type NoticeData } from "./Notice";
 import { friendlyError } from "./api/errorText";
+import "./shop-rotation.css";
 
-type Tab = "credits" | "premium" | "pass";
+type Tab = "offers" | "credits" | "premium" | "pass";
 type KindFilter = "all" | "skin" | "emblem" | "decal" | "frame";
 
 interface Props {
@@ -36,6 +41,7 @@ interface Props {
 
 /** Compra aguardando confirmação no diálogo. */
 type Pending =
+  | { kind: "deal"; deal: RotationOfferRow }
   | { kind: "item"; item: ShopItem }
   | { kind: "premium"; item: PremiumItem }
   | { kind: "pack"; pack: DcPack }
@@ -159,6 +165,87 @@ function ItemCard({
 }
 
 /* ------------------------------------------------------------------ */
+/* Vitrine do dia                                                      */
+/* ------------------------------------------------------------------ */
+
+function useNow(ms = 1000): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), ms);
+    return () => window.clearInterval(id);
+  }, [ms]);
+  return now;
+}
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+function clock(toMs: number, now: number): string {
+  const s = Math.max(0, Math.floor((toMs - now) / 1000));
+  const d = Math.floor(s / 86_400);
+  const hms = `${pad2(Math.floor((s % 86_400) / 3600))}:${pad2(Math.floor((s % 3600) / 60))}:${pad2(s % 60)}`;
+  return d > 0 ? `${d}d ${hms}` : hms;
+}
+
+function DealCard({
+  deal,
+  balance,
+  now,
+  delay,
+  onBuy,
+}: {
+  deal: RotationOfferRow;
+  balance: number;
+  now: number;
+  delay: number;
+  onBuy: () => void;
+}) {
+  const short = !deal.owned && balance < deal.price;
+  const unit = deal.currency === "cr" ? "créditos" : "Dashi Coins";
+  return (
+    <article
+      className={`shp-item shp-deal r-${deal.rarity}${deal.featured ? " shp-deal--featured" : ""}${
+        deal.owned ? " is-owned" : ""
+      }`}
+      style={{ animationDelay: `${delay}ms` }}
+    >
+      <div className="shp-item__art">
+        <span className="shp-item__glyph">
+          <Ico d={ICO[deal.kind] ?? ICO.emblem!} />
+        </span>
+        <span className="shp-item__rarity">{RARITY_LABEL[deal.rarity] ?? deal.rarity}</span>
+        <span className="shp-deal__off">-{deal.discountPct}%</span>
+        {deal.featured ? <span className="shp-deal__flag">Oferta do dia</span> : null}
+      </div>
+      <div className="shp-item__body">
+        <span className="shp-item__kind">{KIND_LABEL[deal.kind] ?? deal.kind}</span>
+        <h3 className="shp-item__name">{deal.name}</h3>
+        <p className="shp-deal__ends">Termina em {clock(Date.parse(deal.endsAt), now)}</p>
+      </div>
+      <button
+        type="button"
+        className={`shp-item__buy${short ? " is-short" : ""}`}
+        data-sfx="confirm"
+        disabled={deal.owned}
+        onClick={onBuy}
+        aria-label={
+          deal.owned
+            ? `${deal.name}: você já possui`
+            : `Comprar ${deal.name} por ${fmt(deal.price)} ${unit} (de ${fmt(deal.basePrice)})`
+        }
+      >
+        <span className="shp-item__price">
+          <Cur c={deal.currency} />
+          {fmt(deal.price)}
+          <s className="shp-deal__was">{fmt(deal.basePrice)}</s>
+        </span>
+        <span className="shp-item__cta">
+          {deal.owned ? "Possuído" : short ? `faltam ${fmt(deal.price - balance)}` : "Comprar"}
+        </span>
+      </button>
+    </article>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Loja                                                                */
 /* ------------------------------------------------------------------ */
 
@@ -171,7 +258,10 @@ export function Shop({
   onNavigate,
   onOpenSeason,
 }: Props) {
-  const [tab, setTab] = useState<Tab>("credits");
+  const [tab, setTab] = useState<Tab>("offers");
+  const [rotation, setRotation] = useState<Remote<ShopRotation>>({ status: "loading" });
+  const [rotationRetry, setRotationRetry] = useState(0);
+  const now = useNow(1000);
   const [filter, setFilter] = useState<KindFilter>("all");
   const [items, setItems] = useState<ShopItem[] | null>(null);
   const [packs, setPacks] = useState<DcPack[] | null>(null);
@@ -210,6 +300,29 @@ export function Shop({
       cancelled = true;
     };
   }, [apiToken, retry]);
+
+  // Vitrine: carrega à parte (se falhar, o resto da loja segue funcionando).
+  useEffect(() => {
+    let cancelled = false;
+    setRotation((r) => (r.status === "ready" ? r : { status: "loading" }));
+    fetchShopRotation(apiToken)
+      .then((data) => {
+        if (!cancelled) setRotation({ status: "ready", data });
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setRotation({ status: "error", message: loadErrorMessage(e) });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiToken, rotationRetry]);
+
+  // Virou o dia com a loja aberta: busca a vitrine nova.
+  const refreshesAt = rotation.status === "ready" ? Date.parse(rotation.data.refreshesAt) : Number.NaN;
+  const rotationStale = Number.isFinite(refreshesAt) && now >= refreshesAt + 1500;
+  useEffect(() => {
+    if (rotationStale) setRotationRetry((n) => n + 1);
+  }, [rotationStale]);
 
   useEffect(() => {
     if (!toast) return;
@@ -276,7 +389,13 @@ export function Shop({
     if (!pending || !apiToken) return;
     setBusy(true);
     try {
-      if (pending.kind === "item") {
+      if (pending.kind === "deal") {
+        const res = await purchaseRotationApi(apiToken, pending.deal.offerId);
+        setRotation({ status: "ready", data: { offers: res.offers, refreshesAt: res.refreshesAt } });
+        onDashiCoins(res.wallet.dashiCoins);
+        onProgress({ ...progress, credits: res.wallet.credits });
+        setToast(done(pending.deal.name));
+      } else if (pending.kind === "item") {
         const res = await purchaseItemApi(apiToken, pending.item.id);
         onProgress({ ...progress, credits: res.wallet.credits });
         setToast(done(pending.item.name));
@@ -305,13 +424,21 @@ export function Shop({
           ? pending.pack.name
           : pending.kind === "pass"
             ? pending.offer.name
-            : pending.item.name;
+            : pending.kind === "deal"
+              ? pending.deal.name
+              : pending.item.name;
       const meter =
         f.code === "insufficient_credits" && pending.kind === "item"
           ? { have: progress.credits, need: pending.item.costCredits, unit: "CR" }
           : f.code === "insufficient_dc" && pending.kind === "premium"
             ? { have: dashiCoins, need: pending.item.costDashiCoins, unit: "DC" }
-            : undefined;
+            : f.code === "insufficient_credits" && pending.kind === "deal"
+              ? { have: progress.credits, need: pending.deal.price, unit: "CR" }
+              : f.code === "insufficient_dc" && pending.kind === "deal"
+                ? { have: dashiCoins, need: pending.deal.price, unit: "DC" }
+                : undefined;
+      // A vitrine virou: mostra a nova.
+      if (f.code === "offer_expired" || f.code === "already_owned") setRotationRetry((n) => n + 1);
       setToast({
         tone: "err",
         kicker: `Compra recusada · ${name}`,
@@ -329,6 +456,7 @@ export function Shop({
   };
 
   const TABS: { id: Tab; label: string }[] = [
+    { id: "offers", label: "Ofertas do dia" },
     { id: "credits", label: "Créditos" },
     { id: "premium", label: "Dashi Coins" },
     { id: "pass", label: "Passe" },
@@ -363,6 +491,55 @@ export function Shop({
         </nav>
 
         <section className="hub-main">
+          {/* ============================ OFERTAS DO DIA ============================ */}
+          <div className={`hub-panel${tab === "offers" ? " is-on" : ""}`} hidden={tab !== "offers"}>
+            {tab === "offers" ? (
+              <div className="car-main">
+                <SectionHead
+                  kicker="Loja · Vitrine"
+                  title="Ofertas do dia"
+                  aside={
+                    rotation.status === "ready" ? (
+                      <span className="shp-wallet shp-renew" title="Hora UTC">
+                        <small>Renova em</small>
+                        <strong>{clock(refreshesAt, now)}</strong>
+                      </span>
+                    ) : undefined
+                  }
+                />
+                <RemoteGate
+                  state={rotation}
+                  what="a vitrine"
+                  onRetry={() => setRotationRetry((n) => n + 1)}
+                >
+                  {(data) =>
+                    data.offers.length === 0 ? (
+                      <p className="car-empty">Nenhuma oferta agora. Volte depois da virada do dia.</p>
+                    ) : (
+                      <>
+                        <p className="car-sub shp-deal__intro">
+                          Itens com desconto que trocam todo dia. Cosméticos, sem efeito em combate.
+                        </p>
+                        <div className="shp-grid shp-deals">
+                          {data.offers.map((deal, i) => (
+                            <DealCard
+                              key={deal.offerId}
+                              deal={deal}
+                              balance={deal.currency === "cr" ? progress.credits : dashiCoins}
+                              now={now}
+                              delay={i * 60}
+                              onBuy={() => ask({ kind: "deal", deal })}
+                            />
+                          ))}
+                        </div>
+                      </>
+                    )
+                  }
+                </RemoteGate>
+              </div>
+            ) : null}
+          </div>
+
           {/* ============================ CRÉDITOS ============================ */}
           <div className={`hub-panel${tab === "credits" ? " is-on" : ""}`} hidden={tab !== "credits"}>
             {tab === "credits" && !catalogReady ? catalogGate : tab === "credits" ? (
@@ -656,9 +833,11 @@ export function Shop({
                 <h3 id="shp-confirm-title" className="hg-dialog__title">
                   {pending.kind === "item" || pending.kind === "premium"
                     ? pending.item.name
-                    : pending.kind === "pack"
-                      ? pending.pack.name
-                      : pending.offer.name}
+                    : pending.kind === "deal"
+                      ? pending.deal.name
+                      : pending.kind === "pack"
+                        ? pending.pack.name
+                        : pending.offer.name}
                 </h3>
               </div>
               <button
@@ -673,7 +852,28 @@ export function Shop({
               </button>
             </header>
             <dl className="shp-receipt">
-              {pending.kind === "item" ? (
+              {pending.kind === "deal" ? (
+                <>
+                  <div>
+                    <dt>Preço · -{pending.deal.discountPct}%</dt>
+                    <dd>
+                      <Cur c={pending.deal.currency} /> {fmt(pending.deal.price)}{" "}
+                      <s className="shp-deal__was">{fmt(pending.deal.basePrice)}</s>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Saldo após</dt>
+                    {(() => {
+                      const bal = pending.deal.currency === "cr" ? progress.credits : dashiCoins;
+                      return (
+                        <dd className={bal < pending.deal.price ? "is-neg" : ""}>
+                          <Cur c={pending.deal.currency} /> {fmt(bal - pending.deal.price)}
+                        </dd>
+                      );
+                    })()}
+                  </div>
+                </>
+              ) : pending.kind === "item" ? (
                 <>
                   <div>
                     <dt>Preço</dt>

@@ -775,3 +775,44 @@ export async function swapOperationApi(
 ): Promise<{ ok: true; from: string; to: string; operations: OperationRow[]; daily: DailyView }> {
   return req("/operations/swap", { method: "POST", body: JSON.stringify({ defId }) }, token);
 }
+
+// ── Vitrine do dia (loja rotativa) ────────────────────────────────
+
+export interface RotationOfferRow {
+  offerId: string;
+  itemId: string;
+  name: string;
+  kind: string;
+  rarity: string;
+  currency: "cr" | "dc";
+  basePrice: number;
+  price: number;
+  discountPct: number;
+  featured: boolean;
+  endsAt: string;
+  owned: boolean;
+}
+
+export interface ShopRotation {
+  offers: RotationOfferRow[];
+  refreshesAt: string;
+}
+
+export async function fetchShopRotation(token?: string | null): Promise<ShopRotation> {
+  return req("/shop/rotation", {}, token);
+}
+
+export async function purchaseRotationApi(
+  token: string,
+  offerId: string,
+): Promise<
+  ShopRotation & {
+    ok: true;
+    itemId: string;
+    currency: "cr" | "dc";
+    price: number;
+    wallet: { credits: number; dashiCoins: number };
+  }
+> {
+  return req("/shop/rotation/purchase", { method: "POST", body: JSON.stringify({ offerId }) }, token);
+}
