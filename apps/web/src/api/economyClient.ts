@@ -37,6 +37,8 @@ export interface ApiSnapshot {
   mastery?: MasteryRow[];
   medals?: MedalRow[];
   operations?: OperationRow[];
+  /** Resumo da caixa de correio (ausente em APIs antigas). */
+  mail?: { unread: number; claimable: number };
   /** Configurações salvas no perfil ({} = nunca salvou). */
   settings?: Record<string, string | number | boolean>;
 }
@@ -591,3 +593,56 @@ export async function createLobbyApi(token: string): Promise<LobbyStub> {
 }
 
 export { aircraftIdOf };
+
+// ── Caixa de correio ─────────────────────────────────────────────────
+
+export interface MailRewardRow {
+  kind: "credits" | "dc" | "xp" | "season_xp" | "cosmetic";
+  amount?: number;
+  itemId?: string;
+  label: string;
+}
+
+export interface MailRow {
+  id: string;
+  kind: "system" | "compensation" | "event" | "gift";
+  title: string;
+  body: string;
+  rewards: MailRewardRow[];
+  startsAt: string;
+  expiresAt: string | null;
+  read: boolean;
+  claimed: boolean;
+  claimable: boolean;
+}
+
+export interface MailBox {
+  mail: MailRow[];
+  unread: number;
+  claimable: number;
+}
+
+export interface MailClaimResult extends MailBox {
+  wallet: { credits: number; dashiCoins: number };
+}
+
+export async function fetchMail(token: string): Promise<MailBox> {
+  return req("/mail", {}, token);
+}
+
+export async function readMailApi(token: string, mailId: string): Promise<MailBox> {
+  return req("/mail/read", { method: "POST", body: JSON.stringify({ mailId }) }, token);
+}
+
+export async function claimMailApi(
+  token: string,
+  mailId: string,
+): Promise<MailClaimResult & { granted: string[] }> {
+  return req("/mail/claim", { method: "POST", body: JSON.stringify({ mailId }) }, token);
+}
+
+export async function claimAllMailApi(
+  token: string,
+): Promise<MailClaimResult & { granted: { mailId: string; rewards: string[] }[] }> {
+  return req("/mail/claim-all", { method: "POST" }, token);
+}

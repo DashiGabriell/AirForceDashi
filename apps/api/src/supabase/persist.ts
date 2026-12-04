@@ -14,7 +14,8 @@ import type {
   TelemetryCounters,
   WalletTransaction,
 } from "@afd/economy";
-import { EconomyStore, sanitizeCatalog, sanitizeSettings } from "@afd/economy";
+import type { MailDef, PlayerMailState } from "@afd/economy";
+import { EconomyStore, sanitizeCatalog, sanitizeMail, sanitizeSettings } from "@afd/economy";
 import type { AfdSupabase } from "./client";
 
 type OpSetsBlob = {
@@ -203,6 +204,14 @@ export class SupabaseEconomyPersist {
       store.grantIds.add(id);
     }
 
+    const mailState = blob?.mail as Partial<PlayerMailState> | null | undefined;
+    if (mailState && (mailState.read || mailState.claimed)) {
+      store.mailState.set(playerId, {
+        read: [...(mailState.read ?? [])],
+        claimed: [...(mailState.claimed ?? [])],
+      });
+    }
+
     const settings = sanitizeSettings(blob?.settings);
     if (settings) store.settings.set(playerId, settings);
 
@@ -230,7 +239,55 @@ export class SupabaseEconomyPersist {
       if (!store.txs.some((t) => t.id === tx.id)) store.txs.push(tx);
     }
 
+    await this.loadPlayerMail(store, playerId);
     return playerId;
+  }
+
+  /**
+   * Cartas pessoais do jogador (afd_mail.player_id). Relido a cada abertura da
+   * caixa, para uma carta inserida pelo painel aparecer sem reiniciar a API.
+   * Sem a tabela (migration não aplicada) não faz nada.
+   */
+  async loadPlayerMail(store: EconomyStore, playerId: string): Promise<void> {
+    const { data, error } = await this.db
+      .from("afd_mail")
+      .select("*")
+      .eq("player_id", playerId)
+      .eq("active", true);
+    if (error) {
+      if (isMissingTable(error)) return;
+      throw new Error(`load_player_mail: ${error.message}`);
+    }
+    const fromDb = (data ?? [])
+      .map((row) => sanitizeMail(row))
+      .filter((m): m is MailDef => m !== null);
+    const ids = new Set(fromDb.map((m) => m.id));
+    // Mantém as criadas aqui que ainda não foram gravadas.
+    const pending = (store.personalMail.get(playerId) ?? []).filter(
+      (m) => store.pendingMailIds.has(m.id) && !ids.has(m.id),
+    );
+    store.personalMail.set(playerId, [...fromDb, ...pending]);
+  }
+
+  /** Cartas para todos (player_id null, ativas). `null` sem a tabela. */
+  async loadBroadcastMail(): Promise<{ mail: MailDef[]; rejected: string[] } | null> {
+    const { data, error } = await this.db
+      .from("afd_mail")
+      .select("*")
+      .is("player_id", null)
+      .eq("active", true);
+    if (error) {
+      if (isMissingTable(error)) return null;
+      throw new Error(`load_broadcast_mail: ${error.message}`);
+    }
+    const mail: MailDef[] = [];
+    const rejected: string[] = [];
+    for (const row of data ?? []) {
+      const m = sanitizeMail(row);
+      if (m) mail.push(m);
+      else rejected.push(`mail:${String(row.id)}`);
+    }
+    return { mail, rejected };
   }
 
   async persistPlayer(store: EconomyStore, playerId: string): Promise<void> {
@@ -315,9 +372,34 @@ export class SupabaseEconomyPersist {
       season: season ?? {},
       grant_ids: playerGrantIds,
       op_sets: opSets,
+      // Só envia quando há estado: guests seguem gravando mesmo antes da
+      // migration 20261204140000 (coluna mail).
+      ...(store.mailState.has(playerId) ? { mail: store.mailState.get(playerId) } : {}),
       updated_at: new Date().toISOString(),
     });
     if (bErr) throw new Error(`persist_blob: ${bErr.message}`);
+
+    const pendingMail = (store.personalMail.get(playerId) ?? []).filter((m) =>
+      store.pendingMailIds.has(m.id),
+    );
+    if (pendingMail.length) {
+      const { error } = await this.db.from("afd_mail").upsert(
+        pendingMail.map((m) => ({
+          id: m.id,
+          player_id: playerId,
+          kind: m.kind,
+          title: m.title,
+          body: m.body,
+          rewards: m.rewards,
+          starts_at: m.startsAt,
+          expires_at: m.expiresAt,
+          include_new_players: false,
+        })),
+        { onConflict: "id", ignoreDuplicates: true },
+      );
+      if (error) throw new Error(`persist_mail: ${error.message}`);
+      for (const m of pendingMail) store.pendingMailIds.delete(m.id);
+    }
 
     const txs = store.txs.filter((t) => t.playerId === playerId);
     if (txs.length) {
@@ -405,10 +487,7 @@ export class SupabaseEconomyPersist {
       this.db.from("afd_mission_pool").select("*").eq("active", true),
       this.db.from("afd_liveops_settings").select("*").eq("id", 1).maybeSingle(),
     ]);
-    // 42P01 / PGRST205: tabela inexistente (migration não aplicada).
-    const missing = (e: { code?: string } | null) =>
-      !!e && (e.code === "42P01" || e.code === "PGRST205");
-    if (missing(seasonsRes.error) || missing(poolRes.error)) return null;
+    if (isMissingTable(seasonsRes.error) || isMissingTable(poolRes.error)) return null;
     for (const r of [seasonsRes, rewardsRes, poolRes, settingsRes]) {
       if (r.error) throw new Error(`load_liveops: ${r.error.message}`);
     }
@@ -478,4 +557,9 @@ export class SupabaseEconomyPersist {
     if (!payload) return;
     store.telemetry = { ...store.telemetry, ...payload };
   }
+}
+
+/** 42P01 / PGRST205: tabela inexistente (migration ainda não aplicada). */
+function isMissingTable(e: { code?: string } | null): boolean {
+  return !!e && (e.code === "42P01" || e.code === "PGRST205");
 }

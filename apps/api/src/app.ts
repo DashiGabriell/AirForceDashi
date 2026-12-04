@@ -63,12 +63,19 @@ export function createApiApp(
     }
     liveOpsLoading ??= (async () => {
       try {
-        const loaded = await persist.loadLiveOpsCatalog();
+        const [loaded, mail] = await Promise.all([
+          persist.loadLiveOpsCatalog(),
+          persist.loadBroadcastMail(),
+        ]);
         if (loaded) {
           eco.setLiveOpsCatalog(loaded.catalog);
           if (loaded.rejected.length) {
             console.warn("[afd-api] liveops rows rejected", loaded.rejected);
           }
+        }
+        if (mail) {
+          eco.setMailBroadcasts(mail.mail);
+          if (mail.rejected.length) console.warn("[afd-api] mail rows rejected", mail.rejected);
         }
       } catch (e) {
         // Mantém o catálogo atual (padrão ou o último carregado).
@@ -445,6 +452,60 @@ export function createApiApp(
   app.get("/telemetry/summary", async (c) => {
     await ensureBoot();
     return c.json(eco.telemetrySummary());
+  });
+
+  // ── Caixa de correio ──
+  app.get("/mail", async (c) => {
+    try {
+      const playerId = await resolvePlayer(c.req.header("Authorization"));
+      if (persist) {
+        try {
+          await persist.loadPlayerMail(eco.store, playerId);
+        } catch (e) {
+          console.warn("[afd-api] player mail load failed", e);
+        }
+      }
+      return c.json(eco.listMail(playerId));
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
+  app.post("/mail/read", async (c) => {
+    try {
+      const playerId = await resolvePlayer(c.req.header("Authorization"));
+      const body = await c.req.json().catch(() => null);
+      if (!body?.mailId) return c.json({ error: "invalid_body" }, 400);
+      const result = eco.readMail(playerId, String(body.mailId));
+      await afterWrite(playerId);
+      return c.json(result);
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
+  app.post("/mail/claim", async (c) => {
+    try {
+      const playerId = await resolvePlayer(c.req.header("Authorization"));
+      const body = await c.req.json().catch(() => null);
+      if (!body?.mailId) return c.json({ error: "invalid_body" }, 400);
+      const result = eco.claimMail(playerId, String(body.mailId));
+      await afterWrite(playerId);
+      return c.json(result);
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
+  app.post("/mail/claim-all", async (c) => {
+    try {
+      const playerId = await resolvePlayer(c.req.header("Authorization"));
+      const result = eco.claimAllMail(playerId);
+      await afterWrite(playerId);
+      return c.json(result);
+    } catch (e) {
+      return err(c, e);
+    }
   });
 
   app.get("/operations", async (c) => {

@@ -8,6 +8,15 @@ import {
   normalizeEmail,
 } from "./credentials";
 import { defaultFlags } from "./flags";
+import {
+  mailRewardLabel,
+  mailVisibleTo,
+  sanitizeMailReward,
+  type MailDef,
+  type MailKind,
+  type MailReward,
+  type PlayerMailState,
+} from "./mail";
 import { sanitizeSettings, type PlayerSettingsBlob } from "./settings";
 import {
   DC_PACKS,
@@ -109,6 +118,13 @@ export class EconomyService {
   liveOps: LiveOpsCatalog = DEFAULT_LIVEOPS_CATALOG;
   /** Relógio injetável (testes de virada de período/temporada). */
   now: () => Date = () => new Date();
+
+  /** Cartas para todos (afd_mail com player_id null). A API troca pelas do banco. */
+  mailBroadcasts: MailDef[] = [];
+
+  setMailBroadcasts(mail: MailDef[]): void {
+    this.mailBroadcasts = mail.filter((m) => m.playerId === null);
+  }
 
   setLiveOpsCatalog(catalog: LiveOpsCatalog): void {
     this.liveOps = catalog;
@@ -255,6 +271,7 @@ export class EconomyService {
       medals: this.listMedals(playerId),
       operations: this.listOperations(playerId),
       season: this.getSeasonSnapshot(playerId),
+      mail: (({ unread, claimable }) => ({ unread, claimable }))(this.listMail(playerId)),
       settings: this.store.settings.get(playerId) ?? {},
       flags: this.flags,
     };
@@ -829,6 +846,169 @@ export class EconomyService {
       wallet: this.store.getWallet(playerId)!,
       season: this.getSeasonSnapshot(playerId),
     };
+  }
+
+  // ── Caixa de correio ─────────────────────────────────────────────
+
+  private mailStateOf(playerId: string): PlayerMailState {
+    let st = this.store.mailState.get(playerId);
+    if (!st) {
+      st = { read: [], claimed: [] };
+      this.store.mailState.set(playerId, st);
+    }
+    return st;
+  }
+
+  /** Cartas visíveis agora, mais novas primeiro. */
+  private visibleMail(playerId: string): MailDef[] {
+    const account = this.store.accounts.get(playerId);
+    if (!account) throw new EconomyError("not_found", 404);
+    const now = this.now();
+    const all = [...this.mailBroadcasts, ...(this.store.personalMail.get(playerId) ?? [])];
+    const seen = new Set<string>();
+    return all
+      .filter((m) => {
+        if (seen.has(m.id)) return false;
+        seen.add(m.id);
+        return mailVisibleTo(m, account, now);
+      })
+      .sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt));
+  }
+
+  listMail(playerId: string) {
+    const st = this.mailStateOf(playerId);
+    const mail = this.visibleMail(playerId).map((m) => {
+      const claimed = st.claimed.includes(m.id);
+      return {
+        ...m,
+        rewards: m.rewards.map((r) => ({ ...r, label: mailRewardLabel(r) })),
+        read: claimed || st.read.includes(m.id),
+        claimed,
+        claimable: m.rewards.length > 0 && !claimed,
+      };
+    });
+    return {
+      mail,
+      unread: mail.filter((m) => !m.read).length,
+      claimable: mail.filter((m) => m.claimable).length,
+    };
+  }
+
+  readMail(playerId: string, mailId: string) {
+    if (!this.visibleMail(playerId).some((m) => m.id === mailId)) {
+      throw new EconomyError("unknown_mail", 404);
+    }
+    const st = this.mailStateOf(playerId);
+    if (!st.read.includes(mailId)) st.read.push(mailId);
+    return this.listMail(playerId);
+  }
+
+  claimMail(playerId: string, mailId: string) {
+    const mail = this.visibleMail(playerId).find((m) => m.id === mailId);
+    if (!mail) throw new EconomyError("unknown_mail", 404);
+    if (!mail.rewards.length) throw new EconomyError("not_claimable", 400);
+    const st = this.mailStateOf(playerId);
+    const refId = `mail_${mailId}_${playerId}`;
+    if (st.claimed.includes(mailId) || this.store.grantIds.has(refId)) {
+      throw new EconomyError("already_claimed", 409);
+    }
+    const granted = this.grantMailRewards(playerId, mail.rewards, refId);
+    this.store.grantIds.add(refId);
+    st.claimed.push(mailId);
+    if (!st.read.includes(mailId)) st.read.push(mailId);
+    return {
+      ok: true as const,
+      granted,
+      wallet: this.store.getWallet(playerId)!,
+      ...this.listMail(playerId),
+    };
+  }
+
+  /** Resgata tudo o que estiver disponível (pula as já resgatadas). */
+  claimAllMail(playerId: string) {
+    const granted: { mailId: string; rewards: string[] }[] = [];
+    for (const m of this.listMail(playerId).mail) {
+      if (!m.claimable) continue;
+      const res = this.claimMail(playerId, m.id);
+      granted.push({ mailId: m.id, rewards: res.granted });
+    }
+    return {
+      ok: true as const,
+      granted,
+      wallet: this.store.getWallet(playerId)!,
+      ...this.listMail(playerId),
+    };
+  }
+
+  /**
+   * Envia uma carta só para um jogador (compensação pontual, recompensa de
+   * evento). A API grava em afd_mail no afterWrite.
+   */
+  sendMail(
+    playerId: string,
+    input: {
+      title: string;
+      body?: string;
+      kind?: MailKind;
+      rewards?: MailReward[];
+      expiresAt?: string | null;
+      id?: string;
+    },
+  ): MailDef {
+    if (!this.store.accounts.has(playerId)) throw new EconomyError("not_found", 404);
+    const rewards = (input.rewards ?? []).map(sanitizeMailReward);
+    if (rewards.some((r) => r === null)) throw new EconomyError("invalid_reward", 400);
+    const title = input.title.trim().slice(0, 80);
+    if (!title) throw new EconomyError("invalid_title", 400);
+    const list = this.store.personalMail.get(playerId) ?? [];
+    const id = input.id ?? `m_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+    // Idempotente por id: reenviar a mesma recompensa de evento não duplica.
+    const existing = list.find((m) => m.id === id);
+    if (existing) return existing;
+    const mail: MailDef = {
+      id,
+      playerId,
+      kind: input.kind ?? "system",
+      title,
+      body: (input.body ?? "").slice(0, 1000),
+      rewards: rewards as MailReward[],
+      startsAt: this.now().toISOString(),
+      expiresAt: input.expiresAt ?? null,
+      includeNewPlayers: false,
+    };
+    list.push(mail);
+    this.store.personalMail.set(playerId, list);
+    this.store.pendingMailIds.add(id);
+    return mail;
+  }
+
+  private grantMailRewards(playerId: string, rewards: MailReward[], refId: string): string[] {
+    let credits = 0;
+    let dc = 0;
+    const labels: string[] = [];
+    for (const r of rewards) {
+      labels.push(mailRewardLabel(r));
+      const amount = r.amount ?? 0;
+      if (r.kind === "credits") credits += amount;
+      else if (r.kind === "dc") dc += amount;
+      else if (r.kind === "xp") this.store.addXp(playerId, amount);
+      else if (r.kind === "season_xp") this.addSeasonXp(playerId, amount);
+      else if (r.kind === "cosmetic" && r.itemId) {
+        const inv = this.store.inventory.get(playerId) ?? [];
+        if (!inv.some((i) => i.itemId === r.itemId)) {
+          inv.push({
+            playerId,
+            itemId: r.itemId,
+            equipped: false,
+            acquiredAt: this.now().toISOString(),
+          });
+          this.store.inventory.set(playerId, inv);
+        }
+      }
+    }
+    // Uma transação por carta (a tabela tem unique (player_id, ref_id)).
+    if (credits || dc) this.store.appendTx(playerId, credits, "mail", refId, dc);
+    return labels;
   }
 
   /** Local TvT lobby stub — no netcode. */

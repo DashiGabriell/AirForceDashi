@@ -1,5 +1,6 @@
 import { avatarPublicPath, clampAvatarId } from "@afd/game-core";
 import type { HubId } from "./HubNav";
+import { Envelope } from "./MailPanel";
 
 function fmt(n: number): string {
   return Math.max(0, Math.floor(n)).toLocaleString("pt-BR");
@@ -27,6 +28,9 @@ interface Props {
   onBack?: (() => void) | undefined;
   onNavigate?: ((hub: HubId) => void) | undefined;
   onOps?: (() => void) | undefined;
+  /** Mostra o botão do correio (só com sessão na API). */
+  onMail?: (() => void) | undefined;
+  mailUnread?: number;
 }
 
 export function MenuTop({
@@ -49,6 +53,8 @@ export function MenuTop({
   onBack,
   onNavigate,
   onOps,
+  onMail,
+  mailUnread = 0,
 }: Props) {
   const avatar = avatarPublicPath(clampAvatarId(avatarId));
   const rankLine = `${rank} · Lv ${Math.max(1, Math.floor(level))}`;
@@ -137,6 +143,25 @@ export function MenuTop({
             }}
           >
             {opsReady} {opsReady === 1 ? "missão" : "missões"}
+          </button>
+        ) : null}
+        {onMail ? (
+          <button
+            type="button"
+            className="mail-btn glitch-el"
+            data-sfx="select"
+            aria-label={
+              mailUnread > 0 ? `Correio, ${mailUnread} não lidas` : "Correio"
+            }
+            title="Correio"
+            onClick={onMail}
+          >
+            <Envelope />
+            {mailUnread > 0 ? (
+              <span className="mail-btn__count" aria-hidden>
+                {mailUnread > 9 ? "9+" : mailUnread}
+              </span>
+            ) : null}
           </button>
         ) : null}
         {showPilot ? (

@@ -14,6 +14,7 @@ import type {
   TelemetryCounters,
   WalletTransaction,
 } from "./schemas";
+import type { MailDef, PlayerMailState } from "./mail";
 import type { PlayerSettingsBlob } from "./settings";
 import { levelFromXp, rankFromLevel } from "./xp";
 
@@ -39,6 +40,12 @@ export class EconomyStore {
   medals = new Map<string, PlayerMedal[]>();
   /** playerId → season progress */
   seasons = new Map<string, PlayerSeason>();
+  /** playerId → cartas só dele (afd_mail com player_id). */
+  personalMail = new Map<string, MailDef[]>();
+  /** ids de cartas pessoais criadas nesta instância e ainda não gravadas. */
+  pendingMailIds = new Set<string>();
+  /** playerId → cartas lidas/resgatadas (broadcast e pessoais). */
+  mailState = new Map<string, PlayerMailState>();
   /** playerId → configurações da tela Config (objeto plano, validado em settings.ts) */
   settings = new Map<string, PlayerSettingsBlob>();
   /** mode → leaderboard entries */

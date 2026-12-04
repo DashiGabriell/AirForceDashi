@@ -16,6 +16,8 @@ interface Props {
   avatarId?: number;
   onPlay: () => void;
   onNavigate: (hub: HubId) => void;
+  mailUnread?: number;
+  onMail?: (() => void) | undefined;
 }
 
 /** Espelho fiel de reestilo/telas/main-menu.html (+ SFX/glitch via HubFx) */
@@ -31,6 +33,8 @@ export function MainMenu({
   avatarId = 0,
   onPlay,
   onNavigate,
+  mailUnread = 0,
+  onMail,
 }: Props) {
   return (
     <>
@@ -47,6 +51,8 @@ export function MainMenu({
         showOpsBadge
         onNavigate={onNavigate}
         onOps={() => onNavigate("career")}
+        onMail={onMail}
+        mailUnread={mailUnread}
       />
 
       <main className="menu-shell">
