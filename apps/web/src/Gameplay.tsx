@@ -261,6 +261,7 @@ export function Gameplay({
         agWeaponId: equipped.agWeaponId || "jdam",
         gunAmmoId: equipped.gunAmmoId ?? "",
         onBootProgress: (p) => setBootProgress(p),
+        groundAim: progressRef.current.settings.groundAim,
       });
       if (!alive) {
         created.dispose();
@@ -571,6 +572,9 @@ export function Gameplay({
           !metroCheckpoint &&
           ((reward.mode === "checkpoint" &&
             reward.level < CP_LEVEL_COUNT) ||
+            if (partial.groundAim != null) {
+              sceneRef.current?.setGroundAim(next.settings.groundAim);
+            }
             (reward.mode === "targetpractice" &&
               reward.level < TP_LEVEL_COUNT)) &&
           onNextLevel

@@ -577,6 +577,21 @@ export function Settings({
                     onPick={(v) => patch({ flareMode: v as FlareMode })}
                   />
                 </Row>
+                <Row
+                  icon={ICO.hud}
+                  label="Mira AR-SOLO"
+                  desc={
+                    s.groundAim
+                      ? "Mira no ponto de impacto do míssil no terreno"
+                      : "Mira normal, na direção do nariz"
+                  }
+                >
+                  <Switch
+                    label="Mira AR-SOLO"
+                    on={s.groundAim}
+                    onToggle={() => patch({ groundAim: !s.groundAim })}
+                  />
+                </Row>
                 <Row icon={ICO.dmg} label="Números de dano" desc="Mostra o dano causado no alvo">
                   <Switch
                     label="Números de dano"

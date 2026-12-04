@@ -295,6 +295,8 @@ export interface FlightSceneOptions {
   gunAmmoId?: string;
   /** Flare dump mode (settings). */
   flareMode?: FlareMode;
+  /** A/G impact-point aim (settings). Off = plain boresight reticle. Default on. */
+  groundAim?: boolean;
   /** 0..1 while the approach corridor is made resident. */
   onBootProgress?: (progress: number) => void;
   /** Multiplayer: server-assigned spawn, prediction and remote jets. */
@@ -315,6 +317,8 @@ export interface FlightSceneHandle {
   setMouseSens: (sens: number) => void;
   /** Live flare mode from pause Config. */
   setFlareMode: (mode: FlareMode) => void;
+  /** Live A/G impact-point aim toggle from Config. */
+  setGroundAim: (on: boolean) => void;
   /** Pause-map nav pin (ground beacon when near). */
   setNavWaypoint: (wp: NavWaypoint | null) => void;
   dispose: () => void;
@@ -339,6 +343,7 @@ export async function createFlightScene(
   const quality = options.quality ?? "medium";
   let mouseSens = options.mouseSens ?? 1;
   let flareMode: FlareMode = options.flareMode ?? "manual";
+  let groundAim = options.groundAim ?? true;
   const baseInternalH = internalHeightForQuality(quality);
   const adaptive = new AdaptiveScale();
   const renderer = new WebGLRenderer({
@@ -1314,6 +1319,18 @@ export async function createFlightScene(
         inDlz: aim.ready && meshAim.dist >= DLZ_RMIN && meshAim.dist <= DLZ_RAERO,
       };
     }
+    if (!groundAim) {
+      // AR-SOLO off: plain boresight reticle, missiles fly down the nose.
+      aim = {
+        ...aim,
+        x: aim.boreX,
+        y: aim.boreY,
+        z: aim.boreZ,
+        range: 0,
+        valid: false,
+        inDlz: false,
+      };
+    }
 
     const lockCandidates: LockCandidate[] = [];
     if (
@@ -2150,6 +2167,10 @@ export async function createFlightScene(
     flareMode = mode;
   };
 
+  const setGroundAim = (on: boolean) => {
+    groundAim = on;
+  };
+
   const setNavWaypoint = (wp: NavWaypoint | null) => {
     navBeacon.setTarget(wp);
   };
@@ -2196,6 +2217,7 @@ export async function createFlightScene(
     setPaused,
     setMouseSens,
     setFlareMode,
+    setGroundAim,
     setNavWaypoint,
     dispose,
     renderer,

@@ -15,6 +15,8 @@ export interface PlayerSettings {
   mouseSens: number;
   /** Flare dump: X manual / auto inbound / both. */
   flareMode: FlareMode;
+  /** Mira AR-SOLO (ponto de impacto no terreno). Desligada = mira normal no nariz. */
+  groundAim: boolean;
   /** Inverte o eixo Y do mouse look. */
   invertY: boolean;
   shadows: ShadowQuality;
@@ -58,6 +60,7 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
   fightMusicVolume: 0.55,
   mouseSens: 1,
   flareMode: "manual",
+  groundAim: true,
   invertY: false,
   shadows: "medium",
   antiAliasing: "fxaa",
@@ -102,6 +105,7 @@ export function normalizeSettings(partial?: Partial<PlayerSettings> | null): Pla
     fightMusicVolume: clamp01(num(p.fightMusicVolume, d.fightMusicVolume)),
     mouseSens: Math.min(2, Math.max(0.35, num(p.mouseSens, d.mouseSens))),
     flareMode: normalizeFlareMode((p.flareMode as FlareMode | undefined) ?? d.flareMode),
+    groundAim: bool(p.groundAim, d.groundAim),
     invertY: bool(p.invertY, d.invertY),
     shadows: pick(p.shadows, SHADOWS, d.shadows),
     antiAliasing: pick(p.antiAliasing, AA_MODES, d.antiAliasing),

@@ -534,10 +534,13 @@ export function sampleAim(
     dist += Math.min(36, Math.max(3.5, agl * 0.3));
   }
 
-  const ax = origin.x + nose.x * 500;
-  const az = origin.z + nose.z * 500;
-  let ay = Math.max(groundFn(ax, az), water) + 0.6;
-  const roofA = roofAt(ax, az, buildings);
-  if (roofA > -1e8) ay = Math.max(ay, roofA + 0.6);
-  return finish(ax, ay, az, true);
+  // Nose ray never meets the ground within reach: no impact point. Report the
+  // boresight (invalid) so the HUD shows the plain reticle instead of pinning
+  // a fake CCIP on the terrain.
+  return finish(
+    origin.x + nose.x * maxRange,
+    origin.y + nose.y * maxRange,
+    origin.z + nose.z * maxRange,
+    false,
+  );
 }

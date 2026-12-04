@@ -162,6 +162,7 @@ export function FreeFlight({
       });
       if (!alive) {
         created.dispose();
+        groundAim: s0.groundAim,
         return;
       }
       cancelAnimationFrame(raf);
@@ -299,6 +300,10 @@ export function FreeFlight({
         telemetry={telemetry}
         view={view}
         paused={paused}
+  useEffect(() => {
+    sceneRef.current?.setGroundAim(settings.groundAim);
+  }, [settings.groundAim]);
+
         inspecting={inspecting}
         place={place}
         jet={jetPose}

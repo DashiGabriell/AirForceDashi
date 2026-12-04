@@ -773,12 +773,19 @@ function AimOverlay({
     void t;
   }
 
-  const showWeapon = !aim.raceMode && view !== Cam.REAR && aim.valid && !gunMode;
+  /** Missile reticle (impact point or, without one, the boresight). */
+  const showCue = !aim.raceMode && view !== Cam.REAR && !gunMode;
+  /** Real A/G impact point: range, DLZ bar and steering line. */
+  const showWeapon = showCue && aim.valid;
+  /** No impact point (sky, or AR-SOLO off): plain reticle on the nose. */
+  const cue = aim.valid ? aim.aim : aim.bore;
+  const cueCol = aim.valid ? col : aim.ready ? HUD : HUD_BAD;
   const showFpm = aim.fpm.on && view !== Cam.REAR;
   const showBore =
     !aim.raceMode &&
     aim.bore.on &&
     view !== Cam.REAR &&
+    !(showCue && !aim.valid && aim.ready && aim.lock.phase !== "locked") &&
     Math.hypot(aim.bore.x - aim.fpm.x, aim.bore.y - aim.fpm.y) > 8;
   const showLock =
     !aim.raceMode &&
@@ -837,9 +844,9 @@ function AimOverlay({
     ? weapon?.reticle?.lead
       ? "CANHÃO · CÁLCULO"
       : "CANHÃO"
-    : aim.lock.kind === "aa"
-      ? "AR-AR"
-      : "AR-SOLO";
+    : aim.lock.kind === "ag" || (aim.lock.kind == null && aim.valid)
+      ? "AR-SOLO"
+      : "AR-AR";
   const lockCol = locked
     ? lockBlinkOn
       ? HUD_BAD
@@ -930,9 +937,9 @@ function AimOverlay({
           </g>
         ) : null}
 
-        {showWeapon && aim.ready && !locked ? (
+        {showCue && aim.ready && !locked ? (
           <>
-            {showFpm && aim.aim.on ? (
+            {showWeapon && showFpm && aim.aim.on ? (
               <line
                 x1={aim.fpm.x}
                 y1={aim.fpm.y}
@@ -945,61 +952,63 @@ function AimOverlay({
               />
             ) : null}
 
-            {aim.aim.on ? (
-              <g stroke={col} fill="none">
+            {cue.on ? (
+              <g stroke={cueCol} fill="none">
                 {!flash ? (
                   <circle
-                    cx={aim.aim.x}
-                    cy={aim.aim.y}
+                    cx={cue.x}
+                    cy={cue.y}
                     r={aseR}
                     strokeWidth={aim.inDlz ? 1.5 : 1}
                   />
                 ) : null}
                 <line
-                  x1={aim.aim.x - 11}
-                  y1={aim.aim.y}
-                  x2={aim.aim.x - 3}
-                  y2={aim.aim.y}
+                  x1={cue.x - 11}
+                  y1={cue.y}
+                  x2={cue.x - 3}
+                  y2={cue.y}
                   strokeWidth={1.5}
                 />
                 <line
-                  x1={aim.aim.x + 3}
-                  y1={aim.aim.y}
-                  x2={aim.aim.x + 11}
-                  y2={aim.aim.y}
+                  x1={cue.x + 3}
+                  y1={cue.y}
+                  x2={cue.x + 11}
+                  y2={cue.y}
                   strokeWidth={1.5}
                 />
                 <line
-                  x1={aim.aim.x}
-                  y1={aim.aim.y - 11}
-                  x2={aim.aim.x}
-                  y2={aim.aim.y - 3}
+                  x1={cue.x}
+                  y1={cue.y - 11}
+                  x2={cue.x}
+                  y2={cue.y - 3}
                   strokeWidth={1.5}
                 />
                 <line
-                  x1={aim.aim.x}
-                  y1={aim.aim.y + 3}
-                  x2={aim.aim.x}
-                  y2={aim.aim.y + 11}
+                  x1={cue.x}
+                  y1={cue.y + 3}
+                  x2={cue.x}
+                  y2={cue.y + 11}
                   strokeWidth={1.5}
                 />
-                <circle cx={aim.aim.x} cy={aim.aim.y} r={4} strokeWidth={1.2} />
+                <circle cx={cue.x} cy={cue.y} r={4} strokeWidth={1.2} />
                 <circle
-                  cx={aim.aim.x}
-                  cy={aim.aim.y}
+                  cx={cue.x}
+                  cy={cue.y}
                   r={1.2}
-                  fill={col}
+                  fill={cueCol}
                   stroke="none"
                 />
-                <text
-                  x={aim.aim.x + aseR + 6}
-                  y={aim.aim.y + 4}
-                  fill={col}
-                  fontSize={11}
-                  fontFamily="ui-monospace, Menlo, Consolas, monospace"
-                >
-                  {Math.round(aim.range)}
-                </text>
+                {aim.valid ? (
+                  <text
+                    x={cue.x + aseR + 6}
+                    y={cue.y + 4}
+                    fill={cueCol}
+                    fontSize={11}
+                    fontFamily="ui-monospace, Menlo, Consolas, monospace"
+                  >
+                    {Math.round(aim.range)}
+                  </text>
+                ) : null}
               </g>
             ) : null}
           </>

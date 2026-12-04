@@ -1666,6 +1666,21 @@ export const PauseMenu = memo(function PauseMenu({
                   onPick={(id) => patch({ flareMode: id })}
                 />
               </div>
+              <div className="pz-cfg__row">
+                <span className="pz-cfg__label">
+                  Mira AR-SOLO
+                  <span className="pz-cfg__hint">Desligada: mira normal no nariz</span>
+                </span>
+                <Seg<"on" | "off">
+                  value={settings.groundAim ? "on" : "off"}
+                  label="Mira AR-SOLO"
+                  options={[
+                    ["on", "Ligada"],
+                    ["off", "Desligada"],
+                  ]}
+                  onPick={(id) => patch({ groundAim: id === "on" })}
+                />
+              </div>
 
               <p className="pz-cfg__group">Gráficos</p>
               <div className="pz-cfg__row">
