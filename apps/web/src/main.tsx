@@ -7,6 +7,7 @@ import "./reestilo-telas.css";
 import "./hud.css";
 import "./pause.css";
 import "./notice.css";
+import "./cockpit.css";
 
 const root = document.getElementById("root");
 if (!root) {

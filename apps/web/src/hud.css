@@ -24,11 +24,11 @@
 
 /* Opacidade da Config (Gameplay → Opacidade do HUD). Alertas e moldura da
    cabine ficam fora: aviso crítico nunca some. */
-.fhud > :not(.fhud__alerts):not(.fhud__vignette):not(.cockpit) {
+.fhud > :not(.fhud__alerts):not(.fhud__vignette):not(.ckp) {
   opacity: var(--hud-op, 1);
 }
 
-/* Tudo do HUD acima da moldura da cabine (.cockpit tem z-index 1). */
+/* Tudo do HUD acima da moldura da cabine (.ckp tem z-index 1). */
 .fhud .fhud__radar,
 .fhud .fhud__arm,
 .fhud .fhud__pilot,
