@@ -247,6 +247,10 @@ export interface FlightFrameState {
   /** Tower ahead by time to impact (Metropolitan, Q2). Alert only, no auto pull. */
   obstacle: ObstacleAlert;
   missilesReady: number;
+  /** Trilhos do míssil equipado (4 no padrão). */
+  missilesMax: number;
+  /** 0..1 do próximo míssil recarregando (1 = nada pendente / online). */
+  missileRearm: number;
   flaresReady: number;
   flaresMax: number;
   /** Hostile paint / inbound seeker (RWR). */
@@ -2063,6 +2067,8 @@ export async function createFlightScene(
             )
           : 0,
       missilesReady: net ? (net.combat()?.self?.missiles ?? 0) : missiles.ready,
+      missilesMax: missiles.maxReady,
+      missileRearm: net ? 1 : missiles.rearmProgress(),
       flaresReady: net ? (net.combat()?.self?.flares ?? 0) : flaresEnabled ? flares.ready : 0,
       flaresMax: flaresEnabled ? flares.state.maxReady : 0,
       net: netHud,

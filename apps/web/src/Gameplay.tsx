@@ -81,6 +81,8 @@ export function Gameplay({
   const [perf, setPerf] = useState<PerfSnapshot | null>(null);
   const [place, setPlace] = useState<PlaceOfInterest | null>(null);
   const [missilesReady, setMissilesReady] = useState(4);
+  const [missilesMax, setMissilesMax] = useState(4);
+  const [missileRearm, setMissileRearm] = useState(1);
   const [flaresReady, setFlaresReady] = useState(0);
   const [flaresMax, setFlaresMax] = useState(0);
   const [rwrLevel, setRwrLevel] = useState<RwrLevel>("none");
@@ -282,6 +284,9 @@ export function Gameplay({
         setInspecting(frame.inspecting);
         setPlace(frame.place);
       setMissilesReady(frame.missilesReady);
+      setMissilesMax(frame.missilesMax);
+      // Passo de 2%: anel suave sem re-render por mudança imperceptível.
+      setMissileRearm(Math.round(frame.missileRearm * 50) / 50);
       setFlaresReady(frame.flaresReady);
       setFlaresMax(frame.flaresMax);
       setRwrLevel(frame.rwr.level);
@@ -466,6 +471,8 @@ export function Gameplay({
         soundOn={progress.settings.masterVolume > 0.01}
         hudOpacity={progress.settings.hudOpacity}
         missilesReady={missilesReady}
+        missilesMax={missilesMax}
+        missileRearm={missileRearm}
         flaresReady={flaresReady}
         flaresMax={flaresMax}
         rwrLevel={rwrLevel}

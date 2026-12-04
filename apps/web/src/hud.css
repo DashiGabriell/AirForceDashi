@@ -24,7 +24,7 @@
 
 /* Opacidade da Config (Gameplay → Opacidade do HUD). Alertas e moldura da
    cabine ficam fora: aviso crítico nunca some. */
-.fhud > :not(.fhud__alerts):not(.cockpit) {
+.fhud > :not(.fhud__alerts):not(.fhud__vignette):not(.cockpit) {
   opacity: var(--hud-op, 1);
 }
 
@@ -491,6 +491,111 @@
   color: var(--hud-bad);
 }
 
+/* Arma selecionada: faixa clara atrás da linha. */
+.fhud .fhud__arm-row.is-on {
+  margin: 0 -12px 0 0;
+  padding-right: 12px;
+  background: linear-gradient(90deg, rgba(89, 255, 115, 0.14), rgba(89, 255, 115, 0));
+}
+
+.fhud .fhud__arm-row.is-on > span:first-child {
+  color: var(--c-white);
+}
+
+.fhud .fhud__arm-row--msl {
+  align-items: center;
+  min-height: 22px;
+}
+
+.fhud .fhud__arm-row--flare {
+  align-items: center;
+}
+
+.fhud .fhud__arm-bar i {
+  background: rgba(245, 245, 247, 0.55);
+}
+
+.fhud .fhud__arm-bar.is-on i {
+  background: var(--hud-g);
+}
+
+/* —— Marcadores: losangos de míssil e barras de flare —— */
+
+.fhud__pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fhud__pip {
+  position: relative;
+  display: block;
+  flex: none;
+  background: rgba(245, 245, 247, 0.38);
+}
+
+.fhud__pip::before,
+.fhud__pip::after {
+  content: "";
+  position: absolute;
+  clip-path: inherit;
+}
+
+/* Vazio: só o contorno (miolo escuro por cima). */
+.fhud__pip::before {
+  inset: 1.5px;
+  background: #0b0c0e;
+}
+
+.fhud__pip.is-full::before {
+  display: none;
+}
+
+.fhud__pip--msl {
+  width: 13px;
+  height: 15px;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.fhud__pip--msl.is-full {
+  background: var(--c-white);
+}
+
+.fhud .fhud__arm-row--msl.is-on .fhud__pip--msl.is-full {
+  background: var(--hud-g);
+}
+
+/* Recarregando: enche de baixo para cima conforme --p (0..1). */
+.fhud__pip--msl.is-load {
+  background: rgba(255, 217, 61, 0.7);
+}
+
+.fhud__pip--msl.is-load::after {
+  inset: auto 0 0;
+  height: calc(var(--p, 0) * 100%);
+  background: var(--hud-warn);
+  clip-path: none;
+}
+
+.fhud__pip--flr {
+  width: 5px;
+  height: 12px;
+  background: rgba(255, 193, 77, 0.45);
+  clip-path: polygon(0 2px, 100% 0, 100% calc(100% - 2px), 0 100%);
+}
+
+.fhud__pip--flr::before {
+  inset: 1px;
+}
+
+.fhud__pip--flr.is-full {
+  background: var(--hud-flare);
+}
+
+.fhud .fhud__arm-row.is-empty .fhud__pip {
+  background: rgba(255, 77, 64, 0.7);
+}
+
 /* —— Piloto: canto inferior esquerdo ——————————————————————————————— */
 
 .fhud .fhud__pilot {
@@ -569,8 +674,49 @@
   font-size: 30px;
 }
 
+/* Entrada do alerta (a faixa remonta quando o alerta exibido muda). */
+.fhud .fhud__alerts {
+  animation: fhud-alert-in 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+/* Vinheta vermelha nas bordas com alerta crítico. */
+.fhud__vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 40, 30, 0) 55%,
+    rgba(255, 40, 30, 0.16) 80%,
+    rgba(200, 10, 10, 0.42) 100%
+  );
+  animation: fhud-vignette 0.9s ease-in-out infinite;
+}
+
 div.perf {
   top: 72px;
+}
+
+@keyframes fhud-alert-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 0) scale(1.18);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+@keyframes fhud-vignette {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
 }
 
 @keyframes fhud-drop {
@@ -615,7 +761,9 @@ div.perf {
 
 @media (prefers-reduced-motion: reduce) {
   .fhud__top,
-  .fhud .fhud__arm-meta {
+  .fhud .fhud__arm-meta,
+  .fhud .fhud__alerts,
+  .fhud__vignette {
     animation: none;
   }
 }

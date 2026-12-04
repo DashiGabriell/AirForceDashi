@@ -82,6 +82,8 @@ export function FreeFlight({
   const [targets, setTargets] = useState<TargetMarker[] | null>(null);
   const [radarCoast, setRadarCoast] = useState<RadarPoly[] | null>(null);
   const [missilesReady, setMissilesReady] = useState(4);
+  const [missilesMax, setMissilesMax] = useState(4);
+  const [missileRearm, setMissileRearm] = useState(1);
   const [flaresReady, setFlaresReady] = useState(0);
   const [flaresMax, setFlaresMax] = useState(0);
   const [rwrLevel, setRwrLevel] = useState<RwrLevel>("none");
@@ -200,6 +202,9 @@ export function FreeFlight({
           setTargets(frame.targets);
           setRadarCoast((prev) => (prev === frame.radarCoast ? prev : frame.radarCoast));
           setMissilesReady(frame.missilesReady);
+          setMissilesMax(frame.missilesMax);
+          // Passo de 2%: anel suave sem re-render por mudança imperceptível.
+          setMissileRearm(Math.round(frame.missileRearm * 50) / 50);
           setFlaresReady(frame.flaresReady);
           setFlaresMax(frame.flaresMax);
           setRwrLevel(frame.rwr.level);
@@ -300,6 +305,8 @@ export function FreeFlight({
         soundOn={settings.masterVolume > 0.01}
         hudOpacity={settings.hudOpacity}
         missilesReady={missilesReady}
+        missilesMax={missilesMax}
+        missileRearm={missileRearm}
         flaresReady={flaresReady}
         flaresMax={flaresMax}
         rwrLevel={rwrLevel}

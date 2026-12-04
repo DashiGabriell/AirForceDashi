@@ -56,6 +56,10 @@ interface Props {
   avatarId?: number;
   soundOn?: boolean;
   missilesReady?: number;
+  /** Trilhos do míssil equipado (padrão 4). */
+  missilesMax?: number;
+  /** 0..1 do próximo míssil recarregando (1 = nada pendente). */
+  missileRearm?: number;
   flaresReady?: number;
   flaresMax?: number;
   /** Hostile paint / inbound seeker. */
@@ -1192,17 +1196,69 @@ function GunReticle({
 
 /** Nome completo da arma só aparece logo após trocar (ms). */
 const ARM_NAME_MS = 2400;
+/** Acima disso os marcadores viram número (não cabem no cartão). */
+const PIP_MAX = 8;
+const FLARE_PIP_MAX = 12;
+
+/** Losangos de míssil: cheios = prontos; o próximo enche conforme recarrega. */
+function MissilePips({
+  ready,
+  max,
+  rearm,
+}: {
+  ready: number;
+  max: number;
+  rearm: number;
+}) {
+  if (max > PIP_MAX) return <strong>{ready}</strong>;
+  return (
+    <span className="fhud__pips" aria-label={`${ready} de ${max} mísseis`}>
+      {Array.from({ length: max }, (_, i) => {
+        const full = i < ready;
+        const loading = !full && i === ready && rearm < 1;
+        return (
+          <span
+            key={i}
+            className={`fhud__pip fhud__pip--msl${full ? " is-full" : ""}${loading ? " is-load" : ""}`}
+            style={loading ? ({ "--p": rearm.toFixed(2) } as CSSProperties) : undefined}
+          />
+        );
+      })}
+    </span>
+  );
+}
+
+function FlarePips({ ready, max }: { ready: number; max: number }) {
+  if (max > FLARE_PIP_MAX) {
+    return (
+      <strong>
+        {ready}/{max}
+      </strong>
+    );
+  }
+  return (
+    <span className="fhud__pips" aria-label={`${ready} de ${max} flares`}>
+      {Array.from({ length: max }, (_, i) => (
+        <span key={i} className={`fhud__pip fhud__pip--flr${i < ready ? " is-full" : ""}`} />
+      ))}
+    </span>
+  );
+}
 
 /** Cartão de armamento (canto inferior direito): mísseis, canhão e flares. */
 function WeaponBox({
   w,
   missiles,
+  missilesMax,
+  missileRearm,
   low,
   flaresReady = 0,
   flaresMax = 0,
 }: {
   w: WeaponHudState;
   missiles: number;
+  missilesMax: number;
+  missileRearm: number;
   low: boolean;
   flaresReady?: number;
   flaresMax?: number;
@@ -1213,13 +1269,18 @@ function WeaponBox({
   const gunSel = w.selected === "gun";
   const pct = w.magazine > 0 ? clamp(w.ammo / w.magazine, 0, 1) : 0;
   const gunReady = w.hasGun && w.gunEnabled;
+  const max = Math.max(1, missilesMax);
   return (
     <div
       className={`fhud__arm${low ? " fhud__arm--low" : ""}${flash ? " fhud__arm--flash" : ""}`}
     >
-      <div className={`fhud__arm-row${gunSel ? "" : " is-on"}`}>
+      <div
+        className={`fhud__arm-row fhud__arm-row--msl${gunSel ? "" : " is-on"}${
+          missiles <= 0 ? " is-empty" : ""
+        }`}
+      >
         <span>MÍSSEIS</span>
-        <strong>{missiles}</strong>
+        <MissilePips ready={clamp(missiles, 0, max)} max={max} rearm={missileRearm} />
       </div>
       {gunReady ? (
         <div
@@ -1235,7 +1296,7 @@ function WeaponBox({
       )}
       {gunReady ? (
         <>
-          <div className="fhud__arm-bar">
+          <div className={`fhud__arm-bar${gunSel ? " is-on" : ""}`}>
             <i style={{ width: `${(pct * 100).toFixed(1)}%` }} />
           </div>
           {showName ? (
@@ -1256,9 +1317,7 @@ function WeaponBox({
           className={`fhud__arm-row fhud__arm-row--flare${flaresReady <= 0 ? " is-empty" : ""}`}
         >
           <span>FLARES</span>
-          <strong>
-            {flaresReady}/{flaresMax}
-          </strong>
+          <FlarePips ready={clamp(flaresReady, 0, flaresMax)} max={flaresMax} />
         </div>
       ) : null}
     </div>
@@ -1280,16 +1339,63 @@ function FlareChip({
   );
 }
 
-const RWR_LABEL: Record<Exclude<RwrLevel, "none">, string> = {
-  lock: "TRAVA INIMIGA",
-  missile: "MÍSSIL A CAMINHO",
-};
+interface HudAlert {
+  /** Muda quando o alerta exibido muda (remonta para a entrada). */
+  key: string;
+  text: string;
+  /** Classes de cor/pisca já existentes no CSS. */
+  cls: string;
+  /** Crítico: fundo vermelho cheio + vinheta na tela. */
+  crit: boolean;
+  opacity?: number;
+}
 
-function RwrChip({ level }: { level: RwrLevel }) {
-  if (level === "none") return null;
-  return (
-    <div className={`fhud__rwr fhud__rwr--${level}`}>{RWR_LABEL[level]}</div>
-  );
+/**
+ * Um alerta por vez, o mais urgente:
+ * SUBA → MÍSSIL → OBSTÁCULO (desvie) → RETORNE → TRAVA INIMIGA → TERRENO →
+ * OBSTÁCULO À FRENTE → LIMITE DO MAPA → ALTITUDE BAIXA.
+ */
+export function pickHudAlert(
+  altWarn: AltWarnLevel,
+  rwr: RwrLevel,
+  obstacle: "none" | "caution" | "warning" | undefined,
+  edgeWarn: number | undefined,
+): HudAlert | null {
+  const edge = edgeWarn ?? 0;
+  if (altWarn === "pullup") {
+    return { key: "pullup", text: ALT_WARN_LABEL.pullup, cls: "fhud__warn fhud__warn--pullup", crit: true };
+  }
+  if (rwr === "missile") {
+    return { key: "missile", text: "MÍSSIL A CAMINHO", cls: "fhud__rwr fhud__rwr--missile", crit: true };
+  }
+  if (obstacle === "warning") {
+    return { key: "obs-hard", text: "OBSTÁCULO · DESVIE", cls: "fhud__obstacle fhud__obstacle--hard", crit: true };
+  }
+  if (edge > 0.85) {
+    return { key: "edge-hard", text: "RETORNE", cls: "fhud__edge fhud__edge--hard", crit: true };
+  }
+  if (rwr === "lock") {
+    return { key: "lock", text: "TRAVA INIMIGA", cls: "fhud__rwr fhud__rwr--lock", crit: false };
+  }
+  if (altWarn === "warning") {
+    return { key: "terrain", text: ALT_WARN_LABEL.warning, cls: "fhud__warn fhud__warn--warning", crit: false };
+  }
+  if (obstacle === "caution") {
+    return { key: "obs", text: "OBSTÁCULO À FRENTE", cls: "fhud__obstacle", crit: false };
+  }
+  if (edge > 0.02) {
+    return {
+      key: "edge",
+      text: "LIMITE DO MAPA",
+      cls: "fhud__edge",
+      crit: false,
+      opacity: 0.35 + Math.min(1, edge) * 0.65,
+    };
+  }
+  if (altWarn === "caution") {
+    return { key: "alt", text: ALT_WARN_LABEL.caution, cls: "fhud__warn fhud__warn--caution", crit: false };
+  }
+  return null;
 }
 
 function PilotBadge({
@@ -1343,6 +1449,8 @@ export function FlightHud({
   avatarId = 0,
   soundOn = true,
   missilesReady,
+  missilesMax = 4,
+  missileRearm = 1,
   flaresReady = 0,
   flaresMax = 0,
   rwrLevel = "none",
@@ -1404,11 +1512,7 @@ export function FlightHud({
   const armCard = !!weapon && !cpLive;
   const hudOp = clamp(hudOpacity ?? 100, 40, 100) / 100;
   const hasTop = !!(cpLive || adLive || atLive || tpLive);
-  const hasAlert =
-    rwrLevel !== "none" ||
-    telemetry.altWarn !== "none" ||
-    (!!obstacle && obstacle !== "none") ||
-    (edgeWarn != null && edgeWarn > 0.02);
+  const alert = pickHudAlert(telemetry.altWarn, rwrLevel, obstacle, edgeWarn);
 
   return (
     <div
@@ -1508,38 +1612,26 @@ export function FlightHud({
       ) : null}
 
       {!missionMode && missilesReady != null && !aimHud && !armCard ? (
-        <div className="fhud__msl">MÍSSEIS {missilesReady}/4</div>
+        <div className="fhud__msl">
+          MÍSSEIS {missilesReady}/{missilesMax}
+        </div>
       ) : null}
       {flaresMax > 0 && !armCard ? (
         <FlareChip ready={flaresReady} max={flaresMax} />
       ) : null}
 
-      {/* Faixa única de alertas, logo acima da mira. */}
-      {hasAlert ? (
-        <div className="fhud__alerts">
-          <RwrChip level={rwrLevel} />
-          {telemetry.altWarn !== "none" ? (
-            <div className={`fhud__warn fhud__warn--${telemetry.altWarn}`}>
-              {ALT_WARN_LABEL[telemetry.altWarn]}
-            </div>
-          ) : null}
-          {obstacle && obstacle !== "none" ? (
-            <div
-              className={`fhud__obstacle${obstacle === "warning" ? " fhud__obstacle--hard" : ""}`}
-            >
-              {obstacle === "warning" ? "OBSTÁCULO · DESVIE" : "OBSTÁCULO À FRENTE"}
-            </div>
-          ) : null}
-          {edgeWarn != null && edgeWarn > 0.02 ? (
-            <div
-              className={`fhud__edge${edgeWarn > 0.85 ? " fhud__edge--hard" : ""}`}
-              style={{ opacity: 0.35 + Math.min(1, edgeWarn) * 0.65 }}
-            >
-              {edgeWarn > 0.85 ? "RETORNE" : "LIMITE DO MAPA"}
-            </div>
-          ) : null}
+      {/* Faixa de alertas acima da mira: só o mais urgente. */}
+      {alert ? (
+        <div className="fhud__alerts" key={alert.key}>
+          <div
+            className={alert.cls}
+            style={alert.opacity != null ? { opacity: alert.opacity } : undefined}
+          >
+            {alert.text}
+          </div>
         </div>
       ) : null}
+      {alert?.crit ? <div className="fhud__vignette" /> : null}
 
       {jet && cpLive ? (
         <MissionRadar
@@ -1575,6 +1667,8 @@ export function FlightHud({
         <WeaponBox
           w={weapon}
           missiles={missilesReady ?? 0}
+          missilesMax={missilesMax}
+          missileRearm={missileRearm}
           low={!!(adLive || atLive)}
           flaresReady={flaresReady}
           flaresMax={flaresMax}

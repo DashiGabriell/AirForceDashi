@@ -131,6 +131,23 @@ export class MissileSystem {
     return { ...this.profile };
   }
 
+  /** Mísseis do perfil equipado (trilhos). */
+  get maxReady(): number {
+    return this.profile.maxReady;
+  }
+
+  /**
+   * 0..1 do próximo míssil a voltar ao trilho (1 = nada recarregando).
+   * Usa o slot com menos tempo restante.
+   */
+  rearmProgress(): number {
+    if (this.ready >= this.profile.maxReady) return 1;
+    let left = Infinity;
+    for (const cd of this.cds) if (cd > 0 && cd < left) left = cd;
+    if (!Number.isFinite(left) || this.profile.rearm <= 0) return 1;
+    return Math.min(1, Math.max(0, 1 - left / this.profile.rearm));
+  }
+
   tryFire(
     origin: { x: number; y: number; z: number },
     dir: { x: number; y: number; z: number },
