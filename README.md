@@ -1,306 +1,238 @@
-# Air Force Dashi
-
 <p align="center">
-  <img src="docs/images/brand-emblem.png" width="280" alt="Air Force Dashi — emblema" />
+  <img src="docs/images/readme/hero.png" width="100%" alt="Air Force Dashi — arcade de voo no navegador" />
 </p>
 
 <p align="center">
-  <strong>Arcade de voo no navegador</strong> — frota multi-jet,<br/>
-  mapa Pacific Islands, hubs de produto e missões curtas.
+  <a href="#tecnologia"><img src="https://img.shields.io/badge/Three.js-0.182-0b0c0e?style=for-the-badge&logo=threedotjs&logoColor=white" alt="Three.js" /></a>
+  <a href="#tecnologia"><img src="https://img.shields.io/badge/React-19-0b0c0e?style=for-the-badge&logo=react&logoColor=61dafb" alt="React 19" /></a>
+  <a href="#tecnologia"><img src="https://img.shields.io/badge/TypeScript-strict-0b0c0e?style=for-the-badge&logo=typescript&logoColor=3178c6" alt="TypeScript" /></a>
+  <a href="#rodar-local"><img src="https://img.shields.io/badge/Node-%E2%89%A520-0b0c0e?style=for-the-badge&logo=nodedotjs&logoColor=5fa04e" alt="Node ≥ 20" /></a>
+  <a href="#licença"><img src="https://img.shields.io/badge/license-MIT-d11e24?style=for-the-badge" alt="MIT" /></a>
 </p>
 
 <p align="center">
-  <img src="docs/images/hero-f22.png" width="520" alt="F-22 pixel art — title art" />
+  <b><a href="#o-jogo">O jogo</a></b> &nbsp;·&nbsp;
+  <b><a href="#em-voo">Em voo</a></b> &nbsp;·&nbsp;
+  <b><a href="#hubs-do-piloto">Hubs</a></b> &nbsp;·&nbsp;
+  <b><a href="#modos-de-jogo">Modos</a></b> &nbsp;·&nbsp;
+  <b><a href="#controles">Controles</a></b> &nbsp;·&nbsp;
+  <b><a href="#tecnologia">Tecnologia</a></b> &nbsp;·&nbsp;
+  <b><a href="#rodar-local">Rodar local</a></b>
+</p>
+
+<br/>
+
+<a id="o-jogo"></a>
+<img src="docs/images/readme/sec-01-o-jogo.png" width="100%" alt="01 · O jogo" />
+
+**Air Force Dashi** é um arcade de voo com cara de produto: sessões curtas no navegador, voo caprichado e um meta-game completo — Hangar, Carreira, Loja e combate **Time vs Time** online.
+
+| | |
+|---|---|
+| ✈️ **Frota de caças** | F-22, F-35, Su-57, F-15, Rafale, Gripen e mais — loadout ar-ar / ar-solo, skins e emblemas |
+| 🎯 **6 modos** | Checkpoint, Anti-Drone, Tiro ao Alvo, Ataque, Team vs Team e Voo Livre |
+| 🗺️ **3 mapas** | Pacific Islands (16×16 km), Arena e Metropolitan (em construção) |
+| 🖥️ **HUD tático** | Fitas de velocidade/altitude, radar, trava A/A·A/G, RWR e mapa tático na pausa |
+| 🎥 **3 câmeras** | Perseguição, traseira e **cabine** com glass cockpit de 3 MFDs |
+| 🌐 **Multiplayer** | Servidor autoritativo com predição no cliente, abates, respawn e placar |
+| 💎 **Sem pay-to-win** | Créditos se ganham jogando; a Loja vende só cosméticos |
+| ⚙️ **Gráficos Low → Ultra** | Resolução interna adaptativa e densidade de efeitos por qualidade |
+
+<br/>
+
+<a id="em-voo"></a>
+<img src="docs/images/readme/sec-02-em-voo.png" width="100%" alt="02 · Em voo" />
+
+<p align="center">
+  <img src="docs/images/readme/shot-hud.jpg" width="100%" alt="Em voo — HUD tático no Checkpoint" />
 </p>
 
 <p align="center">
-  <a href="#stack"><img src="https://img.shields.io/badge/Three.js-0.182-black?logo=threedotjs&logoColor=white" alt="Three.js" /></a>
-  <a href="#stack"><img src="https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=black" alt="React 19" /></a>
-  <a href="#como-rodar"><img src="https://img.shields.io/badge/Node-%E2%89%A520-339933?logo=nodedotjs&logoColor=white" alt="Node ≥ 20" /></a>
-  <a href="#configurações"><img src="https://img.shields.io/badge/graphics-Low→Ultra-informational" alt="Quality Low–Ultra" /></a>
-  <a href="#licença"><img src="https://img.shields.io/badge/license-MIT-grey" alt="MIT" /></a>
+  <img src="docs/images/readme/shot-cockpit.jpg" width="49%" alt="Cabine — glass cockpit com 3 MFDs" />
+  <img src="docs/images/readme/shot-briefing.jpg" width="49%" alt="Briefing do modo ao iniciar a partida" />
 </p>
-
----
-
-## Sobre
-
-**Air Force Dashi** é um *flying toy* arcade com casca de produto web: sessões curtas no browser, sensação de voo caprichada e meta-game (Credits, Hangar, Operações, Loja).
-
-O cliente de produção é **Vite + React + Three.js**. A API **Hono** valida economia; **Supabase** persiste progresso quando configurado.
-
-### Destaques
-
-- **Hubs de produto** no visual `reestilo` (menu, pré-partida, hangar, carreira, loja, perfil, config, lobby)
-- **Modos:** CheckPoint, Anti-Drone, Attack, Tiro ao alvo e Vôo Livre
-- **Frota** com loadout AA/AG, skins, emblemas e preview 3D no Hangar
-- Mapa **Pacific Islands** (16×16 km) com tacmap, NAV e PDIs
-- Mundo com heightmap, vegetação, água ciano, céu/nuvens e horizonte radial
-- Portões de CheckPoint metálicos com anel neon (ciano → vermelho)
-- HUD estilo F-22 (tapes, radar, lock A/A·A/G) + pause com tacmap
-- Mísseis com VFX (Quarks), explosões escalonadas por qualidade
-- Áudio de cockpit + SFX/theme de UI
-- Economia **sem pay-to-win** — Credits por jogar; cosméticos premium separados
-- Qualidade gráfica **Low / Med / High / Ultra** (resolução interna + densidade de FX)
-
----
-
-## Capturas
-
-### Vôo Livre
-
-Chase cam sobre relevo e horizonte aberto.
-
-![Vôo Livre — chase cam](docs/images/screenshot-voo-livre.png)
-
-### Oceano
-
-Baixa altitude sobre o mar (textura ciano, disco sem borda quadrada).
-
-![Vôo sobre o oceano](docs/images/screenshot-oceano.png)
-
-### CheckPoint
-
-Anel / portão neon do curso aéreo.
-
-![CheckPoint — portão neon](docs/images/screenshot-checkpoint.png)
 
 <p align="center">
-  <img src="docs/images/preview-checkpoint-gate.png" width="420" alt="Preview do portão de checkpoint" />
-  &nbsp;
-  <img src="docs/images/preview-checkpoint-sheet.png" width="520" alt="Sheet do asset de checkpoint" />
+  <img src="docs/images/readme/shot-pausa.jpg" width="100%" alt="Pausa — mapa tático e configurações" />
 </p>
 
-### Pause · Tacmap
+<br/>
 
-Pause com TACMAP Pacific Islands e menu Retomar / Config.
+<a id="hubs-do-piloto"></a>
+<img src="docs/images/readme/sec-03-hubs-do-piloto.png" width="100%" alt="03 · Hubs do piloto" />
 
-![Pause com tacmap](docs/images/screenshot-pause-tacmap.png)
+<p align="center">
+  <img src="docs/images/readme/shot-menu.jpg" width="100%" alt="Menu principal" />
+</p>
 
-### Tacmap expandido
+<p align="center">
+  <img src="docs/images/readme/shot-premission.jpg" width="49%" alt="Pré-partida — modo, cenário e aeronave" />
+  <img src="docs/images/readme/shot-hangar.jpg" width="49%" alt="Hangar — frota e loadout" />
+</p>
 
-Vista 16 km com legendas, zoom e marcações NAV / Base / PDI.
+<p align="center">
+  <img src="docs/images/readme/shot-carreira.jpg" width="49%" alt="Carreira — operações diárias e semanais" />
+  <img src="docs/images/readme/shot-loja.jpg" width="49%" alt="Loja — ofertas do dia" />
+</p>
 
-![Tacmap expandido](docs/images/screenshot-tacmap.png)
+| Hub | Papel |
+|-----|-------|
+| **Menu principal** | Identidade do piloto, operações do dia, prêmio diário e correio |
+| **Pré-partida** | Modo → cenário → aeronave → decolar |
+| **Hangar** | Frota, loadout, skins, emblemas e maestria |
+| **Carreira** | Operações diárias/semanais, patente, temporada, ranking e eventos |
+| **Loja** | Ofertas do dia, Créditos, Dashi Coins e Passe |
+| **Perfil · Config** | Callsign, avatar e medalhas · áudio, gráficos, mira e HUD |
+| **Lobby** | Salas Time vs Time com times, prontos e contagem |
 
-### Mapa Pacific Islands
+Fluxo: **Menu → Pré-partida → Briefing → Voo → Resultado**. Detalhes de UX em [`docs/telas-produto-v1.md`](docs/telas-produto-v1.md).
 
-Preview top-down do arquipélago.
+<br/>
 
-![Pacific Islands — preview](docs/images/preview-pacific-islands.png)
+<a id="modos-de-jogo"></a>
+<img src="docs/images/readme/sec-04-modos-de-jogo.png" width="100%" alt="04 · Modos de jogo" />
 
-### Title art
+<p align="center">
+  <img src="docs/images/readme/modes.jpg" width="100%" alt="Os 6 modos de jogo" />
+</p>
 
-Arte pixel do F-22 (bandeira de São Paulo na fuselagem).
+| Modo | Objetivo | Níveis |
+|------|----------|:------:|
+| **Checkpoint** | Atravesse os anéis na ordem antes do tempo zerar | 30 + circuito urbano |
+| **Anti-Drone** | Derrube ondas de Geran, Orlan e Lancet antes que vazem | 30 |
+| **Tiro ao Alvo** | Treino de mira com trava livre, obrigatória ou proibida | 30 |
+| **Ataque** | Destrua alvos no solo dentro do tempo | 10 |
+| **Team vs Team** | 4v4 online — primeiro a 10 abates ou mais abates em 10 min | — |
+| **Voo Livre** | Explore os mapas sem tempo nem ranking | — |
 
-![F-22 title art](docs/images/hero-f22.png)
+<br/>
 
----
+<a id="controles"></a>
+<img src="docs/images/readme/sec-05-controles.png" width="100%" alt="05 · Controles" />
 
-## Modos de jogo
+| Comando | Ação | | Comando | Ação |
+|---------|------|-|---------|------|
+| `W` `S` · `↑` `↓` | Arfagem | | `Clique` · `V` | Atirar |
+| `A` `D` · `←` `→` | Rolagem e curva | | `R` · roda do mouse | Trocar arma |
+| `Shift` · botão direito | Pós-combustor | | `X` | Flares |
+| `E` | Freio aerodinâmico | | `F` | Tonneau |
+| `Espaço` | Trocar câmera | | `C` | Olhar para trás |
+| `Q` + roda | Câmera de inspeção | | `Esc` | Pausa e mapa tático |
+| `M` | Som liga/desliga | | `Enter` | Decolar (no briefing) |
 
-| Modo | O que é |
-|------|---------|
-| **CheckPoint** | Curso de anéis/portões no ar; níveis desbloqueáveis; progresso local (+ sync API). |
-| **Anti-Drone** | Caça a alvos aéreos com locks e burst. |
-| **Attack** | Alvos no solo / destruição com colapso local. |
-| **Tiro ao alvo** | Prática com alvos e políticas de lock por nível. |
-| **Vôo Livre** | Explore sem missão — ilhas, oceano, bases. |
+<br/>
 
-Fluxo típico: **Main Menu → Pré-partida → Gameplay → Resultado**.
-
----
-
-## Controles (cliente web)
-
-| Input | Ação |
-|-------|------|
-| **W / S** · ↑ / ↓ | Subir / descer (pitch) |
-| **A / D** · ← / → | Bank + curva |
-| **LMB** ou **V** | Disparar |
-| **RMB** ou **Shift** | Afterburner (segurar) |
-| **F** | Barrel roll |
-| **Space** | Ciclar câmera (top → chase → rear → cockpit → free) |
-| **C** | Olhar para trás (segurar) |
-| **Q** | Inspeção (fora do FREE) / descer no FREE |
-| **E** · **PageUp** | Subir na câmera FREE |
-| **PageDown** | Descer na câmera FREE |
-| Mouse | Look / trim |
-| **Esc** | Pause |
-| **M** | Ligar/desligar som |
-
-No hub, o primeiro clique em qualquer controle **arma** o theme + SFX de UI (botão ♪ no topo).
-
----
-
-## Configurações
-
-| Opção | Valores |
-|-------|---------|
-| **Qualidade** | `low` · `medium` · `high` · **`ultra`** |
-| Áudio | Master / SFX |
-| Sensibilidade | Mouse |
-
-**Ultra** sobe a resolução interna (~720 px de altura) e a densidade de explosões/partículas/luzes. Aplica no **próximo voo**.
-
----
-
-## Stack
+<a id="tecnologia"></a>
+<img src="docs/images/readme/sec-06-tecnologia.png" width="100%" alt="06 · Tecnologia" />
 
 | Camada | Tecnologia |
 |--------|------------|
-| Cliente | Vite 6 · React 19 · Three.js · TypeScript |
-| Simulação | `@afd/game-core` (sem WebGL) |
-| Render | `@afd/game-render` (cena de voo, preview do hangar, FX) |
-| Economia | `@afd/economy` + DTOs em `@afd/shared-types` |
-| API | Hono em `apps/api` (`http://localhost:8787`) |
-| Persistência | Supabase (opcional; service role só no server) |
-| Ensaio visual | `reestilo/` (HTML/CSS/JS + áudio de referência) |
+| **Cliente** | Vite 6 · React 19 · Three.js 0.182 · TypeScript |
+| **Simulação** | `@afd/game-core` — voo, missões, IA e progresso, sem WebGL |
+| **Render** | `@afd/game-render` — cena de voo, preview do hangar, VFX |
+| **Multiplayer** | `apps/game-server` (WebSocket autoritativo) + `@afd/net-protocol` |
+| **Economia** | `@afd/economy` + DTOs em `@afd/shared-types` |
+| **API** | Hono em `apps/api` |
+| **Persistência** | Supabase (opcional — service role só no servidor) |
 
-Roteiro da migração e budgets: [`docs/migracao-threejs-v1.md`](docs/migracao-threejs-v1.md).
+```
+AirForceDashi/
+├── apps/
+│   ├── web/            # Cliente Vite + React + Three
+│   ├── api/            # Hono — carteira, recompensas, loja, persistência
+│   └── game-server/    # Servidor TvT (salas, combate, placar)
+├── packages/
+│   ├── game-core/      # Simulação, missões, frota, IA
+│   ├── game-render/    # Cena de voo, hangar, efeitos
+│   ├── economy/        # Regras de economia e LiveOps
+│   ├── net-protocol/   # Mensagens cliente ↔ servidor
+│   └── shared-types/   # Enums, DTOs e budgets
+├── supabase/           # Migrations (public.afd_*)
+├── reestilo/           # Ensaio visual + áudio de UI
+├── tools/              # Bundle, migrations, harness
+└── docs/               # Economia, telas, multiplayer, VFX…
+```
 
----
+<br/>
 
-## Como rodar
+<a id="rodar-local"></a>
+<img src="docs/images/readme/sec-07-rodar-local.png" width="100%" alt="07 · Rodar local" />
 
-Requisitos: **Node ≥ 20**, Windows/macOS/Linux, browser moderno (Chrome recomendado).
+Requisitos: **Node ≥ 20** e um navegador moderno (Chrome recomendado).
 
 ```bash
 git clone https://github.com/DashiGabriell/AirForceDashi.git
 cd AirForceDashi
 npm install
+cp .env.example .env   # opcional: chaves do Supabase
 ```
-
-### Variáveis de ambiente
-
-Copie o exemplo e preencha as chaves (nunca exponha `SERVICE_ROLE` no Vite):
 
 ```bash
-cp .env.example .env
+npm run api           # API Hono       · http://localhost:8787
+npm run dev           # Cliente Vite   · http://localhost:5173 (proxy → API)
+npm run game-server   # Servidor TvT   · ws://localhost:2567
 ```
+
+Suba **api** e **dev** juntos para carteira, recompensas e sincronização. O **game-server** só é preciso para o Team vs Team. Sem Supabase o jogo roda com progresso local e a API guarda a economia em memória.
+
+<details>
+<summary><b>Variáveis de ambiente</b></summary>
 
 | Variável | Onde | Uso |
 |----------|------|-----|
 | `VITE_SUPABASE_URL` | cliente | URL do projeto |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | cliente | anon / publishable |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | cliente | chave pública (anon) |
+| `VITE_API_URL` | cliente | API fora do proxy local (opcional) |
+| `VITE_GAME_SERVER_URL` | cliente | servidor TvT (padrão `ws://localhost:2567`) |
 | `SUPABASE_URL` | API | URL do projeto |
-| `SUPABASE_SERVICE_ROLE_KEY` | API | persistência server-side |
-| `SUPABASE_TOKEN` | tools | bootstrap Management API (opcional) |
+| `SUPABASE_SERVICE_ROLE_KEY` | API | persistência no servidor — nunca no Vite |
 
-Sem Supabase, o jogo roda com **progresso local**; a API continua servindo economia in-memory.
+</details>
 
-### Scripts
+<details>
+<summary><b>Scripts</b></summary>
 
 ```bash
-npm run api      # Hono · http://localhost:8787
-npm run dev      # Vite · http://localhost:5173 (proxy → api)
-npm run build
+npm run build       # build do cliente
 npm run preview
-npm run typecheck
-npm run test
-npm run budget   # gate de tamanho do JS em apps/web/dist
+npm run typecheck   # todos os pacotes
+npm run test        # game-core, economy, api, net-protocol, game-render, game-server
+npm run budget      # gate de tamanho do JS em apps/web/dist
 ```
 
-Suba **api** e **dev** em paralelo para wallet, grants e sync.
+</details>
 
-### Deploy (Vercel · single-player)
+<details>
+<summary><b>Deploy</b></summary>
 
-Um projeto Vercel no root do monorepo:
+- **Cliente + API (Vercel):** projeto no root do monorepo, `npm run build:vercel` → estático em `apps/web/dist` + função `api/[[...route]].js`. Configure `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY`.
+- **Servidor TvT (VPS):** veja [`docs/multiplayer-tvt-v1.md`](docs/multiplayer-tvt-v1.md).
+- **Supabase:** schema em [`supabase/migrations/`](supabase/migrations/) — veja [`supabase/README.md`](supabase/README.md).
 
-1. Importar o repo no [Vercel](https://vercel.com) (Root Directory = `.`).
-2. Env (Production + Preview): `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, opcional `CORS_ORIGIN` (domínio custom).
-3. Build: `npm run build:vercel` → static em `apps/web/dist` + function `api/[[...route]].js`.
-4. No browser, a economy fica em **mesmo domínio** `/api/*` (sem CORS extra).
+</details>
 
-Persistência real exige Supabase na API (senão a economy fica só em memória por instância serverless). Multiplayer ao vivo fica para uma VPS depois.
-
-### Supabase
-
-Schema versionado em [`supabase/migrations/`](supabase/migrations/) (`public.afd_*`). Ver [`supabase/README.md`](supabase/README.md).
-
-```bash
-npx supabase link --project-ref pkcupqxmeftiakpzdxls
-npx supabase db push
-# ou sem CLI:
-node tools/apply-afd-migration.mjs
-node tools/smoke-supabase-persist.mjs
-```
-
-### Tools úteis
-
-```bash
-node tools/bootstrap-supabase-env.mjs
-node tools/apply-afd-migration.mjs
-node tools/smoke-supabase-persist.mjs
-node tools/measure-bundle.mjs
-```
-
----
-
-## Estrutura do repositório
-
-```
-AirForceDashi/
-├── apps/
-│   ├── web/                 # Cliente Vite + React + Three
-│   └── api/                 # Hono — wallet / grants / loja / persist
-├── packages/
-│   ├── game-core/           # Simulação, missões, progresso, frota
-│   ├── game-render/         # Cena de voo, hangar preview, FX
-│   ├── economy/             # Schemas + service
-│   └── shared-types/        # Enums / DTOs / budgets
-├── supabase/                # config.toml + migrations (public.afd_*)
-├── reestilo/                # Ensaio visual + áudio de UI
-├── assets/                  # Mapas, modelos 3D, refs de arte
-├── tools/                   # Bundle, apply migrate, clouds, harness
-├── docs/                    # Economia, telas, migração, VFX…
-└── docs/images/             # Arte e capturas do README
-```
-
----
-
-## Hubs e produto
-
-| Hub | Papel |
-|-----|--------|
-| **Main Menu** | Identidade + CTA Jogar / Vôo Livre |
-| **Pré-partida** | Modo → aeronave → Play |
-| **Gameplay** + **Pause** | Voo, HUD, tacmap, objetivos |
-| **Resultado** | Score, Credits, XP, replay |
-| **Hangar** | Frota, skins, emblemas, efeitos, mastery, loadout |
-| **Carreira / Operações** | Dailies, weeklies, XP / patente |
-| **Loja** | Catálogo Credits (+ premium depois) |
-| **Perfil** | Callsign, medals, stats |
-| **Configurações** | Áudio, gráficos (incl. Ultra), sensibilidade |
-| **Lobby** | Stub TvT / matchmaking |
-
-Detalhes de UX: [`docs/telas-produto-v1.md`](docs/telas-produto-v1.md).  
-Moedas e anti-P2W: [`docs/economia-v1.md`](docs/economia-v1.md).
-
----
-
-## Documentação
+<details>
+<summary><b>Documentação</b></summary>
 
 | Doc | Domínio |
 |-----|---------|
-| [`docs/migracao-threejs-v1.md`](docs/migracao-threejs-v1.md) | Engine web, performance, fases |
 | [`docs/telas-produto-v1.md`](docs/telas-produto-v1.md) | Hubs e fluxos |
-| [`docs/economia-v1.md`](docs/economia-v1.md) | Credits, XP, loja, fases de backend |
-| [`docs/decisao-vfx-misseis-v1.md`](docs/decisao-vfx-misseis-v1.md) | Motor VFX de mísseis / explosões |
-| [`docs/destruicao-predios-v1.md`](docs/destruicao-predios-v1.md) | Colapso local (Attack) |
-| [`docs/cidade-cityjson-atlas-v1.md`](docs/cidade-cityjson-atlas-v1.md) | CityJSON → atlas de prédios |
-| [`docs/frota-glb-bake-todo-v1.md`](docs/frota-glb-bake-todo-v1.md) | Bake GLB por aeronave |
+| [`docs/economia-v1.md`](docs/economia-v1.md) | Créditos, XP, loja e backend |
+| [`docs/multiplayer-tvt-v1.md`](docs/multiplayer-tvt-v1.md) | Time vs Time e servidor |
+| [`docs/bots-ia-v1.md`](docs/bots-ia-v1.md) | IA dos bots |
+| [`docs/migracao-threejs-v1.md`](docs/migracao-threejs-v1.md) | Engine web e performance |
+| [`docs/decisao-vfx-misseis-v1.md`](docs/decisao-vfx-misseis-v1.md) | VFX de mísseis e explosões |
+| [`docs/destruicao-predios-v1.md`](docs/destruicao-predios-v1.md) | Colapso de prédios (Ataque) |
+| [`docs/mapa-03-arena-v1.md`](docs/mapa-03-arena-v1.md) | Mapa Arena |
+
+</details>
+
+<br/>
 
 ---
 
-## Créditos
-
-- Projeto: **DashiGabriell**
-- Cliente web: Three.js · React · Vite · Hono · Supabase
-- Fontes de produto: ensaio `reestilo` (tipografia e tokens do hub)
-
----
-
-## Licença
-
-Distribuído sob os termos da licença **MIT**. Veja [LICENSE](LICENSE).
+<p align="center">
+  <img src="docs/images/brand-emblem.png" width="88" alt="Air Force Dashi" /><br/>
+  <sub>Feito por <b>DashiGabriell</b> · Three.js · React · Vite · Hono · Supabase</sub><br/>
+  <sub><a id="licença"></a>Distribuído sob a licença <b>MIT</b> — veja <a href="LICENSE">LICENSE</a>.</sub>
+</p>
