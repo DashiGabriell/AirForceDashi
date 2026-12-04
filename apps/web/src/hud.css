@@ -1,0 +1,621 @@
+/* =====================================================================
+   HUD DE PARTIDA — camadas e zonas
+   · Camada de voo (verde, simbologia projetada): réguas, mira, DLZ, rumo.
+     Halo escuro para ler sobre céu claro, números maiores, fonte mono.
+   · Camada de jogo (painéis escuros, corte diagonal, acento vermelho):
+     objetivo/tempo no topo, radar no canto superior direito, armamento no
+     inferior direito, piloto no inferior esquerdo, alertas acima da mira.
+   Carregado depois de styles/reestilo-*: os seletores começam por .fhud
+   para ganhar das regras antigas de classe única.
+   ===================================================================== */
+
+.fhud {
+  --hud-g: #59ff73;
+  --hud-g-soft: #b8ffc4;
+  --hud-g-dim: rgba(89, 255, 115, 0.55);
+  --hud-halo: 0 0 2px rgba(0, 0, 0, 0.95), 0 0 6px rgba(0, 0, 0, 0.55);
+  --hud-panel: linear-gradient(180deg, rgba(16, 18, 21, 0.9), rgba(8, 9, 11, 0.82));
+  --hud-line: rgba(255, 255, 255, 0.1);
+  --hud-cut: 10px;
+  --hud-warn: #ffd93d;
+  --hud-bad: #ff4d40;
+  --hud-flare: #ffc14d;
+}
+
+/* Opacidade da Config (Gameplay → Opacidade do HUD). Alertas e moldura da
+   cabine ficam fora: aviso crítico nunca some. */
+.fhud > :not(.fhud__alerts):not(.cockpit) {
+  opacity: var(--hud-op, 1);
+}
+
+/* Tudo do HUD acima da moldura da cabine (.cockpit tem z-index 1). */
+.fhud .fhud__radar,
+.fhud .fhud__arm,
+.fhud .fhud__pilot,
+.fhud .fhud__tod,
+.fhud .fhud__hdg,
+.fhud .fhud__place,
+.fhud .fhud__cam,
+.fhud .fhud__msl,
+.fhud .fhud__flare {
+  z-index: 5;
+}
+
+/* —— Camada de voo ———————————————————————————————————————————————— */
+
+.fhud .fhud__aim,
+.fhud .fhud__dlz {
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9)) drop-shadow(0 0 3px rgba(0, 0, 0, 0.45));
+}
+
+.fhud .fhud__dlz {
+  top: max(28%, 230px);
+}
+
+.fhud .fhud__tape,
+.fhud .fhud__hdg,
+.fhud .fhud__place,
+.fhud .fhud__tod,
+.fhud .fhud__msl,
+.fhud .fhud__cam,
+.fhud .fhud__weapon {
+  font-family: var(--font-mono);
+  text-shadow: var(--hud-halo);
+}
+
+.fhud .fhud__label {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.9;
+  letter-spacing: 0.16em;
+}
+
+.fhud .fhud__unit {
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+.fhud .fhud__tape-rail {
+  border-color: var(--hud-g-dim);
+}
+
+.fhud .fhud__tape-tick {
+  opacity: 0.6;
+}
+
+.fhud .fhud__tape-tick.is-major {
+  opacity: 0.9;
+}
+
+.fhud .fhud__tape-tick.is-active {
+  opacity: 1;
+}
+
+.fhud .fhud__tape-tick-line {
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.85);
+}
+
+.fhud .fhud__tape-tick-num {
+  font-size: 11px;
+  opacity: 1;
+}
+
+.fhud .fhud__tape-box {
+  min-width: 68px;
+  padding: 5px 9px 6px;
+  border-width: 1.5px;
+  background: rgba(3, 7, 5, 0.62);
+}
+
+.fhud .fhud__value {
+  font-size: 27px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.fhud .fhud__tape--slim .fhud__value {
+  font-size: 24px;
+}
+
+.fhud .fhud__tape-meta {
+  gap: 3px;
+  font-size: 12px;
+  opacity: 0.95;
+}
+
+.fhud__ab-tag {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 1px 6px;
+  background: #ff8c1e;
+  color: #160b02;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-shadow: none;
+  clip-path: polygon(0 0, calc(100% - 5px) 0, 100% 100%, 0 100%);
+}
+
+.fhud .fhud__hdg {
+  top: 16px;
+  font-size: 14px;
+  letter-spacing: 0.14em;
+  color: var(--hud-g);
+}
+
+.fhud .fhud__pitch {
+  margin-left: 10px;
+  opacity: 0.8;
+}
+
+.fhud .fhud__place,
+.fhud--cockpit .fhud__place {
+  top: 42px;
+  bottom: auto;
+  font-size: 13px;
+  color: var(--hud-g-soft);
+}
+
+.fhud .fhud__tod {
+  top: 14px;
+  left: 16px;
+}
+
+.fhud .fhud__tod-clock {
+  font-size: 16px;
+}
+
+.fhud .fhud__tod-phase {
+  font-size: 11px;
+}
+
+/* Modo/estado da arma: sob a régua de velocidade, como no vidro de um caça
+   (no centro ficaria em cima do jato na câmera externa). */
+.fhud .fhud__weapon {
+  top: calc(36% + 190px);
+  right: auto;
+  bottom: auto;
+  left: 10%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+/* Régua cheia (voo livre) é mais alta que a régua fina das missões. */
+.fhud--mission .fhud__weapon {
+  top: calc(34% + 168px);
+}
+
+.fhud--cockpit .fhud__weapon {
+  top: calc(28% + 190px);
+}
+
+.fhud__weapon-mode {
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  color: var(--hud-g);
+  opacity: 0.85;
+}
+
+.fhud__weapon-st {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+}
+
+.fhud .fhud__msl,
+.fhud .fhud__flare {
+  font-size: 13px;
+  letter-spacing: 0.16em;
+}
+
+.fhud .fhud__flare {
+  color: var(--hud-flare);
+  text-shadow: var(--hud-halo);
+}
+
+/* Câmera sozinha só aparece na visão traseira (sem crachá do piloto). */
+.fhud .fhud__cam,
+.fhud .fhud__cam--mission {
+  top: auto;
+  right: auto;
+  bottom: 18px;
+  left: 16px;
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  color: var(--hud-g-soft);
+}
+
+/* —— Camada de jogo: zona do topo ————————————————————————————————— */
+
+.fhud__top {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  z-index: 5;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  /* backwards: no fim volta a valer a opacidade da Config. */
+  animation: fhud-drop 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+.fhud .fhud__top .fhud__strip {
+  position: relative;
+  inset: auto;
+  height: auto;
+  min-width: 300px;
+  padding: 9px 28px 11px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: var(--hud-panel);
+  border: 1px solid var(--hud-line);
+  border-top: 2px solid var(--c-red);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - var(--hud-cut)),
+    calc(100% - var(--hud-cut)) 100%,
+    var(--hud-cut) 100%,
+    0 calc(100% - var(--hud-cut))
+  );
+  text-shadow: none;
+}
+
+.fhud .fhud__top .fhud__strip-meta {
+  position: static;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  color: #ff5a4f;
+  line-height: 1;
+}
+
+.fhud .fhud__top .fhud__strip-primary {
+  gap: 6px;
+}
+
+.fhud .fhud__top .fhud__strip-title {
+  font-family: var(--font-display);
+  font-size: 30px;
+  letter-spacing: 0.06em;
+  color: var(--c-white);
+  line-height: 1;
+}
+
+.fhud .fhud__top .fhud__score {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 0;
+}
+
+.fhud .fhud__top .fhud__score-label {
+  font-family: var(--font-ui);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+}
+
+.fhud .fhud__top .fhud__score-value {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.fhud .fhud__top .fhud__time {
+  position: relative;
+  top: auto;
+  right: auto;
+  width: 112px;
+  height: auto;
+  padding: 8px 0 9px;
+  gap: 4px;
+  background: var(--hud-panel);
+  border: 1px solid var(--hud-line);
+  border-top: 2px solid rgba(245, 245, 247, 0.6);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - var(--hud-cut)),
+    calc(100% - var(--hud-cut)) 100%,
+    0 100%
+  );
+}
+
+.fhud .fhud__top .fhud__time--urgent {
+  border-top-color: var(--c-red);
+}
+
+.fhud .fhud__top .fhud__time-label {
+  margin-left: 12px;
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+}
+
+.fhud .fhud__top .fhud__time-value {
+  font-size: 30px;
+  color: var(--c-white);
+}
+
+.fhud .fhud__top .fhud__time--urgent .fhud__time-value {
+  color: var(--c-red-hot, #f22e29);
+}
+
+.fhud .fhud__top .fhud__ad-stack {
+  position: relative;
+  right: auto;
+  bottom: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fhud .fhud__top .fhud__ad-stat {
+  align-items: baseline;
+  gap: 16px;
+  padding: 4px 10px;
+  background: var(--hud-panel);
+  border: 1px solid var(--hud-line);
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+}
+
+.fhud .fhud__top .fhud__ad-stat strong {
+  font-size: 14px;
+}
+
+.fhud .fhud__top .fhud__ad-stat.is-hot {
+  color: #ff5a4f;
+  border-color: rgba(255, 90, 79, 0.6);
+}
+
+/* —— Radar: canto superior direito ————————————————————————————————— */
+
+.fhud .fhud__radar {
+  top: 14px;
+  right: 14px;
+  bottom: auto;
+  width: 172px;
+  padding: 8px 10px 7px;
+  background: var(--hud-panel);
+  border: 1px solid var(--hud-line);
+  border-top: 2px solid var(--c-red);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - var(--hud-cut)),
+    calc(100% - var(--hud-cut)) 100%,
+    0 100%
+  );
+  text-shadow: none;
+}
+
+.fhud .fhud__radar-label {
+  font-size: 15px;
+  letter-spacing: 0.14em;
+  color: var(--c-white);
+}
+
+.fhud .fhud__radar-svg {
+  width: 136px;
+  height: 136px;
+  background: radial-gradient(circle, #1d2024 0%, #141619 70%);
+}
+
+.fhud .fhud__radar-footer {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.fhud .fhud__radar-sound {
+  color: var(--hud-warn);
+  opacity: 1;
+}
+
+/* —— Armamento: canto inferior direito ———————————————————————————— */
+
+.fhud .fhud__arm,
+.fhud .fhud__arm--low {
+  right: 14px;
+  bottom: 14px;
+  width: 204px;
+  padding: 8px 12px 9px;
+  background: var(--hud-panel);
+  border: 1px solid var(--hud-line);
+  border-left: 2px solid var(--c-red);
+  clip-path: polygon(var(--hud-cut) 0, 100% 0, 100% 100%, 0 100%, 0 var(--hud-cut));
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.fhud .fhud__arm-row {
+  padding: 2px 0 2px 12px;
+  letter-spacing: 0.16em;
+}
+
+.fhud .fhud__arm-row strong {
+  font-size: 17px;
+  color: var(--c-white);
+  font-variant-numeric: tabular-nums;
+}
+
+.fhud .fhud__arm-row.is-on strong {
+  color: var(--hud-g);
+}
+
+.fhud .fhud__arm-row.is-empty strong {
+  color: var(--hud-bad);
+}
+
+.fhud .fhud__arm-bar {
+  height: 3px;
+  margin: 3px 0 4px 12px;
+}
+
+.fhud .fhud__arm-meta {
+  padding-left: 12px;
+  font-size: 10px;
+  font-weight: 500;
+  animation: fhud-name 2.4s ease forwards;
+}
+
+.fhud .fhud__arm-row--flare {
+  margin-top: 5px;
+  padding-top: 6px;
+  border-top: 1px solid var(--hud-line);
+  color: var(--hud-flare);
+}
+
+.fhud .fhud__arm-row--flare strong {
+  color: var(--hud-flare);
+}
+
+.fhud .fhud__arm-row--flare.is-empty strong {
+  color: var(--hud-bad);
+}
+
+/* —— Piloto: canto inferior esquerdo ——————————————————————————————— */
+
+.fhud .fhud__pilot {
+  left: 14px;
+  bottom: 14px;
+  padding: 5px 16px 5px 5px;
+  background: var(--hud-panel);
+  border: 1px solid var(--hud-line);
+  border-left: 2px solid var(--c-red);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - var(--hud-cut)),
+    calc(100% - var(--hud-cut)) 100%,
+    0 100%
+  );
+  text-shadow: none;
+}
+
+.fhud .fhud__pilot-name {
+  font-family: var(--font-display);
+  font-size: 20px;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  color: var(--c-white);
+}
+
+.fhud .fhud__pilot-ac {
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--c-grey);
+}
+
+/* —— Alertas: faixa única acima da mira ——————————————————————————— */
+
+.fhud__alerts {
+  position: absolute;
+  top: 19%;
+  left: 50%;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.fhud .fhud__alerts > * {
+  position: static;
+  inset: auto;
+  transform: none;
+  padding: 4px 22px 3px;
+  background: rgba(10, 10, 12, 0.74);
+  border: 1px solid currentColor;
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%);
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  line-height: 1.1;
+  white-space: nowrap;
+  text-shadow: none;
+}
+
+/* Críticos: fundo vermelho cheio, texto branco. */
+.fhud .fhud__alerts > .fhud__warn--pullup,
+.fhud .fhud__alerts > .fhud__rwr--missile,
+.fhud .fhud__alerts > .fhud__obstacle--hard,
+.fhud .fhud__alerts > .fhud__edge--hard {
+  background: rgba(150, 14, 14, 0.85);
+  border-color: var(--hud-bad);
+  color: #fff;
+  font-size: 30px;
+}
+
+div.perf {
+  top: 72px;
+}
+
+@keyframes fhud-drop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -10px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@keyframes fhud-name {
+  0% {
+    opacity: 0;
+  }
+  10%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 900px) {
+  .fhud .fhud__radar {
+    transform: scale(0.8);
+    transform-origin: top right;
+  }
+
+  .fhud .fhud__top .fhud__strip {
+    min-width: 210px;
+    padding: 7px 16px 9px;
+  }
+
+  .fhud .fhud__top .fhud__strip-title {
+    font-size: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fhud__top,
+  .fhud .fhud__arm-meta {
+    animation: none;
+  }
+}

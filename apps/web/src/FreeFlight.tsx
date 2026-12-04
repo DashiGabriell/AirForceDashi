@@ -298,6 +298,7 @@ export function FreeFlight({
         aircraft={aircraft}
         avatarId={avatarId}
         soundOn={settings.masterVolume > 0.01}
+        hudOpacity={settings.hudOpacity}
         missilesReady={missilesReady}
         flaresReady={flaresReady}
         flaresMax={flaresMax}

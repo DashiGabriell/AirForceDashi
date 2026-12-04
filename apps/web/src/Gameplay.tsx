@@ -464,6 +464,7 @@ export function Gameplay({
         aircraft={sessionSeed.aircraft ?? progress.aircraft}
         avatarId={progress.avatarId}
         soundOn={progress.settings.masterVolume > 0.01}
+        hudOpacity={progress.settings.hudOpacity}
         missilesReady={missilesReady}
         flaresReady={flaresReady}
         flaresMax={flaresMax}

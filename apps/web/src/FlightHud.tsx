@@ -31,13 +31,14 @@ import type {
   TargetMarker,
   WeaponHudState,
 } from "@afd/game-render";
+import type { CSSProperties } from "react";
 import { CockpitOverlay } from "./CockpitOverlay";
 import { TargetMarkers } from "./net/TargetMarkers";
 
 const ALT_WARN_LABEL: Record<Exclude<AltWarnLevel, "none">, string> = {
-  caution: "ALT BAIXA",
+  caution: "ALTITUDE BAIXA",
   warning: "TERRENO",
-  pullup: "SUBA",
+  pullup: "SUBA · SUBA",
 };
 
 const RADAR_COAST = radarCoastPolys();
@@ -81,7 +82,16 @@ interface Props {
   edgeWarn?: number;
   /** Tower ahead by time to impact (Metropolitan). */
   obstacle?: "none" | "caution" | "warning";
+  /** Config → Gameplay → Opacidade do HUD (40–100). Alertas ficam sempre opacos. */
+  hudOpacity?: number;
 }
+
+const PLACE_KIND_LABEL: Record<PlaceOfInterest["kind"], string> = {
+  CITY: "CIDADE",
+  FARM: "FAZENDA",
+  AIRPORT: "AEROPORTO",
+  SUBURB: "SUBÚRBIO",
+};
 
 const PHASE_LABEL: Record<DayPhase, string> = {
   night: "NOITE",
@@ -104,9 +114,9 @@ const HUD_BAD = "#ff4d40";
 const HUD_DIM = "rgba(89, 255, 115, 0.45)";
 
 const CAM_LABEL: Record<Cam, string> = {
-  [Cam.CHASE]: "CHASE",
-  [Cam.COCKPIT]: "COCKPIT",
-  [Cam.REAR]: "REAR",
+  [Cam.CHASE]: "EXTERNA",
+  [Cam.COCKPIT]: "CABINE",
+  [Cam.REAR]: "TRASEIRA",
 };
 
 
@@ -152,7 +162,7 @@ function SpeedTape({
       }`}
     >
       <div className="fhud__tape-head">
-        <span className="fhud__label">SPD</span>
+        <span className="fhud__label">VEL</span>
         <span className="fhud__unit">KT</span>
       </div>
       <div className="fhud__tape-body">
@@ -183,11 +193,9 @@ function SpeedTape({
         </div>
       </div>
       <div className="fhud__tape-meta">
-        <span>M {mach.toFixed(2)}</span>
-        <span>
-          G {gStr}
-          {afterburner ? " · AB" : ""}
-        </span>
+        <span>MACH {mach.toFixed(2)}</span>
+        <span>G {gStr}</span>
+        {afterburner ? <span className="fhud__ab-tag">PÓS-COMB</span> : null}
       </div>
     </div>
   );
@@ -259,7 +267,7 @@ function AltTape({
           {vsArrow} {Math.abs(vs)}
         </span>
         <span className={altWarn !== "none" ? "is-hot" : undefined}>
-          AGL {agl}
+          SOLO {agl}
         </span>
       </div>
     </div>
@@ -333,7 +341,7 @@ function radarBlip(
 function TimeChip({
   timeLeft,
   timeLimit,
-  label = "TIME",
+  label = "TEMPO",
   hot = false,
 }: {
   timeLeft: number;
@@ -363,7 +371,7 @@ function CheckpointStrip({ cp }: { cp: CheckpointState }) {
   const done = clamp(cp.ringIndex, 0, total);
   return (
     <div className="fhud__strip">
-      <div className="fhud__strip-meta">CP · Lv {cp.level}</div>
+      <div className="fhud__strip-meta">NÍVEL {cp.level}</div>
       <div className="fhud__strip-primary">
         <div className="fhud__strip-title">CHECKPOINT</div>
         <div className="fhud__strip-ticks" aria-hidden>
@@ -383,12 +391,12 @@ function AntidroneStrip({ ad }: { ad: AntiDroneState }) {
   return (
     <div className="fhud__strip">
       <div className="fhud__strip-meta">
-        AD · WAVE {ad.level}
+        ONDA {ad.level}
       </div>
       <div className="fhud__strip-primary">
         <div className="fhud__strip-title">ANTI-DRONE</div>
         <div className="fhud__score">
-          <span className="fhud__score-label">SCORE</span>
+          <span className="fhud__score-label">PONTOS</span>
           <span className="fhud__score-value">
             {ad.kills.toLocaleString("pt-BR")}
           </span>
@@ -405,22 +413,22 @@ function AntidroneStack({
   ad: AntiDroneState;
   missilesReady: number;
 }) {
-  const ammoPct = Math.round((clamp(missilesReady, 0, 4) / 4) * 100);
   const streak = Math.max(0, ad.kills - ad.leaks);
   return (
     <div className="fhud__ad-stack">
       <div className="fhud__ad-stat">
-        <span>KILLS</span>
-        <strong>{ad.kills}</strong>
-      </div>
-      <div className="fhud__ad-stat">
-        <span>STREAK</span>
+        <span>SEQUÊNCIA</span>
         <strong>{streak}</strong>
       </div>
       <div className="fhud__ad-stat">
-        <span>AMMO</span>
-        <strong>{ammoPct}%</strong>
+        <span>ESCAPARAM</span>
+        <strong>{ad.leaks}</strong>
       </div>
+      {missilesReady <= 0 ? (
+        <div className="fhud__ad-stat is-hot">
+          <span>SEM MÍSSEIS</span>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -429,11 +437,11 @@ function AttackStrip({ at }: { at: AttackState }) {
   return (
     <div className="fhud__strip">
       <div className="fhud__strip-meta">
-        ATK {at.level} / {AT_LEVEL_COUNT}
+        NÍVEL {at.level} / {AT_LEVEL_COUNT}
       </div>
       <div className="fhud__strip-primary">
         <div className="fhud__strip-title">
-          TARGETS {at.destroyed} / {at.total}
+          ALVOS {at.destroyed} / {at.total}
         </div>
       </div>
     </div>
@@ -441,16 +449,16 @@ function AttackStrip({ at }: { at: AttackState }) {
 }
 
 const LOCK_POLICY_LABEL: Record<TargetPracticeState["lockPolicy"], string> = {
-  free: "LOCK FREE",
-  lock_required: "LOCK ONLY",
-  lock_forbidden: "NO LOCK",
+  free: "TRAVA LIVRE",
+  lock_required: "SÓ COM TRAVA",
+  lock_forbidden: "SEM TRAVA",
 };
 
 function TargetPracticeStrip({ tp }: { tp: TargetPracticeState }) {
   return (
     <div className="fhud__strip">
       <div className="fhud__strip-meta">
-        TP {tp.level} / {TP_LEVEL_COUNT} · {LOCK_POLICY_LABEL[tp.lockPolicy]}
+        NÍVEL {tp.level} / {TP_LEVEL_COUNT} · {LOCK_POLICY_LABEL[tp.lockPolicy]}
       </div>
       <div className="fhud__strip-primary">
         <div className="fhud__strip-title">
@@ -627,7 +635,7 @@ function MissionRadar({
       <div className="fhud__radar-footer">
         {readout ? (
           <span>
-            {navBlip ? "NAV " : "BRG "}
+            {navBlip ? "NAV " : "RUMO "}
             <span
               className={
                 navBlip
@@ -645,11 +653,9 @@ function MissionRadar({
             </span>
           </span>
         ) : (
-          <span>BRG —</span>
+          <span>RUMO —</span>
         )}
-        <span className="fhud__radar-sound">
-          SFX {soundOn ? "ON" : "OFF"}
-        </span>
+        {soundOn ? null : <span className="fhud__radar-sound">MUDO</span>}
       </div>
     </div>
   );
@@ -774,19 +780,19 @@ function AimOverlay({
   const gunSt = !weapon
     ? ""
     : weapon.ammo <= 0
-      ? "EMPTY"
+      ? "SEM MUNIÇÃO"
       : weapon.reticle && !weapon.reticle.inRange
-        ? "RANGE"
-        : "RDY";
+        ? "FORA DE ALCANCE"
+        : "PRONTO";
   const st = locked
-    ? "LOCK"
+    ? "TRAVADO"
     : acquiring
-      ? "ACQ"
+      ? "TRAVANDO"
       : aim.inDlz
-        ? "RDY"
+        ? "PRONTO"
         : aim.ready
-          ? "WAIT"
-          : "SAFE";
+          ? "AGUARDE"
+          : "SEGURO";
   const stCol = locked
     ? lockBlinkOn
       ? HUD_BAD
@@ -800,15 +806,11 @@ function AimOverlay({
           : HUD_BAD;
   const modeLabel = gunMode
     ? weapon?.reticle?.lead
-      ? "GUN LCOS"
-      : "GUN"
-    : locked || acquiring
-      ? aim.lock.kind === "aa"
-        ? "A/A LOCK"
-        : "A/G LOCK"
-      : aim.lock.kind === "aa"
-        ? "A/A BORE"
-        : "A/G CCIP";
+      ? "CANHÃO · CÁLCULO"
+      : "CANHÃO"
+    : aim.lock.kind === "aa"
+      ? "AR-AR"
+      : "AR-SOLO";
   const lockCol = locked
     ? lockBlinkOn
       ? HUD_BAD
@@ -1106,26 +1108,32 @@ function AimOverlay({
             fill={col}
           />
           <text x={dlzX - 6} y={dlzTop - 2} fill={HUD_DIM} fontSize={9}>
-            DLZ
+            ZONA
           </text>
           <text x={dlzX + 10} y={yOf(DLZ_RAERO) + 3} fill={HUD_DIM} fontSize={8}>
-            RA
+            MÁX
           </text>
           <text x={dlzX + 10} y={yOf(DLZ_RMIN) + 3} fill={HUD_DIM} fontSize={8}>
-            RM
+            MÍN
           </text>
         </svg>
       ) : null}
 
       {showStatus ? (
         <div className="fhud__weapon">
-          <div>{modeLabel}</div>
+          <span className="fhud__weapon-mode">{modeLabel}</span>
           {gunMode && weapon ? (
-            <div style={{ color: weapon.ammo > 0 ? HUD : HUD_BAD }}>
-              {`GUN ${weapon.ammo}  ${gunSt}`}
-            </div>
+            <span
+              className="fhud__weapon-st"
+              style={{ color: weapon.ammo > 0 ? (gunSt === "PRONTO" ? HUD : HUD_WARN) : HUD_BAD }}
+            >
+              {gunSt}
+            </span>
           ) : (
-            <div style={{ color: stCol }}>{`MSL ${missilesReady}  ${st}`}</div>
+            <span className="fhud__weapon-st" style={{ color: stCol }}>
+              {/* Sem cartão de armas, a contagem de mísseis fica aqui. */}
+              {weapon ? st : `${st} · ${missilesReady} MÍSSEIS`}
+            </span>
           )}
         </div>
       ) : null}
@@ -1182,17 +1190,26 @@ function GunReticle({
   );
 }
 
-/** Selected weapon box (MSL / GUN) right above the radar. */
+/** Nome completo da arma só aparece logo após trocar (ms). */
+const ARM_NAME_MS = 2400;
+
+/** Cartão de armamento (canto inferior direito): mísseis, canhão e flares. */
 function WeaponBox({
   w,
   missiles,
   low,
+  flaresReady = 0,
+  flaresMax = 0,
 }: {
   w: WeaponHudState;
   missiles: number;
   low: boolean;
+  flaresReady?: number;
+  flaresMax?: number;
 }) {
-  const flash = performance.now() - w.switchedAt < 450;
+  const sinceSwitch = performance.now() - w.switchedAt;
+  const flash = sinceSwitch < 450;
+  const showName = sinceSwitch < ARM_NAME_MS;
   const gunSel = w.selected === "gun";
   const pct = w.magazine > 0 ? clamp(w.ammo / w.magazine, 0, 1) : 0;
   const gunReady = w.hasGun && w.gunEnabled;
@@ -1201,19 +1218,19 @@ function WeaponBox({
       className={`fhud__arm${low ? " fhud__arm--low" : ""}${flash ? " fhud__arm--flash" : ""}`}
     >
       <div className={`fhud__arm-row${gunSel ? "" : " is-on"}`}>
-        <span>MSL</span>
+        <span>MÍSSEIS</span>
         <strong>{missiles}</strong>
       </div>
       {gunReady ? (
         <div
           className={`fhud__arm-row${gunSel ? " is-on" : ""}${w.ammo <= 0 ? " is-empty" : ""}`}
         >
-          <span>GUN</span>
+          <span>CANHÃO</span>
           <strong>{w.ammo}</strong>
         </div>
       ) : (
         <div className="fhud__arm-row is-off">
-          <span>{w.hasGun ? "GUN · INATIVO" : "SEM CANHÃO"}</span>
+          <span>{w.hasGun ? "CANHÃO · INATIVO" : "SEM CANHÃO"}</span>
         </div>
       )}
       {gunReady ? (
@@ -1221,9 +1238,11 @@ function WeaponBox({
           <div className="fhud__arm-bar">
             <i style={{ width: `${(pct * 100).toFixed(1)}%` }} />
           </div>
-          <div className="fhud__arm-meta">
-            {w.gunName} · {w.ammoName}
-          </div>
+          {showName ? (
+            <div className="fhud__arm-meta">
+              {w.gunName} · {w.ammoName}
+            </div>
+          ) : null}
           {w.rearm > 0 && w.ammo < w.magazine ? (
             <div className="fhud__arm-rearm">
               {w.rearm >= 1 ? "REMUNICIANDO" : "REMUNICIAR"}
@@ -1231,6 +1250,16 @@ function WeaponBox({
             </div>
           ) : null}
         </>
+      ) : null}
+      {flaresMax > 0 ? (
+        <div
+          className={`fhud__arm-row fhud__arm-row--flare${flaresReady <= 0 ? " is-empty" : ""}`}
+        >
+          <span>FLARES</span>
+          <strong>
+            {flaresReady}/{flaresMax}
+          </strong>
+        </div>
       ) : null}
     </div>
   );
@@ -1246,14 +1275,14 @@ function FlareChip({
   if (max <= 0) return null;
   return (
     <div className="fhud__flare">
-      FLR {ready}/{max}
+      FLARES {ready}/{max}
     </div>
   );
 }
 
 const RWR_LABEL: Record<Exclude<RwrLevel, "none">, string> = {
-  lock: "LOCK",
-  missile: "MISSILE",
+  lock: "TRAVA INIMIGA",
+  missile: "MÍSSIL A CAMINHO",
 };
 
 function RwrChip({ level }: { level: RwrLevel }) {
@@ -1270,7 +1299,6 @@ function PilotBadge({
   view,
   inspecting = false,
   antidrone,
-  missilesReady,
 }: {
   callsign: string;
   aircraft: Aircraft;
@@ -1278,13 +1306,13 @@ function PilotBadge({
   view: Cam;
   inspecting?: boolean;
   antidrone?: AntiDroneState | null;
-  missilesReady?: number;
 }) {
   const id = clampAvatarId(avatarId);
-  const camLabel = inspecting ? "INSPECT" : CAM_LABEL[view];
-  const acLine = antidrone
-    ? `${fleetEntry(aircraft).shortLabel} · LOCK ×${missilesReady ?? 0}`
-    : `${aircraftLabel(aircraft)} · ${camLabel}`;
+  const camLabel = inspecting ? "INSPEÇÃO" : `CÂMERA ${CAM_LABEL[view]}`;
+  // Mísseis ficam só no cartão de armas; no Anti-drone o nome curto abre espaço.
+  const acLine = `${
+    antidrone ? fleetEntry(aircraft).shortLabel : aircraftLabel(aircraft)
+  } · ${camLabel}`;
   return (
     <div className="fhud__pilot">
       <img
@@ -1332,6 +1360,7 @@ export function FlightHud({
   clockPhase,
   edgeWarn,
   obstacle,
+  hudOpacity,
 }: Props) {
   if (!telemetry || paused) return null;
 
@@ -1372,12 +1401,21 @@ export function FlightHud({
       : [];
 
   const cockpit = view === Cam.COCKPIT;
+  const armCard = !!weapon && !cpLive;
+  const hudOp = clamp(hudOpacity ?? 100, 40, 100) / 100;
+  const hasTop = !!(cpLive || adLive || atLive || tpLive);
+  const hasAlert =
+    rwrLevel !== "none" ||
+    telemetry.altWarn !== "none" ||
+    (!!obstacle && obstacle !== "none") ||
+    (edgeWarn != null && edgeWarn > 0.02);
 
   return (
     <div
       className={`fhud${missionMode ? " fhud--mission" : ""}${
         adLive ? " fhud--ad" : ""
       }${cockpit ? " fhud--cockpit" : ""}`}
+      style={{ "--hud-op": String(hudOp) } as CSSProperties}
       aria-hidden
     >
       {cockpit ? (
@@ -1386,25 +1424,35 @@ export function FlightHud({
           aircraftLabel={aircraftLabel(aircraft)}
         />
       ) : null}
-      {cpLive ? <CheckpointStrip cp={checkpoint} /> : null}
-      {adLive ? <AntidroneStrip ad={antidrone} /> : null}
-      {atLive ? <AttackStrip at={attack} /> : null}
-      {tpLive ? <TargetPracticeStrip tp={targetPractice} /> : null}
 
-      {cpLive && checkpoint.timeLimit > 0 ? (
-        <TimeChip timeLeft={checkpoint.timeLeft} timeLimit={checkpoint.timeLimit} />
-      ) : null}
-      {atLive && attack.timeLimit > 0 ? (
-        <TimeChip timeLeft={attack.timeLeft} timeLimit={attack.timeLimit} />
-      ) : null}
-      {tpLive && targetPractice.timeLimit > 0 ? (
-        <TimeChip
-          timeLeft={targetPractice.timeLeft}
-          timeLimit={targetPractice.timeLimit}
-        />
+      {/* Zona do topo: objetivo + tempo (+ sequência no Anti-drone). */}
+      {hasTop ? (
+        <div className="fhud__top">
+          {cpLive ? <CheckpointStrip cp={checkpoint} /> : null}
+          {adLive ? <AntidroneStrip ad={antidrone} /> : null}
+          {atLive ? <AttackStrip at={attack} /> : null}
+          {tpLive ? <TargetPracticeStrip tp={targetPractice} /> : null}
+
+          {cpLive && checkpoint.timeLimit > 0 ? (
+            <TimeChip timeLeft={checkpoint.timeLeft} timeLimit={checkpoint.timeLimit} />
+          ) : null}
+          {atLive && attack.timeLimit > 0 ? (
+            <TimeChip timeLeft={attack.timeLeft} timeLimit={attack.timeLimit} />
+          ) : null}
+          {tpLive && targetPractice.timeLimit > 0 ? (
+            <TimeChip
+              timeLeft={targetPractice.timeLeft}
+              timeLimit={targetPractice.timeLimit}
+            />
+          ) : null}
+          {adLive ? (
+            <AntidroneStack ad={antidrone} missilesReady={missilesReady ?? 0} />
+          ) : null}
+        </div>
       ) : null}
 
-      {clockHour != null && clockPhase ? (
+      {/* Relógio do dia só no voo livre — numa missão é ruído. */}
+      {!missionMode && clockHour != null && clockPhase ? (
         <div className={`fhud__tod fhud__tod--${clockPhase}`}>
           <span className="fhud__tod-clock">{formatGameClock(clockHour)}</span>
           <span className="fhud__tod-phase">{PHASE_LABEL[clockPhase]}</span>
@@ -1440,48 +1488,56 @@ export function FlightHud({
 
       {!missionMode ? (
         <div className="fhud__hdg">
-          HDG {hdgStr}
-          <span className="fhud__pitch"> P {pitch}°</span>
+          RUMO {hdgStr}°
+          <span className="fhud__pitch"> ARF {Number(pitch) > 0 ? "+" : ""}{pitch}°</span>
         </div>
       ) : null}
 
-      <div className={`fhud__cam${missionMode ? " fhud__cam--mission" : ""}`}>
-        {inspecting ? "INSPECT" : CAM_LABEL[view]}
-      </div>
+      {/* A câmera já aparece no crachá do piloto; sozinha só na traseira. */}
+      {!showPilot ? (
+        <div className={`fhud__cam${missionMode ? " fhud__cam--mission" : ""}`}>
+          {inspecting ? "INSPEÇÃO" : `CÂMERA ${CAM_LABEL[view]}`}
+        </div>
+      ) : null}
 
       {!missionMode && place ? (
         <div className="fhud__place">
-          <span className="fhud__place-kind">{place.kind}</span>
+          <span className="fhud__place-kind">{PLACE_KIND_LABEL[place.kind] ?? place.kind}</span>
           {place.name}
         </div>
       ) : null}
 
-      {!missionMode && missilesReady != null && !aimHud ? (
-        <div className="fhud__msl">MSL {missilesReady}/4</div>
+      {!missionMode && missilesReady != null && !aimHud && !armCard ? (
+        <div className="fhud__msl">MÍSSEIS {missilesReady}/4</div>
       ) : null}
-      {flaresMax > 0 ? (
+      {flaresMax > 0 && !armCard ? (
         <FlareChip ready={flaresReady} max={flaresMax} />
       ) : null}
 
-      <RwrChip level={rwrLevel} />
-
-      {telemetry.afterburner ? <div className="fhud__ab">AB</div> : null}
-      {telemetry.altWarn !== "none" ? (
-        <div className={`fhud__warn fhud__warn--${telemetry.altWarn}`}>
-          {ALT_WARN_LABEL[telemetry.altWarn]}
-        </div>
-      ) : null}
-      {obstacle && obstacle !== "none" ? (
-        <div className={`fhud__obstacle${obstacle === "warning" ? " fhud__obstacle--hard" : ""}`}>
-          {obstacle === "warning" ? "OBSTÁCULO · DESVIE" : "OBSTÁCULO À FRENTE"}
-        </div>
-      ) : null}
-      {edgeWarn != null && edgeWarn > 0.02 ? (
-        <div
-          className={`fhud__edge${edgeWarn > 0.85 ? " fhud__edge--hard" : ""}`}
-          style={{ opacity: 0.35 + Math.min(1, edgeWarn) * 0.65 }}
-        >
-          {edgeWarn > 0.85 ? "RETORNE" : "LIMITE DO MAPA"}
+      {/* Faixa única de alertas, logo acima da mira. */}
+      {hasAlert ? (
+        <div className="fhud__alerts">
+          <RwrChip level={rwrLevel} />
+          {telemetry.altWarn !== "none" ? (
+            <div className={`fhud__warn fhud__warn--${telemetry.altWarn}`}>
+              {ALT_WARN_LABEL[telemetry.altWarn]}
+            </div>
+          ) : null}
+          {obstacle && obstacle !== "none" ? (
+            <div
+              className={`fhud__obstacle${obstacle === "warning" ? " fhud__obstacle--hard" : ""}`}
+            >
+              {obstacle === "warning" ? "OBSTÁCULO · DESVIE" : "OBSTÁCULO À FRENTE"}
+            </div>
+          ) : null}
+          {edgeWarn != null && edgeWarn > 0.02 ? (
+            <div
+              className={`fhud__edge${edgeWarn > 0.85 ? " fhud__edge--hard" : ""}`}
+              style={{ opacity: 0.35 + Math.min(1, edgeWarn) * 0.65 }}
+            >
+              {edgeWarn > 0.85 ? "RETORNE" : "LIMITE DO MAPA"}
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -1515,14 +1571,13 @@ export function FlightHud({
           install={radarCoast ? [] : RADAR_INSTALL}
         />
       ) : null}
-      {adLive ? (
-        <AntidroneStack ad={antidrone} missilesReady={missilesReady ?? 0} />
-      ) : null}
-      {weapon && !cpLive ? (
+      {armCard && weapon ? (
         <WeaponBox
           w={weapon}
           missiles={missilesReady ?? 0}
           low={!!(adLive || atLive)}
+          flaresReady={flaresReady}
+          flaresMax={flaresMax}
         />
       ) : null}
 
@@ -1534,7 +1589,6 @@ export function FlightHud({
           view={view}
           inspecting={inspecting}
           antidrone={adLive ? antidrone : null}
-          {...(missilesReady != null ? { missilesReady } : {})}
         />
       ) : null}
     </div>
