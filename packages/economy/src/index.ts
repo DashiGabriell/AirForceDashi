@@ -11,6 +11,7 @@ export * from "./events";
 export * from "./daily";
 export * from "./shop";
 export * from "./settings";
+export * from "./admin";
 export { EconomyStore, CURRENT_SEASON_ID } from "./store";
 export {
   EconomyService,

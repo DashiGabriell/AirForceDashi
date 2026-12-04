@@ -7,6 +7,7 @@
  * supabase/migrations/20261204120000_afd_liveops_catalog.sql). Sem banco, usa
  * DEFAULT_LIVEOPS_CATALOG abaixo, que espelha o seed da migration.
  */
+import type { DailyConfig } from "./daily";
 import type { EventDef } from "./events";
 import type { PassRewardDef } from "./monetization";
 import type { ShopOfferDef } from "./shop";
@@ -54,6 +55,8 @@ export interface LiveOpsCatalog {
   events: EventDef[];
   /** Ofertas agendadas da vitrine (o resto é sorteado por dia). */
   shopOffers: ShopOfferDef[];
+  /** Calendário de login e 1ª vitória editados no painel (ausente = padrão do código). */
+  daily?: DailyConfig;
 }
 
 /** Missão sorteada para um período (o que listOperations expõe). */
@@ -237,6 +240,7 @@ export function sanitizeCatalog(raw: {
   slots?: Partial<Record<OperationKind, number>>;
   events?: EventDef[];
   shopOffers?: ShopOfferDef[];
+  daily?: DailyConfig;
 }): { catalog: LiveOpsCatalog; rejected: string[] } {
   const rejected: string[] = [];
   const seasons = raw.seasons.filter((s) => {
@@ -271,6 +275,7 @@ export function sanitizeCatalog(raw: {
       slots: { ...d.slots, ...(raw.slots ?? {}) },
       events: raw.events ?? [],
       shopOffers: raw.shopOffers ?? [],
+      ...(raw.daily ? { daily: raw.daily } : {}),
     },
     rejected,
   };

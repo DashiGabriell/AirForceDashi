@@ -1,0 +1,116 @@
+/**
+ * Cliente das rotas /admin/* (painel de operações). Usa o mesmo token do jogo
+ * (localStorage afd_api_token_v1): quem abre o painel precisa estar logado no
+ * jogo com uma conta de admin.
+ */
+import type {
+  AdminOverview,
+  AdminPlayerRow,
+  AdminState,
+  AuditEntry,
+  Row,
+  ToggleEntity,
+} from "@afd/economy";
+import { ApiError, loadApiToken } from "../api/economyClient";
+
+export type { AdminOverview, AdminPlayerRow, AdminState, AuditEntry, Row, ToggleEntity };
+
+const API_BASE = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? "/api" : "");
+
+async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const token = loadApiToken();
+  if (!token) throw new ApiError("unauthorized", 401);
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: init.method ?? "GET",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
+    },
+    ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new ApiError(body.error ?? `http_${res.status}`, res.status);
+  }
+  return res.json() as Promise<T>;
+}
+
+export interface SavedResult {
+  ok: true;
+  row: Row;
+  state: AdminState;
+}
+
+export const opsApi = {
+  me: () => call<{ admin: true; playerId: string; callsign: string }>("/admin/me"),
+  state: () => call<AdminState>("/admin/state"),
+  overview: (days: number) => call<AdminOverview>(`/admin/overview?days=${days}`),
+  players: (q: string) => call<{ players: AdminPlayerRow[] }>(`/admin/players?q=${encodeURIComponent(q)}`),
+  audit: (limit = 100) => call<{ entries: AuditEntry[] }>(`/admin/audit?limit=${limit}`),
+  saveMission: (row: Row) => call<SavedResult>("/admin/missions", { method: "PUT", body: row }),
+  saveSeason: (row: Row) => call<SavedResult>("/admin/seasons", { method: "PUT", body: row }),
+  saveSettings: (row: Row) => call<SavedResult>("/admin/settings", { method: "PUT", body: row }),
+  saveEvent: (row: Row) => call<SavedResult>("/admin/events", { method: "PUT", body: row }),
+  saveShopOffer: (row: Row) => call<SavedResult>("/admin/shop-offers", { method: "PUT", body: row }),
+  sendMail: (row: Row) => call<SavedResult>("/admin/mail", { method: "POST", body: row }),
+  toggle: (entity: ToggleEntity, id: string, active: boolean) =>
+    call<SavedResult>("/admin/toggle", { method: "POST", body: { entity, id, active } }),
+};
+
+/** Nome legível do campo que o servidor recusou (`invalid:<campo>`). */
+const FIELD_LABEL: Record<string, string> = {
+  id: "Identificador",
+  kind: "Tipo",
+  title: "Título",
+  name: "Nome",
+  metric: "Métrica",
+  target: "Meta",
+  reward_credits: "Créditos",
+  reward_xp: "XP",
+  weight: "Peso",
+  modes: "Modos",
+  is_bonus: "Bônus (já existe um bônus ativo deste tipo)",
+  starts_at: "Início",
+  ends_at: "Fim",
+  expires_at: "Expira em",
+  levels: "Níveis",
+  xp_per_level: "XP por nível",
+  rewards: "Recompensas",
+  daily_slots: "Diárias sorteadas",
+  weekly_slots: "Semanais sorteadas",
+  login_calendar: "Calendário de login",
+  first_win_credits: "Créditos da 1ª vitória",
+  first_win_xp: "XP da 1ª vitória",
+  description: "Descrição",
+  credits_mult: "Multiplicador de créditos",
+  xp_mult: "Multiplicador de XP",
+  season_xp_mult: "Multiplicador de XP de temporada",
+  final_rewards: "Prêmio final",
+  final_title: "Título do prêmio final",
+  missions: "Missões do evento",
+  item_id: "Item",
+  discount_pct: "Desconto",
+  player_id: "Jogador (id não encontrado)",
+  body: "Mensagem",
+  row: "Dados (o banco recusou a linha)",
+};
+
+/** Campo inválido (para destacar no formulário) ou null. */
+export function invalidField(e: unknown): string | null {
+  return e instanceof ApiError && e.code.startsWith("invalid:") ? e.code.slice(8) : null;
+}
+
+export function opsErrorText(e: unknown): string {
+  if (e instanceof ApiError) {
+    const field = invalidField(e);
+    if (field) return `Confira o campo: ${FIELD_LABEL[field] ?? field}.`;
+    if (e.status === 401) return "Sessão expirada. Entre de novo no jogo.";
+    if (e.status === 403) return "Esta conta não tem acesso ao painel.";
+    if (e.code === "not_found") return "Item não encontrado (talvez já tenha sido removido).";
+    if (e.code === "invalid_body") return "Dados inválidos.";
+  }
+  if (e instanceof TypeError) return "Sem conexão com o servidor.";
+  return "Algo deu errado. Tente de novo.";
+}
+
+export { FIELD_LABEL };

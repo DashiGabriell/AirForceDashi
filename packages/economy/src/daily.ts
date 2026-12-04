@@ -25,6 +25,22 @@ export const LOGIN_CALENDAR: readonly MailReward[][] = [
 /** Pago junto da primeira partida vencida no dia (fora dos multiplicadores). */
 export const FIRST_WIN_BONUS = { credits: 150, xp: 100 } as const;
 
+/** Configuração editável pelo painel (afd_liveops_settings); ausente = os padrões acima. */
+export interface DailyConfig {
+  calendar: MailReward[][];
+  firstWin: { credits: number; xp: number };
+}
+
+export const DEFAULT_DAILY_CONFIG: DailyConfig = {
+  calendar: LOGIN_CALENDAR.map((day) => day.map((r) => ({ ...r }))),
+  firstWin: { ...FIRST_WIN_BONUS },
+};
+
+/** Casas do ciclo de login (o painel sempre edita as 7). */
+export const LOGIN_CYCLE_DAYS = 7;
+/** Teto do bônus da 1ª vitória (créditos e XP). */
+export const FIRST_WIN_CAP = 10_000;
+
 /** Trocas grátis de missão diária por dia. */
 export const FREE_REROLLS_PER_DAY = 1;
 

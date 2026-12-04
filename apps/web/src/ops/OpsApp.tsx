@@ -1,0 +1,230 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { opsApi, opsErrorText, type AdminState } from "./api";
+import { Overview } from "./Overview";
+import { Audit, Daily, Events, Mail, Missions, Players, Seasons, Shop, type Ctx } from "./Sections";
+import { Icon } from "./ui";
+import { ApiError } from "../api/economyClient";
+
+type Page = "overview" | "missions" | "seasons" | "events" | "shop" | "mail" | "daily" | "players" | "audit";
+
+const ICO: Record<Page, string> = {
+  overview: "M3 13h4v8H3zm7-6h4v14h-4zm7-4h4v18h-4z",
+  missions: "M12 2 3 6v6c0 5 3.8 9.4 9 10 5.2-.6 9-5 9-10V6zm-1.2 14.2-3.5-3.5 1.4-1.4 2.1 2.1 4.7-4.7 1.4 1.4z",
+  seasons: "M5 3h14v4l-4 4 4 4v6H5v-6l4-4-4-4zm2 2v1.2L11 10.2 15 6.2V5zm4 8.8-4 4V19h10v-1.2z",
+  events: "M12 2 9.2 8.6 2 9.3l5.5 4.7L5.8 21 12 17.3 18.2 21l-1.7-7 5.5-4.7-7.2-.7z",
+  shop: "M4 7h16l-1.5 12.5a2 2 0 0 1-2 1.5h-9a2 2 0 0 1-2-1.5zm4 0a4 4 0 0 1 8 0h-2a2 2 0 0 0-4 0z",
+  mail: "M3 5h18v14H3zm2 2v.5l7 4.5 7-4.5V7zm0 2.9V17h14V9.9l-7 4.5z",
+  daily: "M4 6.5h16v13H4zM4 10.5h16M8.5 4v4M15.5 4v4",
+  players: "M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm-8 9c0-4 3.6-7 8-7s8 3 8 7z",
+  audit: "M6 2h9l5 5v15H6zm8 1.5V8h4.5M9 12h8M9 15h8M9 18h5",
+};
+
+const NAV: { group: string; items: [Page, string][] }[] = [
+  { group: "Painel", items: [["overview", "Visão geral"]] },
+  {
+    group: "Conteúdo",
+    items: [
+      ["missions", "Missões"],
+      ["seasons", "Temporadas"],
+      ["events", "Eventos"],
+      ["daily", "Retorno diário"],
+    ],
+  },
+  {
+    group: "Jogadores",
+    items: [
+      ["shop", "Loja rotativa"],
+      ["mail", "Correio"],
+      ["players", "Jogadores"],
+    ],
+  },
+  { group: "Segurança", items: [["audit", "Auditoria"]] },
+];
+
+/** Página atual no hash (#missions): F5 e voltar do navegador mantêm a tela. */
+function pageFromHash(): Page {
+  const h = window.location.hash.replace("#", "") as Page;
+  return h in ICO ? h : "overview";
+}
+
+type Gate =
+  | { kind: "loading" }
+  | { kind: "ready"; me: { playerId: string; callsign: string }; state: AdminState }
+  | { kind: "denied"; reason: "login" | "forbidden" | "error"; text: string };
+
+export function OpsApp() {
+  const [gate, setGate] = useState<Gate>({ kind: "loading" });
+  const [page, setPage] = useState<Page>(pageFromHash);
+  const [toast, setToast] = useState<{ text: string; bad: boolean; n: number } | null>(null);
+  const [mailTo, setMailTo] = useState<{ playerId: string; callsign: string } | null>(null);
+  const toastTimer = useRef<number | undefined>(undefined);
+
+  const boot = useCallback(async () => {
+    setGate({ kind: "loading" });
+    try {
+      const me = await opsApi.me();
+      const state = await opsApi.state();
+      setGate({ kind: "ready", me, state });
+    } catch (e) {
+      const reason = e instanceof ApiError && e.status === 401 ? "login" : e instanceof ApiError && e.status === 403 ? "forbidden" : "error";
+      setGate({ kind: "denied", reason, text: opsErrorText(e) });
+    }
+  }, []);
+
+  useEffect(() => {
+    void boot();
+  }, [boot]);
+
+  useEffect(() => {
+    const onHash = () => setPage(pageFromHash());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+
+  const go = (p: Page) => {
+    if (p !== page) window.location.hash = p;
+    setPage(p);
+    window.scrollTo({ top: 0 });
+  };
+
+  if (gate.kind !== "ready") {
+    return (
+      <main className="ops-gate">
+        <div className="ops-gate__card">
+          <img src="/ui/logo.png" alt="" />
+          <span className="ops-kicker" style={{ display: "block", marginTop: 14 }}>
+            Air Force Dashi · operações
+          </span>
+          {gate.kind === "loading" ? (
+            <>
+              <h1 className="ops-title">Verificando acesso</h1>
+              <p className="ops-sub">Conferindo sua credencial no servidor…</p>
+              <div className="ops-spin" aria-label="Carregando" />
+            </>
+          ) : (
+            <>
+              <h1 className="ops-title">
+                {gate.reason === "login" ? "Entre no jogo" : gate.reason === "forbidden" ? "Acesso restrito" : "Sem conexão"}
+              </h1>
+              <p className="ops-sub">
+                {gate.reason === "login"
+                  ? "O painel usa a sua sessão do jogo. Entre com a conta de administrador e volte aqui."
+                  : gate.reason === "forbidden"
+                    ? "Esta conta não tem permissão de operador. Peça acesso a um administrador."
+                    : gate.text}
+              </p>
+              <div style={{ display: "flex", gap: 10, justifyContent: "center" }}>
+                <a className="ops-btn ops-btn--hot" href="/" style={{ textDecoration: "none" }}>
+                  Ir para o jogo
+                </a>
+                {gate.reason === "error" ? (
+                  <button type="button" className="ops-btn ops-btn--ghost" onClick={() => void boot()}>
+                    Tentar de novo
+                  </button>
+                ) : null}
+              </div>
+            </>
+          )}
+        </div>
+      </main>
+    );
+  }
+
+  const ctx: Ctx = {
+    state: gate.state,
+    setState: (state) => setGate((g) => (g.kind === "ready" ? { ...g, state } : g)),
+    toast: (text, bad = false) => {
+      window.clearTimeout(toastTimer.current);
+      setToast((t) => ({ text, bad, n: (t?.n ?? 0) + 1 }));
+      toastTimer.current = window.setTimeout(() => setToast(null), 3600);
+    },
+  };
+
+  const rows = gate.state.rows;
+  const counts: Partial<Record<Page, number>> = {
+    missions: rows.mission_pool.filter((m) => m.active !== false).length,
+    events: rows.events.filter((e) => e.active !== false && Date.parse(String(e.ends_at)) > Date.now()).length,
+    shop: rows.shop_offers.filter((o) => o.active !== false && Date.parse(String(o.ends_at)) > Date.now()).length,
+  };
+
+  return (
+    <div className="ops">
+      <aside className="ops-side">
+        <div className="ops-brand">
+          <img src="/ui/logo.png" alt="" />
+          <div>
+            <span className="ops-brand__name">Air Force Dashi</span>
+            <span className="ops-brand__sub">Painel de operações</span>
+          </div>
+        </div>
+        <nav className="ops-nav" aria-label="Seções">
+          {NAV.map((g) => (
+            <div key={g.group} style={{ display: "contents" }}>
+              <span className="ops-nav__group">{g.group}</span>
+              {g.items.map(([p, label]) => (
+                <button
+                  key={p}
+                  type="button"
+                  className={`ops-nav__item${page === p ? " is-on" : ""}`}
+                  aria-current={page === p ? "page" : undefined}
+                  onClick={() => go(p)}
+                >
+                  <Icon d={ICO[p]} />
+                  {label}
+                  {counts[p] ? <span className="ops-nav__count">{counts[p]}</span> : null}
+                </button>
+              ))}
+            </div>
+          ))}
+        </nav>
+        <div>
+          <div className="ops-me">
+            <span className="ops-me__dot" aria-hidden />
+            <div>
+              <span className="ops-me__name">{gate.me.callsign.toUpperCase()}</span>
+              <span className="ops-me__role">Operador</span>
+            </div>
+          </div>
+          <a className="ops-back" href="/" style={{ width: "100%" }}>
+            ‹ Voltar ao jogo
+          </a>
+        </div>
+      </aside>
+
+      <main className="ops-main" key={page}>
+        {page !== "overview" && page !== "players" && page !== "audit" ? (
+          <p className="ops-note">
+            Ao salvar, a mudança vale na hora para quem está neste servidor e em até 5 minutos para todos.
+          </p>
+        ) : null}
+        {page === "overview" ? <Overview state={gate.state} onGo={go} /> : null}
+        {page === "missions" ? <Missions ctx={ctx} /> : null}
+        {page === "seasons" ? <Seasons ctx={ctx} /> : null}
+        {page === "events" ? <Events ctx={ctx} /> : null}
+        {page === "shop" ? <Shop ctx={ctx} /> : null}
+        {page === "mail" ? <Mail ctx={ctx} composeTo={mailTo} onComposed={() => setMailTo(null)} /> : null}
+        {page === "daily" ? <Daily ctx={ctx} /> : null}
+        {page === "players" ? (
+          <Players
+            onMail={(p) => {
+              setMailTo(p);
+              go("mail");
+            }}
+          />
+        ) : null}
+        {page === "audit" ? <Audit /> : null}
+      </main>
+
+      {toast ? (
+        <div className={`ops-toast${toast.bad ? " ops-toast--bad" : ""}`} role="status" key={toast.n}>
+          <div>
+            <span className="ops-toast__kicker">{toast.bad ? "Não deu certo" : "Feito"}</span>
+            <span className="ops-toast__text">{toast.text}</span>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

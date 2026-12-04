@@ -1,8 +1,5 @@
 import type {
   LiveOpsCatalog,
-  MissionPoolEntry,
-  PassRewardDef,
-  SeasonDef,
   AircraftId,
   AircraftMasteryRow,
   LeaderboardEntry,
@@ -17,12 +14,10 @@ import type {
 import type { MailDef, PlayerMailState } from "@afd/economy";
 import {
   EconomyStore,
-  sanitizeCatalog,
+  catalogFromRows,
   sanitizeDailyState,
-  sanitizeEvents,
   sanitizeMail,
   sanitizeSettings,
-  sanitizeShopOffers,
 } from "@afd/economy";
 import type { AfdSupabase } from "./client";
 
@@ -517,89 +512,31 @@ export class SupabaseEconomyPersist {
       if (r.error) throw new Error(`load_liveops: ${r.error.message}`);
     }
 
-    const rewardsBySeason = new Map<string, PassRewardDef[]>();
-    for (const row of rewardsRes.data ?? []) {
-      const list = rewardsBySeason.get(row.season_id as string) ?? [];
-      list.push({
-        level: Number(row.level),
-        track: row.track as PassRewardDef["track"],
-        kind: row.kind as PassRewardDef["kind"],
-        ...(row.amount != null ? { amount: Number(row.amount) } : {}),
-        ...(row.item_id ? { itemId: row.item_id as string } : {}),
-        label: row.label as string,
-      });
-      rewardsBySeason.set(row.season_id as string, list);
-    }
-
-    const seasons: SeasonDef[] = (seasonsRes.data ?? []).map((row) => {
-      const rewards = rewardsBySeason.get(row.id as string);
-      return {
-        id: row.id as string,
-        name: row.name as string,
-        startsAt: new Date(row.starts_at as string).toISOString(),
-        endsAt: new Date(row.ends_at as string).toISOString(),
-        levels: Number(row.levels),
-        xpPerLevel: Number(row.xp_per_level),
-        ...(rewards ? { rewards } : {}),
-      };
-    });
-
-    const missionPool: MissionPoolEntry[] = (poolRes.data ?? []).map((row) => ({
-      id: row.id as string,
-      kind: row.kind as MissionPoolEntry["kind"],
-      title: row.title as string,
-      metric: row.metric as MissionPoolEntry["metric"],
-      target: Number(row.target),
-      rewardCredits: Number(row.reward_credits),
-      rewardXp: Number(row.reward_xp),
-      weight: Number(row.weight),
-      ...((row.modes as string[] | null)?.length
-        ? { modes: row.modes as MatchMode[] }
-        : {}),
-      ...(row.is_bonus ? { isBonus: true } : {}),
-      ...(row.starts_at ? { startsAt: new Date(row.starts_at as string).toISOString() } : {}),
-      ...(row.ends_at ? { endsAt: new Date(row.ends_at as string).toISOString() } : {}),
-    }));
-
-    // Eventos (20261204160000): sem as tabelas, catálogo sem eventos.
+    // Eventos (20261204160000) e vitrine (20261204180000): sem as tabelas, ficam vazios.
     const since = new Date(Date.now() - 86_400_000).toISOString();
-    const [eventsRes, eventMissionsRes] = await Promise.all([
+    const [eventsRes, eventMissionsRes, offersRes] = await Promise.all([
       this.db.from("afd_events").select("*").eq("active", true).gte("ends_at", since),
       this.db.from("afd_event_missions").select("*"),
+      this.db.from("afd_shop_offers").select("*").eq("active", true).gte("ends_at", new Date().toISOString()),
     ]);
-    let events: ReturnType<typeof sanitizeEvents> = { events: [], rejected: [] };
-    if (!isMissingTable(eventsRes.error) && !isMissingTable(eventMissionsRes.error)) {
+    const eventsOk = !isMissingTable(eventsRes.error) && !isMissingTable(eventMissionsRes.error);
+    if (eventsOk) {
       if (eventsRes.error) throw new Error(`load_events: ${eventsRes.error.message}`);
       if (eventMissionsRes.error) throw new Error(`load_event_missions: ${eventMissionsRes.error.message}`);
-      events = sanitizeEvents(eventsRes.data ?? [], eventMissionsRes.data ?? []);
     }
+    const offersOk = !isMissingTable(offersRes.error);
+    if (offersOk && offersRes.error) throw new Error(`load_shop_offers: ${offersRes.error.message}`);
 
-    // Vitrine (20261204180000): sem a tabela, só o sorteio diário.
-    const offersRes = await this.db
-      .from("afd_shop_offers")
-      .select("*")
-      .eq("active", true)
-      .gte("ends_at", new Date().toISOString());
-    let shop: ReturnType<typeof sanitizeShopOffers> = { offers: [], rejected: [] };
-    if (!isMissingTable(offersRes.error)) {
-      if (offersRes.error) throw new Error(`load_shop_offers: ${offersRes.error.message}`);
-      shop = sanitizeShopOffers(offersRes.data ?? []);
-    }
-
-    const st = settingsRes.data;
-    const result = sanitizeCatalog({
-      seasons,
-      missionPool,
-      ...(st
-        ? { slots: { daily: Number(st.daily_slots), weekly: Number(st.weekly_slots) } }
-        : {}),
-      events: events.events,
-      shopOffers: shop.offers,
+    // Mesmo caminho do painel (packages/economy/src/admin.ts): banco e painel nunca discordam.
+    return catalogFromRows({
+      seasons: seasonsRes.data ?? [],
+      season_rewards: rewardsRes.data ?? [],
+      mission_pool: poolRes.data ?? [],
+      liveops_settings: settingsRes.data ? [settingsRes.data] : [],
+      events: eventsOk ? (eventsRes.data ?? []) : [],
+      event_missions: eventsOk ? (eventMissionsRes.data ?? []) : [],
+      shop_offers: offersOk ? (offersRes.data ?? []) : [],
     });
-    return {
-      ...result,
-      rejected: [...result.rejected, ...events.rejected, ...shop.rejected],
-    };
   }
 
   async loadTelemetry(store: EconomyStore): Promise<void> {

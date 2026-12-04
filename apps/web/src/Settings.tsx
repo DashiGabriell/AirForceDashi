@@ -11,6 +11,7 @@ import {
 import type { QualityProfile } from "@afd/shared-types";
 import { gameAudio } from "./audio/GameAudio";
 import type { HubId } from "./HubNav";
+import { OpsEntry } from "./ops/OpsEntry";
 import { MenuTop } from "./MenuTop";
 
 interface Props {
@@ -670,6 +671,8 @@ export function Settings({
                   </button>
                 </div>
               </article>
+
+              <OpsEntry online={account.online} />
 
               {!registered ? (
                 <p className="cx-note">

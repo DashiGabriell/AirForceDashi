@@ -1,0 +1,201 @@
+import {
+  ADMIN_TABLES,
+  EconomyError,
+  type AdminOverview,
+  type AdminPlayerRow,
+  type AdminRows,
+  type AdminStore,
+  type AdminTable,
+  type AuditEntry,
+  type Row,
+} from "@afd/economy";
+import type { AfdSupabase } from "./client";
+
+/**
+ * Painel de operações em produção: lê e grava as tabelas afd_* com a chave
+ * service_role (que nunca sai da API). Migration:
+ * supabase/migrations/20261204190000_afd_admin.sql.
+ */
+export class SupabaseAdminStore implements AdminStore {
+  constructor(private readonly db: AfdSupabase) {}
+
+  async isAdmin(playerId: string): Promise<boolean> {
+    const { data, error } = await this.db
+      .from("afd_admins")
+      .select("player_id")
+      .eq("player_id", playerId)
+      .maybeSingle();
+    // Sem a tabela (migration não aplicada) ninguém é admin.
+    if (error) {
+      if (!isMissingTable(error)) console.error("[afd-api] admin check failed", error.message);
+      return false;
+    }
+    return !!data;
+  }
+
+  async rows(): Promise<AdminRows> {
+    const results = await Promise.all(
+      ADMIN_TABLES.map((t) => this.db.from(`afd_${t}`).select("*").limit(2000)),
+    );
+    const out = {} as AdminRows;
+    ADMIN_TABLES.forEach((t, i) => {
+      const { data, error } = results[i]!;
+      if (error && !isMissingTable(error)) throw new Error(`admin_rows_${t}: ${error.message}`);
+      out[t] = (data ?? []) as Row[];
+    });
+    return out;
+  }
+
+  async upsert(table: AdminTable, rows: Row[]): Promise<void> {
+    if (!rows.length) return;
+    const { error } = await this.db.from(`afd_${table}`).upsert(rows);
+    if (error) throw dbError(`admin_upsert_${table}`, error);
+  }
+
+  async remove(table: "season_rewards" | "event_missions", match: Row): Promise<void> {
+    let q = this.db.from(`afd_${table}`).delete();
+    for (const [k, v] of Object.entries(match)) q = q.eq(k, v as string);
+    const { error } = await q;
+    if (error) throw dbError(`admin_remove_${table}`, error);
+  }
+
+  async playerExists(playerId: string): Promise<boolean> {
+    const { data, error } = await this.db
+      .from("afd_player_accounts")
+      .select("player_id")
+      .eq("player_id", playerId)
+      .maybeSingle();
+    if (error) throw new Error(`admin_player_exists: ${error.message}`);
+    return !!data;
+  }
+
+  async findPlayers(query: string): Promise<AdminPlayerRow[]> {
+    // Curingas do LIKE viram texto literal.
+    const like = `%${query.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+    const [byName, byId] = await Promise.all([
+      this.db
+        .from("afd_player_accounts")
+        .select("player_id, callsign, email, created_at")
+        .ilike("callsign", like)
+        .order("created_at", { ascending: false })
+        .limit(20),
+      this.db
+        .from("afd_player_accounts")
+        .select("player_id, callsign, email, created_at")
+        .eq("player_id", query)
+        .limit(1),
+    ]);
+    if (byName.error) throw new Error(`admin_find_players: ${byName.error.message}`);
+    if (byId.error) throw new Error(`admin_find_players: ${byId.error.message}`);
+    const accounts = [...(byId.data ?? []), ...(byName.data ?? [])].filter(
+      (a, i, all) => all.findIndex((b) => b.player_id === a.player_id) === i,
+    );
+    if (!accounts.length) return [];
+    const ids = accounts.map((a) => a.player_id as string);
+    const [wallets, progression] = await Promise.all([
+      this.db.from("afd_player_wallets").select("player_id, credits, dashi_coins").in("player_id", ids),
+      this.db.from("afd_player_progression").select("player_id, level").in("player_id", ids),
+    ]);
+    const w = new Map((wallets.data ?? []).map((r) => [r.player_id as string, r]));
+    const p = new Map((progression.data ?? []).map((r) => [r.player_id as string, r]));
+    return accounts.slice(0, 20).map((a) => ({
+      playerId: a.player_id as string,
+      callsign: a.callsign as string,
+      // Só se tem login — o e-mail em si não sai da API.
+      registered: !!a.email,
+      createdAt: new Date(a.created_at as string).toISOString(),
+      credits: Number(w.get(a.player_id as string)?.credits ?? 0),
+      dashiCoins: Number(w.get(a.player_id as string)?.dashi_coins ?? 0),
+      level: Number(p.get(a.player_id as string)?.level ?? 1),
+    }));
+  }
+
+  async audit(entry: AuditEntry): Promise<void> {
+    const { error } = await this.db.from("afd_admin_audit").insert({
+      id: entry.id,
+      admin_id: entry.adminId,
+      admin_callsign: entry.adminCallsign,
+      action: entry.action,
+      entity: entry.entity,
+      entity_id: entry.entityId,
+      summary: entry.summary,
+      created_at: entry.createdAt,
+    });
+    // A alteração já foi gravada: falha no log não desfaz, só avisa.
+    if (error) console.error("[afd-api] admin audit failed", error.message);
+  }
+
+  async auditLog(limit: number): Promise<AuditEntry[]> {
+    const { data, error } = await this.db
+      .from("afd_admin_audit")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    if (error) {
+      if (isMissingTable(error)) return [];
+      throw new Error(`admin_audit_log: ${error.message}`);
+    }
+    return (data ?? []).map((r) => ({
+      id: r.id as string,
+      adminId: r.admin_id as string,
+      adminCallsign: (r.admin_callsign as string) ?? "",
+      action: r.action as string,
+      entity: r.entity as string,
+      entityId: (r.entity_id as string) ?? "",
+      summary: (r.summary as string) ?? "",
+      createdAt: new Date(r.created_at as string).toISOString(),
+    }));
+  }
+
+  async overview(days: number): Promise<AdminOverview> {
+    const { data, error } = await this.db.rpc("afd_admin_overview", { p_days: days });
+    if (error) throw new Error(`admin_overview: ${error.message}`);
+    const o = data as AdminOverview;
+    const n = (v: unknown) => Number(v ?? 0);
+    // bigint/numeric chegam como número ou texto: normaliza.
+    return {
+      generatedAt: new Date(o.generatedAt).toISOString(),
+      days: n(o.days),
+      players: {
+        total: n(o.players.total),
+        registered: n(o.players.registered),
+        new24h: n(o.players.new24h),
+        new7d: n(o.players.new7d),
+        active24h: n(o.players.active24h),
+        active7d: n(o.players.active7d),
+      },
+      economy: { credits: n(o.economy.credits), dashiCoins: n(o.economy.dashiCoins) },
+      series: (o.series ?? []).map((d) => ({
+        day: d.day,
+        newPlayers: n(d.newPlayers),
+        activePlayers: n(d.activePlayers),
+        creditsEarned: n(d.creditsEarned),
+        creditsSpent: n(d.creditsSpent),
+        dcSpent: n(d.dcSpent),
+        transactions: n(d.transactions),
+      })),
+      reasons: (o.reasons ?? []).map((r) => ({
+        reason: r.reason,
+        count: n(r.count),
+        creditsIn: n(r.creditsIn),
+        creditsOut: n(r.creditsOut),
+        dcIn: n(r.dcIn),
+        dcOut: n(r.dcOut),
+      })),
+      topItems: (o.topItems ?? []).map((i) => ({ itemId: i.itemId, count: n(i.count) })),
+    };
+  }
+}
+
+/** Erro do banco: CHECK/FK violado vira 400 legível; o resto, 500. */
+function dbError(where: string, e: { code?: string; message: string }): Error {
+  if (e.code === "23503") return new EconomyError("invalid:player_id", 400);
+  if (e.code === "23514" || e.code === "23505" || e.code === "22P02") {
+    return new EconomyError("invalid:row", 400);
+  }
+  return new Error(`${where}: ${e.message}`);
+}
+
+function isMissingTable(e: { code?: string } | null): boolean {
+  return !!e && (e.code === "42P01" || e.code === "PGRST205");
+}

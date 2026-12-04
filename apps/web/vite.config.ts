@@ -42,12 +42,20 @@ export default defineConfig({
       "/events": "http://localhost:8787",
       "/daily": "http://localhost:8787",
       "/lobby": "http://localhost:8787",
+      "/admin": "http://localhost:8787",
     },
   },
   build: {
     target: "es2022",
     sourcemap: true,
     chunkSizeWarningLimit: 900,
+    // Duas páginas: o jogo e o painel de operações (ops.html, código separado).
+    rollupOptions: {
+      input: {
+        main: path.resolve(__dirname, "index.html"),
+        ops: path.resolve(__dirname, "ops.html"),
+      },
+    },
     worker: {
       format: "es",
     },

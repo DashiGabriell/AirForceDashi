@@ -21,9 +21,8 @@ import {
   type EventDef,
 } from "./events";
 import {
-  FIRST_WIN_BONUS,
+  DEFAULT_DAILY_CONFIG,
   FREE_REROLLS_PER_DAY,
-  LOGIN_CALENDAR,
   emptyDailyState,
   type PlayerDailyState,
 } from "./daily";
@@ -1256,6 +1255,11 @@ export class EconomyService {
     return periodKeyFor("daily", this.now());
   }
 
+  /** Calendário de login e bônus da 1ª vitória em vigor (painel ou padrão). */
+  dailyConfig() {
+    return this.liveOps.daily ?? DEFAULT_DAILY_CONFIG;
+  }
+
   private swapsLeft(playerId: string, dayKey: string): number {
     const used = this.store.daily.get(playerId)?.swaps.filter((w) => w.periodKey === dayKey).length ?? 0;
     return Math.max(0, FREE_REROLLS_PER_DAY - used);
@@ -1267,17 +1271,18 @@ export class EconomyService {
     const st = this.store.daily.get(playerId) ?? emptyDailyState();
     const today = this.today();
     const claimedToday = st.loginDay === today;
+    const { calendar, firstWin } = this.dailyConfig();
     // Casa de hoje: a já resgatada hoje ou a próxima do ciclo.
-    const index = Math.max(0, claimedToday ? st.loginCount - 1 : st.loginCount) % LOGIN_CALENDAR.length;
+    const index = Math.max(0, claimedToday ? st.loginCount - 1 : st.loginCount) % calendar.length;
     return {
       login: {
         /** 0..6: casa de hoje no ciclo. */
         day: index,
         claimable: !claimedToday,
         claimedToday,
-        calendar: LOGIN_CALENDAR.map((rewards) => rewards.map((r) => ({ ...r, label: mailRewardLabel(r) }))),
+        calendar: calendar.map((rewards) => rewards.map((r) => ({ ...r, label: mailRewardLabel(r) }))),
       },
-      firstWin: { available: st.firstWinDay !== today, ...FIRST_WIN_BONUS },
+      firstWin: { available: st.firstWinDay !== today, ...firstWin },
       swapsLeft: this.swapsLeft(playerId, today),
       resetsAt: nextResetIso("daily", this.now()),
     };
@@ -1292,8 +1297,9 @@ export class EconomyService {
     if (st.loginDay === today || this.store.grantIds.has(refId)) {
       throw new EconomyError("already_claimed", 409);
     }
-    const index = st.loginCount % LOGIN_CALENDAR.length;
-    const granted = this.grantMailRewards(playerId, [...LOGIN_CALENDAR[index]!], refId, "daily_login");
+    const { calendar } = this.dailyConfig();
+    const index = st.loginCount % calendar.length;
+    const granted = this.grantMailRewards(playerId, [...calendar[index]!], refId, "daily_login");
     this.store.grantIds.add(refId);
     st.loginDay = today;
     st.loginCount += 1;
@@ -1312,11 +1318,12 @@ export class EconomyService {
     const today = this.today();
     const refId = `fw_${today}_${playerId}`;
     if (st.firstWinDay === today || this.store.grantIds.has(refId)) return null;
-    this.store.appendTx(playerId, FIRST_WIN_BONUS.credits, "first_win", refId);
-    this.store.addXp(playerId, FIRST_WIN_BONUS.xp);
+    const bonus = this.dailyConfig().firstWin;
+    if (bonus.credits) this.store.appendTx(playerId, bonus.credits, "first_win", refId);
+    if (bonus.xp) this.store.addXp(playerId, bonus.xp);
     this.store.grantIds.add(refId);
     st.firstWinDay = today;
-    return { credits: FIRST_WIN_BONUS.credits, xp: FIRST_WIN_BONUS.xp };
+    return { credits: bonus.credits, xp: bonus.xp };
   }
 
   /**

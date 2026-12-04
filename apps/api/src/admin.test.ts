@@ -1,0 +1,103 @@
+import { EconomyService, MemoryAdminStore } from "@afd/economy";
+import { describe, expect, it } from "vitest";
+import { createApiApp } from "./app";
+
+async function guest(app: ReturnType<typeof createApiApp>["app"], callsign: string) {
+  const res = await app.request("/auth/guest", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ callsign }),
+  });
+  const g = (await res.json()) as { token: string; playerId: string };
+  return { ...g, headers: { authorization: `Bearer ${g.token}`, "content-type": "application/json" } };
+}
+
+function setup() {
+  // Em dev os admins vêm de ADMIN_PLAYER_IDS; aqui o teste escolhe quem é admin.
+  const eco = new EconomyService();
+  const mem = new MemoryAdminStore(eco.store);
+  const { app } = createApiApp(eco, { persist: null, admin: mem });
+  return { app, eco, mem };
+}
+
+describe("admin routes", () => {
+  it("needs a signed-in admin", async () => {
+    const { app } = setup();
+    expect((await app.request("/admin/me")).status).toBe(401);
+    const p = await guest(app, "PILOT");
+    expect((await app.request("/admin/me", { headers: p.headers })).status).toBe(403);
+    const put = await app.request("/admin/missions", { method: "PUT", headers: p.headers, body: "{}" });
+    expect(put.status).toBe(403);
+  });
+
+  it("lets an admin edit content, see it live and read the audit log", async () => {
+    const { app, eco, mem } = setup();
+    const a = await guest(app, "OPS");
+    mem.admins.add(a.playerId);
+
+    const me = (await (await app.request("/admin/me", { headers: a.headers })).json()) as { admin: boolean };
+    expect(me.admin).toBe(true);
+
+    const state = (await (await app.request("/admin/state", { headers: a.headers })).json()) as {
+      rows: { mission_pool: unknown[] };
+      items: unknown[];
+    };
+    expect(state.rows.mission_pool.length).toBeGreaterThan(0);
+    expect(state.items.length).toBeGreaterThan(0);
+
+    const bad = await app.request("/admin/shop-offers", {
+      method: "PUT",
+      headers: a.headers,
+      body: JSON.stringify({ id: "x1", item_id: "skin_midnight", discount_pct: 99, starts_at: "2026-01-01", ends_at: "2030-01-01" }),
+    });
+    expect(bad.status).toBe(400);
+    expect(((await bad.json()) as { error: string }).error).toBe("invalid:discount_pct");
+
+    const ok = await app.request("/admin/shop-offers", {
+      method: "PUT",
+      headers: a.headers,
+      body: JSON.stringify({ id: "x1", item_id: "skin_midnight", discount_pct: 40, starts_at: "2026-01-01", ends_at: "2030-01-01", featured: true }),
+    });
+    expect(ok.status).toBe(200);
+    const saved = (await ok.json()) as { ok: boolean; state: { rows: { shop_offers: { id: string }[] } } };
+    expect(saved.state.rows.shop_offers.map((o) => o.id)).toContain("x1");
+    expect(eco.listShopRotation().offers[0]!.offerId).toBe("x1");
+
+    const toggle = await app.request("/admin/toggle", {
+      method: "POST",
+      headers: a.headers,
+      body: JSON.stringify({ entity: "shop_offers", id: "x1", active: false }),
+    });
+    expect(toggle.status).toBe(200);
+    expect(eco.listShopRotation().offers.some((o) => o.offerId === "x1")).toBe(false);
+
+    const audit = (await (await app.request("/admin/audit", { headers: a.headers })).json()) as {
+      entries: { action: string; adminCallsign: string }[];
+    };
+    expect(audit.entries.map((e) => e.action)).toEqual(["toggle", "create"]);
+    expect(audit.entries[0]!.adminCallsign).toBe("OPS");
+
+    const overview = await app.request("/admin/overview?days=7", { headers: a.headers });
+    expect(overview.status).toBe(200);
+    expect(((await overview.json()) as { series: unknown[] }).series).toHaveLength(7);
+
+    const players = (await (await app.request("/admin/players?q=ops", { headers: a.headers })).json()) as {
+      players: { playerId: string }[];
+    };
+    expect(players.players[0]!.playerId).toBe(a.playerId);
+
+    const mail = await app.request("/admin/mail", {
+      method: "POST",
+      headers: a.headers,
+      body: JSON.stringify({ kind: "gift", title: "Presente", player_id: a.playerId, rewards: [{ kind: "dc", amount: 10 }] }),
+    });
+    expect(mail.status).toBe(200);
+    const inbox = (await (await app.request("/mail", { headers: a.headers })).json()) as {
+      mail: { title: string }[];
+    };
+    expect(inbox.mail.some((m) => m.title === "Presente")).toBe(true);
+
+    const junk = await app.request("/admin/missions", { method: "PUT", headers: a.headers, body: "not json" });
+    expect(junk.status).toBe(400);
+  });
+});
