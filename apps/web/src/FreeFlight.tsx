@@ -153,6 +153,7 @@ export function FreeFlight({
         quality: s0.quality,
         mouseSens: s0.mouseSens,
         flareMode: s0.flareMode,
+        groundAim: s0.groundAim,
         skinId,
         aaWeaponId,
         agWeaponId,
@@ -162,7 +163,6 @@ export function FreeFlight({
       });
       if (!alive) {
         created.dispose();
-        groundAim: s0.groundAim,
         return;
       }
       cancelAnimationFrame(raf);
@@ -286,6 +286,10 @@ export function FreeFlight({
   }, [settings.flareMode]);
 
   useEffect(() => {
+    sceneRef.current?.setGroundAim(settings.groundAim);
+  }, [settings.groundAim]);
+
+  useEffect(() => {
     sceneRef.current?.setNavWaypoint(navWaypoint);
   }, [navWaypoint]);
 
@@ -300,10 +304,6 @@ export function FreeFlight({
         telemetry={telemetry}
         view={view}
         paused={paused}
-  useEffect(() => {
-    sceneRef.current?.setGroundAim(settings.groundAim);
-  }, [settings.groundAim]);
-
         inspecting={inspecting}
         place={place}
         jet={jetPose}

@@ -256,12 +256,12 @@ export function Gameplay({
         quality: progressRef.current.settings.quality,
         mouseSens: progressRef.current.settings.mouseSens,
         flareMode: progressRef.current.settings.flareMode,
+        groundAim: progressRef.current.settings.groundAim,
         skinId: progressRef.current.skinId,
         aaWeaponId: equipped.aaWeaponId || "aim-9-sidewinder",
         agWeaponId: equipped.agWeaponId || "jdam",
         gunAmmoId: equipped.gunAmmoId ?? "",
         onBootProgress: (p) => setBootProgress(p),
-        groundAim: progressRef.current.settings.groundAim,
       });
       if (!alive) {
         created.dispose();
@@ -547,6 +547,9 @@ export function Gameplay({
             if (partial.flareMode != null) {
               sceneRef.current?.setFlareMode(next.settings.flareMode);
             }
+            if (partial.groundAim != null) {
+              sceneRef.current?.setGroundAim(next.settings.groundAim);
+            }
           }}
           navWaypoint={navWaypoint}
           onNavWaypointChange={setNavWaypoint}
@@ -572,9 +575,6 @@ export function Gameplay({
           !metroCheckpoint &&
           ((reward.mode === "checkpoint" &&
             reward.level < CP_LEVEL_COUNT) ||
-            if (partial.groundAim != null) {
-              sceneRef.current?.setGroundAim(next.settings.groundAim);
-            }
             (reward.mode === "targetpractice" &&
               reward.level < TP_LEVEL_COUNT)) &&
           onNextLevel
