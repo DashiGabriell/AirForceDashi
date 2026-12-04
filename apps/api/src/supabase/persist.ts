@@ -218,6 +218,11 @@ export class SupabaseEconomyPersist {
       });
     }
 
+    const cpUnlocked = Number((blob?.unlocks as { checkpoint?: unknown } | null)?.checkpoint);
+    if (Number.isInteger(cpUnlocked) && cpUnlocked >= 1) {
+      store.cpUnlocked.set(playerId, cpUnlocked);
+    }
+
     const settings = sanitizeSettings(blob?.settings);
     if (settings) store.settings.set(playerId, settings);
 
@@ -381,6 +386,10 @@ export class SupabaseEconomyPersist {
       // Só envia quando há estado: guests seguem gravando mesmo antes da
       // migration 20261204140000 (coluna mail).
       ...(store.mailState.has(playerId) ? { mail: store.mailState.get(playerId) } : {}),
+      // Idem: só depois da migration 20261204150000 (coluna unlocks).
+      ...(store.cpUnlocked.has(playerId)
+        ? { unlocks: { checkpoint: store.cpUnlocked.get(playerId) } }
+        : {}),
       updated_at: new Date().toISOString(),
     });
     if (bErr) throw new Error(`persist_blob: ${bErr.message}`);
@@ -435,10 +444,12 @@ export class SupabaseEconomyPersist {
       match_id: string;
       updated_at: string;
     }[] = [];
-    for (const [mode, entries] of store.leaderboards) {
+    // The `mode` column holds the board key: a mode, or a CheckPoint course
+    // (`checkpoint:lv7`), so each course keeps its own row per player.
+    for (const [board, entries] of store.leaderboards) {
       for (const e of entries) {
         rows.push({
-          mode,
+          mode: board,
           player_id: e.playerId,
           callsign: e.callsign,
           score: e.score,
@@ -465,19 +476,20 @@ export class SupabaseEconomyPersist {
     const { data, error } = await this.db.from("afd_leaderboard_entries").select("*");
     if (error) throw new Error(`load_leaderboard: ${error.message}`);
     for (const row of data ?? []) {
-      const mode = row.mode as MatchMode;
+      const board = row.mode as string;
       const entry: LeaderboardEntry = {
         playerId: row.player_id as string,
         callsign: row.callsign as string,
-        mode,
+        mode: board.split(":")[0] as MatchMode,
+        board,
         score: Number(row.score),
         matchId: (row.match_id as string) ?? "",
         updatedAt: row.updated_at as string,
       };
-      const list = store.leaderboards.get(mode) ?? [];
+      const list = store.leaderboards.get(board) ?? [];
       if (!list.some((e) => e.playerId === entry.playerId)) {
         list.push(entry);
-        store.leaderboards.set(mode, list);
+        store.leaderboards.set(board, list);
       }
     }
   }

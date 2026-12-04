@@ -205,6 +205,11 @@ export interface LeaderboardEntry {
   playerId: string;
   callsign: string;
   mode: MatchMode;
+  /**
+   * Which ranking the entry belongs to: the mode itself, or one CheckPoint
+   * course (`checkpoint:lv7`, `checkpoint:metropolitan`).
+   */
+  board: string;
   score: number;
   matchId: string;
   updatedAt: string;

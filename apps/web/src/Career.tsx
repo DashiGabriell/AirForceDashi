@@ -2,6 +2,13 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { LocalProgress } from "@afd/game-core";
 import { rankFromLevel, xpProgress } from "@afd/economy";
 import {
+  CP_LEVEL_COUNT,
+  checkpointBounds,
+  checkpointClearTime,
+  checkpointDef,
+  parseCheckpointBoardKey,
+} from "@afd/shared-types";
+import {
   claimOperationApi,
   fetchLeaderboard,
   fetchMe,
@@ -56,6 +63,29 @@ function useNow(ms = 1000): number {
 
 function pad(n: number): string {
   return String(n).padStart(2, "0");
+}
+
+/** CheckPoint courses, each ranked apart: `lv1`…`lv30` and `metropolitan`. */
+const CP_COURSES: ReadonlyArray<readonly [string, string]> = [
+  ...Array.from({ length: CP_LEVEL_COUNT }, (_, i) => {
+    const d = checkpointDef(i + 1);
+    return [`lv${d.level}`, `Nível ${pad(d.level)} · ${d.name}`] as const;
+  }),
+  ["metropolitan", "Metropolitan · percurso"],
+];
+
+/** Time limit of a CheckPoint course, to turn its scores back into clear times. */
+function cpTimeLimit(course: string): number | null {
+  const ref = parseCheckpointBoardKey(`checkpoint:${course}`);
+  return ref ? checkpointBounds(ref).timeLimit : null;
+}
+
+/** 83.4 → "1:23.4" */
+function fmtClock(sec: number): string {
+  const tenths = Math.round(sec * 10);
+  const m = Math.floor(tenths / 600);
+  const s = (tenths % 600) / 10;
+  return `${m}:${s.toFixed(1).padStart(4, "0")}`;
 }
 
 /** "05:12:44" under a day, "2d 11h" beyond. */
@@ -478,20 +508,34 @@ function SeasonTab({
 
 function BoardTab({
   mode,
+  course,
   state,
   selfId,
   selfCallsign,
   onMode,
+  onCourse,
   onRetry,
 }: {
   mode: BoardMode;
+  /** CheckPoint course shown (`lv7`, `metropolitan`). */
+  course: string;
   state: Remote<LeaderboardEntry[]>;
   selfId: string | null;
   selfCallsign: string;
   onMode: (m: BoardMode) => void;
+  onCourse: (c: string) => void;
   onRetry: () => void;
 }) {
   const entries = state.status === "ready" ? state.data : [];
+  // A CheckPoint course ranks clear times: show the time, not the points.
+  const limit = mode === "checkpoint" ? cpTimeLimit(course) : null;
+  const timeOf = (e: LeaderboardEntry) => checkpointClearTime(e.score, limit ?? 0);
+  const valueOf = (e: LeaderboardEntry) => (limit != null ? fmtClock(timeOf(e)) : fmt(e.score));
+  const gapTo = (lead: LeaderboardEntry, e: LeaderboardEntry) =>
+    limit != null
+      ? `+${(timeOf(e) - timeOf(lead)).toFixed(1)} s`
+      : `−${fmt(lead.score - e.score)}`;
+  const boardKey = mode === "checkpoint" ? `${mode}-${course}` : mode;
   const isMe = (e: LeaderboardEntry) =>
     selfId ? e.playerId === selfId : e.callsign.toLowerCase() === selfCallsign.toLowerCase();
   const meIdx = entries.findIndex(isMe);
@@ -509,7 +553,7 @@ function BoardTab({
   };
   useEffect(() => {
     goToMe(false);
-  }, [mode, entries]);
+  }, [boardKey, entries]);
 
   return (
     <>
@@ -538,6 +582,21 @@ function BoardTab({
                 </button>
               ))}
             </div>
+            {mode === "checkpoint" ? (
+              <select
+                className="car-course"
+                aria-label="Percurso"
+                value={course}
+                data-sfx="select"
+                onChange={(e) => onCourse(e.target.value)}
+              >
+                {CP_COURSES.map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            ) : null}
           </>
         }
       />
@@ -548,7 +607,7 @@ function BoardTab({
         </RemoteGate>
       ) : (
         <>
-      <section className={`car-card car-mypos${me ? "" : " is-none"}`} key={`me-${mode}`}>
+      <section className={`car-card car-mypos${me ? "" : " is-none"}`} key={`me-${boardKey}`}>
         <div className="car-mypos__rank">
           <small>Sua posição</small>
           <strong>{me ? `#${posOf(me, meIdx)}` : "—"}</strong>
@@ -558,15 +617,19 @@ function BoardTab({
           <span className="car-mypos__detail">
             {me
               ? above
-                ? `Faltam ${fmt(Math.max(1, above.score - me.score))} pts para passar ${above.callsign.toUpperCase()} (#${posOf(above, meIdx - 1)})`
+                ? limit != null
+                  ? `Faltam ${Math.max(0.1, timeOf(me) - timeOf(above)).toFixed(1)} s para passar ${above.callsign.toUpperCase()} (#${posOf(above, meIdx - 1)})`
+                  : `Faltam ${fmt(Math.max(1, above.score - me.score))} pts para passar ${above.callsign.toUpperCase()} (#${posOf(above, meIdx - 1)})`
                 : "Você lidera este ranking"
-              : "Você ainda não pontuou neste modo. Jogue uma partida para entrar no ranking."}
+              : limit != null
+                ? "Você ainda não completou este percurso. Complete-o para entrar no ranking."
+                : "Você ainda não pontuou neste modo. Jogue uma partida para entrar no ranking."}
           </span>
         </div>
         {me ? (
           <div className="car-mypos__score">
-            <small>Pontos</small>
-            <strong>{fmt(me.score)}</strong>
+            <small>{limit != null ? "Tempo" : "Pontos"}</small>
+            <strong>{valueOf(me)}</strong>
           </div>
         ) : null}
         {me ? (
@@ -577,16 +640,20 @@ function BoardTab({
       </section>
 
       {entries.length === 0 ? (
-        <p className="car-empty car-card">Ainda não há pontuações neste modo. Seja o primeiro.</p>
+        <p className="car-empty car-card">
+          {limit != null
+            ? "Ninguém completou este percurso ainda. Seja o primeiro."
+            : "Ainda não há pontuações neste modo. Seja o primeiro."}
+        </p>
       ) : (
-        <div className="car-card car-table-wrap" key={mode}>
+        <div className="car-card car-table-wrap" key={boardKey}>
           <div className="car-table-scroll" ref={scrollRef}>
             <table className="car-table">
               <thead>
                 <tr>
                   <th className="car-table__pos">Pos.</th>
                   <th>Piloto</th>
-                  <th className="car-table__num">Pontos</th>
+                  <th className="car-table__num">{limit != null ? "Tempo" : "Pontos"}</th>
                   <th className="car-table__num car-table__gap">Dif. p/ líder</th>
                 </tr>
               </thead>
@@ -613,9 +680,9 @@ function BoardTab({
                           {mine ? <span className="car-board__me">VOCÊ</span> : null}
                         </span>
                       </td>
-                      <td className="car-table__num car-table__score">{fmt(e.score)}</td>
+                      <td className="car-table__num car-table__score">{valueOf(e)}</td>
                       <td className="car-table__num car-table__gap">
-                        {i === 0 ? "—" : `−${fmt(entries[0]!.score - e.score)}`}
+                        {i === 0 ? "—" : gapTo(entries[0]!, e)}
                       </td>
                     </tr>
                   );
@@ -701,6 +768,8 @@ export function Career({
   );
   const [xp, setXp] = useState<Remote<number>>(apiToken ? { status: "loading" } : { status: "signedout" });
   const [boardMode, setBoardMode] = useState<BoardMode>("checkpoint");
+  // Open on the furthest level the player reached: the course they care about.
+  const [cpCourse, setCpCourse] = useState(() => `lv${Math.min(CP_LEVEL_COUNT, progress.cpUnlocked)}`);
   const [board, setBoard] = useState<Remote<LeaderboardEntry[]>>({ status: "loading" });
   const [season, setSeason] = useState<Remote<SeasonSnapshot>>(
     apiToken ? { status: "loading" } : { status: "signedout" },
@@ -785,7 +854,7 @@ export function Career({
     if (tab !== "board") return;
     let cancelled = false;
     setBoard({ status: "loading" });
-    fetchLeaderboard(boardMode)
+    fetchLeaderboard(boardMode, cpCourse)
       .then((entries) => {
         if (!cancelled) setBoard({ status: "ready", data: entries });
       })
@@ -795,7 +864,7 @@ export function Career({
     return () => {
       cancelled = true;
     };
-  }, [tab, boardMode, retry]);
+  }, [tab, boardMode, cpCourse, retry]);
 
   const reload = () => setRetry((n) => n + 1);
 
@@ -925,10 +994,12 @@ export function Career({
           {tab === "board" ? (
             <BoardTab
               mode={boardMode}
+              course={cpCourse}
               state={board}
               selfId={playerId ?? null}
               selfCallsign={progress.callsign}
               onMode={setBoardMode}
+              onCourse={setCpCourse}
               onRetry={reload}
             />
           ) : null}

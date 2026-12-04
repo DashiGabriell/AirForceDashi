@@ -1,4 +1,11 @@
-import { METRO_CHECKPOINT_TIME_LIMIT } from "@afd/shared-types";
+import {
+  CP_LEVEL_COUNT,
+  checkpointBoardKey,
+  checkpointBounds,
+  checkpointScore,
+  parseCheckpointBoardKey,
+  type CheckpointCourseRef,
+} from "@afd/shared-types";
 import { AIRCRAFT_CATALOG, ITEM_CATALOG, rewardFor } from "./catalog";
 import {
   AVATAR_MAX,
@@ -74,11 +81,68 @@ export interface GrantMatchInput {
   score?: number;
   /** Authored course map (e.g. "metropolitan" for its CheckPoint). */
   mapId?: string;
+  /** Mission level played (CheckPoint: picks the course its time is checked against). */
+  level?: number;
   /**
    * The result came from the game server (shared secret), not from the client.
    * TvT is only paid this way: a client could claim any victory.
    */
   trusted?: boolean;
+}
+
+/** Frame timing and rounding a real clear may carry past its bound (s). */
+export const CHECKPOINT_TIME_TOLERANCE_SEC = 0.5;
+
+/** Why a CheckPoint result stays off the ranking. */
+export type CheckpointRejection =
+  | "unknown_course"
+  | "invalid_time"
+  | "implausible_time"
+  /** Nível que o servidor ainda não viu o jogador liberar. */
+  | "locked_level";
+
+export interface CheckpointRunCheck {
+  /** Ranking the run belongs to; null when the course is unknown. */
+  board: string | null;
+  /** Time left the server accepts; null pays no time bonus and ranks nothing. */
+  timeLeftSec: number | null;
+  rejected: CheckpointRejection | null;
+}
+
+/**
+ * Checks a reported CheckPoint run against its course: the Metropolitan route
+ * or a procedural level. A clear can have at most the time limit less the
+ * fastest possible flight of that course left; more than that is not a real run.
+ */
+export function checkCheckpointRun(input: {
+  won: boolean;
+  timeLeftSec?: number;
+  mapId?: string;
+  level?: number;
+}): CheckpointRunCheck {
+  let course: CheckpointCourseRef | null = null;
+  if (input.mapId === "metropolitan") course = { kind: "metropolitan" };
+  else if (
+    input.mapId == null &&
+    Number.isInteger(input.level) &&
+    input.level! >= 1 &&
+    input.level! <= CP_LEVEL_COUNT
+  ) {
+    course = { kind: "level", level: input.level! };
+  }
+  if (!course) return { board: null, timeLeftSec: null, rejected: "unknown_course" };
+  const board = checkpointBoardKey(course);
+  // A run that ran out of time has nothing to check.
+  if (!input.won) return { board, timeLeftSec: 0, rejected: null };
+  const t = input.timeLeftSec;
+  if (t == null || !Number.isFinite(t) || t < 0) {
+    return { board, timeLeftSec: null, rejected: "invalid_time" };
+  }
+  const { maxTimeLeft } = checkpointBounds(course);
+  if (t > maxTimeLeft + CHECKPOINT_TIME_TOLERANCE_SEC) {
+    return { board, timeLeftSec: null, rejected: "implausible_time" };
+  }
+  return { board, timeLeftSec: Math.min(t, maxTimeLeft), rejected: null };
 }
 
 /** Credits taken from a TvT player who leaves before the end (never below 0). */
@@ -132,6 +196,12 @@ export interface GrantMatchResult {
   note?: string;
   /** Multiplicadores de evento aplicados (ausente = nenhum). */
   eventBoost?: { eventIds: string[]; credits: number; xp: number; seasonXp: number };
+  /** The result entered (or kept) a ranking. */
+  ranked?: boolean;
+  /** Why a CheckPoint result was left out of the ranking, if it was. */
+  rankRejected?: CheckpointRejection;
+  /** Níveis liberados segundo o servidor. */
+  unlocks?: { checkpoint: number };
 }
 
 export class EconomyService {
@@ -295,6 +365,7 @@ export class EconomyService {
       operations: this.listOperations(playerId),
       season: this.getSeasonSnapshot(playerId),
       mail: (({ unread, claimable }) => ({ unread, claimable }))(this.listMail(playerId)),
+      unlocks: { checkpoint: this.checkpointUnlocked(playerId) },
       events: this.liveEvents().map((e) => ({
         id: e.id,
         name: e.name,
@@ -427,13 +498,16 @@ export class EconomyService {
     }
 
     const cfg = rewardFor(input.mode);
-    // Server-side guard: an authored course cannot report more time than it has.
-    const timeLeftSec =
-      input.mode === "checkpoint" &&
-      input.mapId === "metropolitan" &&
-      input.timeLeftSec != null
-        ? Math.min(input.timeLeftSec, METRO_CHECKPOINT_TIME_LIMIT)
-        : input.timeLeftSec;
+    let cp = input.mode === "checkpoint" ? checkCheckpointRun(input) : null;
+    // Níveis procedurais só contam se o servidor viu o jogador liberá-los:
+    // o progresso do navegador não vale (um cliente adulterado mandaria
+    // uma corrida plausível de um nível que nunca abriu).
+    const cpLevel =
+      cp && cp.board && input.mapId == null && input.level != null ? input.level : null;
+    if (cp && cpLevel != null && cpLevel > this.checkpointUnlocked(playerId)) {
+      cp = { board: null, timeLeftSec: null, rejected: "locked_level" };
+    }
+    const timeLeftSec = cp ? cp.timeLeftSec : input.timeLeftSec;
     let bonus = Math.max(0, input.performanceBonus ?? 0);
     if (input.won && timeLeftSec != null) {
       bonus += Math.floor(timeLeftSec * 0.3);
@@ -482,9 +556,28 @@ export class EconomyService {
       kills: input.kills ?? 0,
     });
 
-    if (input.mode !== "tvt" && (input.score != null || input.won)) {
-      this.submitSoloScore(
+    // Vitória verificada (tempo plausível, nível liberado) abre o próximo nível.
+    if (cp && cpLevel != null && input.won && !cp.rejected) {
+      this.unlockCheckpointAfter(playerId, cpLevel);
+    }
+
+    let ranked = false;
+    if (cp) {
+      // CheckPoint ranks only a clear the server could check, on its own
+      // course; the score is always the server's, never the client's.
+      if (input.won && cp.board && cp.timeLeftSec != null) {
+        ranked = this.submitSoloScore(
+          playerId,
+          input.mode,
+          cp.board,
+          checkpointScore(cp.timeLeftSec),
+          input.matchId,
+        );
+      }
+    } else if (input.mode !== "tvt" && (input.score != null || input.won)) {
+      ranked = this.submitSoloScore(
         playerId,
+        input.mode,
         input.mode,
         input.score ??
           this.defaultScore({
@@ -516,7 +609,38 @@ export class EconomyService {
             },
           }
         : {}),
+      /** The result entered (or kept) a ranking. */
+      ranked,
+      /** Why a CheckPoint result was left out of the ranking, if it was. */
+      ...(cp?.rejected ? { rankRejected: cp.rejected } : {}),
+      /** Níveis liberados segundo o servidor (o cliente logado segue este valor). */
+      unlocks: { checkpoint: this.checkpointUnlocked(playerId) },
     };
+  }
+
+  /**
+   * Maior nível de CheckPoint liberado (1..CP_LEVEL_COUNT). Contas anteriores a
+   * este controle começam pelo que o servidor já verificou: a melhor vitória
+   * ranqueada de cada nível libera o seguinte.
+   */
+  checkpointUnlocked(playerId: string): number {
+    const known = this.store.cpUnlocked.get(playerId);
+    if (known != null) return known;
+    let unlocked = 1;
+    for (const [board, entries] of this.store.leaderboards) {
+      const course = parseCheckpointBoardKey(board);
+      if (course?.kind !== "level") continue;
+      if (entries.some((e) => e.playerId === playerId)) {
+        unlocked = Math.max(unlocked, Math.min(CP_LEVEL_COUNT, course.level + 1));
+      }
+    }
+    this.store.cpUnlocked.set(playerId, unlocked);
+    return unlocked;
+  }
+
+  private unlockCheckpointAfter(playerId: string, level: number): void {
+    const next = Math.min(CP_LEVEL_COUNT, level + 1);
+    if (next > this.checkpointUnlocked(playerId)) this.store.cpUnlocked.set(playerId, next);
   }
 
   listOperations(playerId: string) {
@@ -608,8 +732,9 @@ export class EconomyService {
     });
   }
 
-  getLeaderboard(mode: MatchMode, limit = 20) {
-    const list = [...(this.store.leaderboards.get(mode) ?? [])];
+  /** `board` is a mode, or a CheckPoint course key (see checkpointBoardKey). */
+  getLeaderboard(board: string, limit = 20) {
+    const list = [...(this.store.leaderboards.get(board) ?? [])];
     list.sort((a, b) => b.score - a.score);
     return list.slice(0, limit).map((e, i) => ({ rank: i + 1, ...e }));
   }
@@ -1217,9 +1342,6 @@ export class EconomyService {
   }
 
   private defaultScore(input: GrantMatchInput): number {
-    if (input.mode === "checkpoint") {
-      return Math.max(0, Math.floor((input.timeLeftSec ?? 0) * 10) + (input.won ? 1000 : 0));
-    }
     if (input.mode === "antidrone") {
       return (input.kills ?? 0) * 100 + (input.won ? 500 : 0);
     }
@@ -1406,16 +1528,18 @@ export class EconomyService {
     return updated;
   }
 
+  /** Records a score on one board; true when the player is on it afterwards. */
   private submitSoloScore(
     playerId: string,
     mode: MatchMode,
+    board: string,
     score: number,
     matchId: string,
-  ) {
-    if (!this.store.grantIds.has(matchId)) return;
+  ): boolean {
+    if (!this.store.grantIds.has(matchId)) return false;
     const account = this.store.accounts.get(playerId);
-    if (!account) return;
-    const list = this.store.leaderboards.get(mode) ?? [];
+    if (!account) return false;
+    const list = this.store.leaderboards.get(board) ?? [];
     const existing = list.find((e) => e.playerId === playerId);
     if (existing) {
       if (score > existing.score) {
@@ -1429,12 +1553,14 @@ export class EconomyService {
         playerId,
         callsign: account.callsign,
         mode,
+        board,
         score,
         matchId,
         updatedAt: new Date().toISOString(),
       });
     }
-    this.store.leaderboards.set(mode, list);
+    this.store.leaderboards.set(board, list);
+    return true;
   }
 
   private evaluateMedals(

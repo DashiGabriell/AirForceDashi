@@ -1,8 +1,10 @@
+import { checkpointBounds, checkpointScore } from "@afd/shared-types";
 import { describe, expect, it } from "vitest";
 import { ITEM_CATALOG } from "./catalog";
 import { DEFAULT_LIVEOPS_CATALOG } from "./liveops";
 import {
   EconomyService,
+  checkCheckpointRun,
   TVT_ABANDON_PENALTY,
   TVT_MIN_FORFEIT_WIN_SEC,
   type ServerMatchReport,
@@ -37,21 +39,167 @@ describe("EconomyService", () => {
     expect(b.wallet.credits).toBe(bal);
   });
 
-  it("caps a Metropolitan checkpoint claim to the course time limit", () => {
-    const eco = new EconomyService();
-    const g = eco.authGuest();
-    eco.grantMatchReward(g.playerId, {
-      matchId: "metro-cap",
-      mode: "checkpoint",
-      mapId: "metropolitan",
-      won: true,
-      timeLeftSec: 9999,
+  describe("CheckPoint validation and per-course ranking", () => {
+    const metroMax = checkpointBounds({ kind: "metropolitan" }).maxTimeLeft;
+    const lv5Max = checkpointBounds({ kind: "level", level: 5 }).maxTimeLeft;
+
+    it("ranks a plausible Metropolitan clear on its own board", () => {
+      const eco = new EconomyService();
+      const g = eco.authGuest();
+      const r = eco.grantMatchReward(g.playerId, {
+        matchId: "metro-ok",
+        mode: "checkpoint",
+        mapId: "metropolitan",
+        won: true,
+        timeLeftSec: 60,
+      });
+      expect(r.ranked).toBe(true);
+      expect(eco.getLeaderboard("checkpoint:metropolitan")[0]?.score).toBe(checkpointScore(60));
+      expect(eco.getLeaderboard("checkpoint:lv1")).toHaveLength(0);
     });
-    const row = eco
-      .getLeaderboard("checkpoint")
-      .find((e) => e.playerId === g.playerId);
-    // 210 s cap → 2100 + 1000 win bonus.
-    expect(row?.score).toBe(3100);
+
+    it("keeps a faster-than-possible clear off the ranking and pays no time bonus", () => {
+      const eco = new EconomyService();
+      const g = eco.authGuest();
+      const cheat = eco.grantMatchReward(g.playerId, {
+        matchId: "metro-cheat",
+        mode: "checkpoint",
+        mapId: "metropolitan",
+        won: true,
+        timeLeftSec: metroMax + 5,
+      });
+      const honest = eco.grantMatchReward(eco.authGuest().playerId, {
+        matchId: "metro-zero",
+        mode: "checkpoint",
+        mapId: "metropolitan",
+        won: true,
+        timeLeftSec: 0,
+      });
+      expect(cheat.ranked).toBe(false);
+      expect(cheat.rankRejected).toBe("implausible_time");
+      // Still paid the clear itself, just no time bonus.
+      expect(cheat.credited).toBe(honest.credited);
+      expect(
+        eco.getLeaderboard("checkpoint:metropolitan").some((e) => e.playerId === g.playerId),
+      ).toBe(false);
+    });
+
+    it("accepts a clear at the bound (within tolerance) and caps it there", () => {
+      const eco = new EconomyService();
+      const g = eco.authGuest();
+      eco.store.cpUnlocked.set(g.playerId, 5);
+      const r = eco.grantMatchReward(g.playerId, {
+        matchId: "lv5-edge",
+        mode: "checkpoint",
+        level: 5,
+        won: true,
+        timeLeftSec: lv5Max + 0.3,
+      });
+      expect(r.ranked).toBe(true);
+      expect(eco.getLeaderboard("checkpoint:lv5")[0]?.score).toBe(checkpointScore(lv5Max));
+    });
+
+    it("refuses a level the server never saw unlocked (tampered client)", () => {
+      const eco = new EconomyService();
+      const g = eco.authGuest();
+      const before = eco.store.getWallet(g.playerId)!.credits;
+      const r = eco.grantMatchReward(g.playerId, {
+        matchId: "lv20-forged",
+        mode: "checkpoint",
+        level: 20,
+        won: true,
+        timeLeftSec: 5,
+      });
+      expect(r.rankRejected).toBe("locked_level");
+      expect(r.ranked).toBe(false);
+      expect(eco.getLeaderboard("checkpoint:lv20")).toHaveLength(0);
+      // Paga só a participação (sem bônus de tempo) e não abre o nível 21.
+      expect(r.credited).toBe(eco.store.getWallet(g.playerId)!.credits - before);
+      expect(eco.checkpointUnlocked(g.playerId)).toBe(1);
+    });
+
+    it("unlocks the next level only after a verified clear", () => {
+      const eco = new EconomyService();
+      const g = eco.authGuest();
+      const run = (id: string, level: number, won: boolean, t: number) =>
+        eco.grantMatchReward(g.playerId, { matchId: id, mode: "checkpoint", level, won, timeLeftSec: t });
+      run("l1-lost", 1, false, 0);
+      expect(eco.checkpointUnlocked(g.playerId)).toBe(1);
+      run("l1-fake", 1, true, 10_000); // tempo impossível
+      expect(eco.checkpointUnlocked(g.playerId)).toBe(1);
+      const ok = run("l1-ok", 1, true, 5);
+      expect(ok.unlocks).toEqual({ checkpoint: 2 });
+      expect(run("l2", 2, true, 5).ranked).toBe(true);
+      expect(eco.checkpointUnlocked(g.playerId)).toBe(3);
+      expect(eco.getSnapshot(g.playerId).unlocks).toEqual({ checkpoint: 3 });
+    });
+
+    it("starts older accounts from the levels they already have ranked", () => {
+      const eco = new EconomyService();
+      const g = eco.authGuest();
+      eco.store.leaderboards.set("checkpoint:lv7", [
+        {
+          playerId: g.playerId,
+          callsign: "OLD",
+          mode: "checkpoint",
+          board: "checkpoint:lv7",
+          score: 1,
+          matchId: "old",
+          updatedAt: new Date().toISOString(),
+        },
+      ]);
+      expect(eco.checkpointUnlocked(g.playerId)).toBe(8);
+    });
+
+    it("ranks each level apart and keeps a player's best per level", () => {
+      const eco = new EconomyService();
+      const g = eco.authGuest();
+      const grant = (id: string, level: number, t: number) =>
+        eco.grantMatchReward(g.playerId, {
+          matchId: id,
+          mode: "checkpoint",
+          level,
+          won: true,
+          timeLeftSec: t,
+        });
+      grant("a", 1, 20);
+      grant("b", 1, 10);
+      grant("c", 2, 40);
+      expect(eco.getLeaderboard("checkpoint:lv1")[0]?.score).toBe(checkpointScore(20));
+      expect(eco.getLeaderboard("checkpoint:lv2")[0]?.score).toBe(checkpointScore(40));
+    });
+
+    it("does not rank a run with no known course, a bad time or a defeat", () => {
+      const eco = new EconomyService();
+      const g = eco.authGuest();
+      const noCourse = eco.grantMatchReward(g.playerId, {
+        matchId: "no-course",
+        mode: "checkpoint",
+        won: true,
+        timeLeftSec: 10,
+      });
+      expect(noCourse.rankRejected).toBe("unknown_course");
+      for (const level of [0, 31, 2.5]) {
+        expect(
+          checkCheckpointRun({ won: true, timeLeftSec: 1, level }).rejected,
+        ).toBe("unknown_course");
+      }
+      expect(checkCheckpointRun({ won: true, timeLeftSec: Number.NaN, level: 1 }).rejected).toBe(
+        "invalid_time",
+      );
+      expect(checkCheckpointRun({ won: true, timeLeftSec: -1, level: 1 }).rejected).toBe(
+        "invalid_time",
+      );
+      const lost = eco.grantMatchReward(g.playerId, {
+        matchId: "lost",
+        mode: "checkpoint",
+        level: 1,
+        won: false,
+        timeLeftSec: 0,
+      });
+      expect(lost.ranked).toBe(false);
+      expect(eco.getLeaderboard("checkpoint:lv1")).toHaveLength(0);
+    });
   });
 
   it("does not punish defeat economically", () => {
@@ -178,16 +326,18 @@ describe("EconomyService", () => {
     eco.grantMatchReward(g.playerId, {
       matchId: "lb1",
       mode: "checkpoint",
+      level: 1,
       won: true,
       timeLeftSec: 30,
-      score: 1500,
+      // A caller's score never reaches a CheckPoint ranking.
+      score: 999_999,
     });
     const medals = eco.listMedals(g.playerId);
     expect(medals.find((m) => m.id === "first_flight")?.unlocked).toBe(true);
     expect(medals.find((m) => m.id === "checkpoint_clear")?.unlocked).toBe(true);
-    const board = eco.getLeaderboard("checkpoint");
+    const board = eco.getLeaderboard("checkpoint:lv1");
     expect(board[0]?.playerId).toBe(g.playerId);
-    expect(board[0]?.score).toBeGreaterThan(0);
+    expect(board[0]?.score).toBe(checkpointScore(30));
   });
 
   it("stub DC checkout and premium purchase without combat", () => {

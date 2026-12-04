@@ -107,7 +107,7 @@ describe("API routes", () => {
     await app.request("/rewards/grant", {
       method: "POST",
       headers,
-      body: JSON.stringify({ matchId: "cs-match-1", mode: "checkpoint", won: true, timeLeftSec: 30 }),
+      body: JSON.stringify({ matchId: "cs-match-1", mode: "checkpoint", level: 1, won: true, timeLeftSec: 30 }),
     });
 
     const put = await app.request("/me/callsign", {
@@ -225,13 +225,15 @@ describe("API routes", () => {
   });
 
   it("operations mastery medals leaderboard", async () => {
-    const { app } = testApp();
+    const { app, eco } = testApp();
     const auth = await app.request("/auth/guest", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ callsign: "M6" }),
     });
-    const g = (await auth.json()) as { token: string };
+    const g = (await auth.json()) as { token: string; playerId: string };
+    // O servidor só ranqueia níveis que viu liberados.
+    eco.store.cpUnlocked.set(g.playerId, 3);
     const headers = {
       authorization: `Bearer ${g.token}`,
       "content-type": "application/json",
@@ -244,8 +246,11 @@ describe("API routes", () => {
         matchId: "m6-1",
         mode: "checkpoint",
         won: true,
+        level: 3,
         aircraftId: "f22",
-        score: 1200,
+        timeLeftSec: 12,
+        // Ignored: the server computes the ranking score.
+        score: 999_999,
       }),
     });
 
@@ -257,10 +262,15 @@ describe("API routes", () => {
     expect(mBody.combatBuff).toBe(false);
     const medals = await app.request("/medals", { headers });
     expect(medals.status).toBe(200);
-    const lb = await app.request("/leaderboard?mode=checkpoint");
+    const lb = await app.request("/leaderboard?mode=checkpoint&course=lv3");
     expect(lb.status).toBe(200);
-    const board = (await lb.json()) as { entries: unknown[] };
-    expect(board.entries.length).toBeGreaterThan(0);
+    const board = (await lb.json()) as { board: string; entries: { score: number }[] };
+    expect(board.board).toBe("checkpoint:lv3");
+    expect(board.entries[0]?.score).toBe(1120);
+    const other = await app.request("/leaderboard?mode=checkpoint&course=metropolitan");
+    expect(((await other.json()) as { entries: unknown[] }).entries).toHaveLength(0);
+    const bad = await app.request("/leaderboard?mode=checkpoint&course=lv99");
+    expect(bad.status).toBe(400);
   });
 });
 

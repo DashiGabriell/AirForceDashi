@@ -9,6 +9,7 @@ import {
   normalizeEmail,
   type ServerMatchReport,
 } from "@afd/economy";
+import { parseCheckpointBoardKey } from "@afd/shared-types";
 import { timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
@@ -362,8 +363,9 @@ export function createApiApp(
         ...(body.kills != null ? { kills: Number(body.kills) } : {}),
         ...(body.timeLeftSec != null ? { timeLeftSec: Number(body.timeLeftSec) } : {}),
         ...(body.mapId != null ? { mapId: String(body.mapId) } : {}),
+        ...(body.level != null ? { level: Number(body.level) } : {}),
         ...(aircraftId ? { aircraftId } : {}),
-        ...(body.score != null ? { score: Number(body.score) } : {}),
+        // No client `score`: the server computes every ranking from the result.
       });
       await afterWrite(playerId);
       return c.json(result);
@@ -589,7 +591,13 @@ export function createApiApp(
       modeRaw === "tvt"
         ? modeRaw
         : "checkpoint";
-    return c.json({ mode, entries: eco.getLeaderboard(mode) });
+    if (mode === "checkpoint") {
+      // CheckPoint ranks each course apart: ?course=lv7 or ?course=metropolitan.
+      const board = `checkpoint:${c.req.query("course") ?? "lv1"}`;
+      if (!parseCheckpointBoardKey(board)) return c.json({ error: "invalid_course" }, 400);
+      return c.json({ mode, board, entries: eco.getLeaderboard(board) });
+    }
+    return c.json({ mode, board: mode, entries: eco.getLeaderboard(mode) });
   });
 
   app.get("/shop/premium", async (c) => {

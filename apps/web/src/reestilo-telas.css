@@ -4700,6 +4700,26 @@ body.tela.tela--config {
 }
 .car-seg button:hover { color: var(--c-white); }
 .car-seg button.is-on { color: #fff; background: var(--car-red); box-shadow: 0 0 14px rgba(209, 30, 36, 0.5); }
+/* percurso do ranking CheckPoint (cada nível e o Metropolitan têm o seu) */
+.car-course {
+  margin-left: 10px;
+  padding: 8px 34px 8px 12px;
+  border: 1px solid var(--car-line);
+  border-radius: 0;
+  background:
+    linear-gradient(45deg, transparent 50%, var(--c-grey) 50%) right 16px center / 6px 6px no-repeat,
+    linear-gradient(135deg, var(--c-grey) 50%, transparent 50%) right 11px center / 6px 6px no-repeat,
+    rgba(0, 0, 0, 0.35);
+  color: var(--c-white);
+  font-family: var(--font-display);
+  font-size: 1rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  appearance: none;
+}
+.car-course:hover, .car-course:focus-visible { border-color: var(--car-red); outline: none; }
+.car-course option { background: #111; color: #fff; text-transform: none; }
 /* faixa "sua posição" */
 .car-mypos {
   display: grid;

@@ -1,4 +1,11 @@
+import {
+  Aircraft,
+  MAX_AIRCRAFT_SPEED_MS,
+  checkpointBounds,
+  gateSlackPath,
+} from "@afd/shared-types";
 import { describe, expect, it } from "vitest";
+import { handlingFor, maxSpeedOf } from "../jet/flightHandling";
 import { CheckpointCourse } from "./CheckpointCourse";
 import {
   buildCheckpointPoints,
@@ -12,6 +19,37 @@ import {
 import { antidroneDef, AD_LEVEL_COUNT } from "./antidroneLevels";
 import { AntiDroneCourse } from "./AntiDroneCourse";
 import { MissileSystem } from "../combat/MissilePool";
+
+describe("checkpoint server bounds", () => {
+  it("never lets a jet beat the minimum clear time the API enforces", () => {
+    for (const a of Object.values(Aircraft)) {
+      if (typeof a !== "number") continue;
+      expect(maxSpeedOf(handlingFor(a))).toBeLessThanOrEqual(MAX_AIRCRAFT_SPEED_MS);
+    }
+  });
+
+  it("bounds every level below its real gate run, gate slack included", () => {
+    for (let lv = 1; lv <= CP_LEVEL_COUNT; lv++) {
+      const origin = { x: 0, y: 300, z: 0 };
+      const d = checkpointDef(lv);
+      const b = checkpointBounds({ kind: "level", level: lv });
+      // Over sea, and over terrain that lifts the whole ribbon.
+      for (const ground of [undefined, () => 2000]) {
+        const pts = buildCheckpointPoints(lv, origin, 0.7, ground);
+        let run = 0;
+        let prev = origin;
+        for (const g of pts) {
+          run += Math.hypot(g.x - prev.x, g.y - prev.y, g.z - prev.z);
+          prev = g;
+        }
+        const shortest = run - gateSlackPath(pts.length, d.radius);
+        expect(b.minClearSec * MAX_AIRCRAFT_SPEED_MS).toBeLessThanOrEqual(shortest + 1e-6);
+      }
+      expect(b.maxTimeLeft).toBeLessThan(d.timeLimit);
+      expect(b.maxTimeLeft).toBeGreaterThan(0);
+    }
+  });
+});
 
 describe("checkpoint levels", () => {
   it("defines 30 valid courses", () => {

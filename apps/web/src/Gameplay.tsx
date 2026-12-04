@@ -176,6 +176,8 @@ export function Gameplay({
       opts: {
         mode: "checkpoint" | "antidrone" | "attack" | "targetpractice";
         won: boolean;
+        /** Level played: the server checks a CheckPoint time against its course. */
+        level?: number;
         timeLeftSec?: number;
         kills?: number;
         unlockCp?: number;
@@ -212,6 +214,7 @@ export function Gameplay({
             won: opts.won,
             aircraftId,
             ...(metroCheckpoint ? { mapId: "metropolitan" } : {}),
+            ...(opts.level != null ? { level: opts.level } : {}),
             ...(opts.timeLeftSec != null ? { timeLeftSec: opts.timeLeftSec } : {}),
             ...(opts.kills != null ? { kills: opts.kills } : {}),
           });
@@ -219,6 +222,8 @@ export function Gameplay({
             ...next,
             credits: res.wallet.credits,
             xp: next.xp + res.xp,
+            // Logado, o servidor decide os níveis do CheckPoint.
+            ...(res.unlocks ? { cpUnlocked: res.unlocks.checkpoint } : {}),
           };
           onProgressRef.current(next);
           return;
@@ -364,6 +369,7 @@ export function Gameplay({
           void settleReward(rewardDto, {
             mode: "checkpoint",
             won,
+            level: frame.checkpoint.level,
             timeLeftSec: frame.checkpoint.timeLeft,
             ...(metroCheckpoint ? {} : { unlockCp: frame.checkpoint.level + 1 }),
           });

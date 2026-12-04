@@ -37,6 +37,8 @@ export interface ApiSnapshot {
   mastery?: MasteryRow[];
   medals?: MedalRow[];
   operations?: OperationRow[];
+  /** Níveis liberados segundo o servidor (ausente em APIs antigas). */
+  unlocks?: { checkpoint: number };
   /** Resumo da caixa de correio (ausente em APIs antigas). */
   mail?: { unread: number; claimable: number };
   /** Eventos ao vivo (ausente em APIs antigas). */
@@ -346,7 +348,8 @@ export function snapshotToProgress(
     loadouts: prev?.loadouts ?? normalizeLoadoutMap(null),
     aircraft,
     ownedAircraft: owned,
-    cpUnlocked: prev?.cpUnlocked ?? 1,
+    // O servidor manda no CheckPoint (ranking); sem o campo, vale o aparelho.
+    cpUnlocked: snap.unlocks?.checkpoint ?? prev?.cpUnlocked ?? 1,
     adUnlocked: prev?.adUnlocked ?? 1,
     atUnlocked: prev?.atUnlocked ?? 1,
     tpUnlocked: prev?.tpUnlocked ?? 1,
@@ -413,9 +416,10 @@ export async function grantMatchReward(
     kills?: number;
     timeLeftSec?: number;
     aircraftId?: FleetAircraftId;
-    score?: number;
     /** Authored course map (e.g. "metropolitan" for its CheckPoint). */
     mapId?: string;
+    /** Mission level played (the server checks a CheckPoint time against it). */
+    level?: number;
   },
 ): Promise<{
   credited: number;
@@ -424,6 +428,12 @@ export async function grantMatchReward(
   wallet: { credits: number };
   masteryXp?: number;
   medalsUnlocked?: string[];
+  /** The result entered (or kept) a ranking. */
+  ranked?: boolean;
+  /** Why the server left a CheckPoint result out of the ranking. */
+  rankRejected?: "unknown_course" | "invalid_time" | "implausible_time" | "locked_level";
+  /** Níveis liberados segundo o servidor. */
+  unlocks?: { checkpoint: number };
   /** Evento(s) que multiplicaram esta partida. */
   eventBoost?: { eventIds: string[] } & EventMultipliers;
 }> {
@@ -525,10 +535,12 @@ export async function fetchLeaderboard(
     | "attack"
     | "targetpractice"
     | "tvt",
+  /** CheckPoint course: `lv7` or `metropolitan` (each has its own ranking). */
+  course?: string,
 ): Promise<LeaderboardEntry[]> {
-  const data = await req<{ entries: LeaderboardEntry[] }>(
-    `/leaderboard?mode=${mode}`,
-  );
+  const q = new URLSearchParams({ mode });
+  if (mode === "checkpoint" && course) q.set("course", course);
+  const data = await req<{ entries: LeaderboardEntry[] }>(`/leaderboard?${q}`);
   return data.entries;
 }
 

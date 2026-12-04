@@ -2,7 +2,6 @@ import type {
   AircraftId,
   AircraftMasteryRow,
   LeaderboardEntry,
-  MatchMode,
   PlayerAccount,
   PlayerAircraft,
   PlayerInventoryItem,
@@ -42,14 +41,16 @@ export class EconomyStore {
   seasons = new Map<string, PlayerSeason>();
   /** playerId → cartas só dele (afd_mail com player_id). */
   personalMail = new Map<string, MailDef[]>();
+  /** playerId → maior nível de CheckPoint liberado (ver checkpointUnlocked). */
+  cpUnlocked = new Map<string, number>();
   /** ids de cartas pessoais criadas nesta instância e ainda não gravadas. */
   pendingMailIds = new Set<string>();
   /** playerId → cartas lidas/resgatadas (broadcast e pessoais). */
   mailState = new Map<string, PlayerMailState>();
   /** playerId → configurações da tela Config (objeto plano, validado em settings.ts) */
   settings = new Map<string, PlayerSettingsBlob>();
-  /** mode → leaderboard entries */
-  leaderboards = new Map<MatchMode, LeaderboardEntry[]>();
+  /** board key (mode, or a CheckPoint course) → leaderboard entries */
+  leaderboards = new Map<string, LeaderboardEntry[]>();
   /** playerId → period sets for distinct tracking */
   opSets = new Map<
     string,

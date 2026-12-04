@@ -13,10 +13,15 @@ export { EconomyStore, CURRENT_SEASON_ID } from "./store";
 export {
   EconomyService,
   EconomyError,
+  eventFinalMailId,
+  CHECKPOINT_TIME_TOLERANCE_SEC,
+  checkCheckpointRun,
+  type CheckpointRejection,
+  type CheckpointRunCheck,
   TVT_ABANDON_PENALTY,
   TVT_MIN_FORFEIT_WIN_SEC,
-  eventFinalMailId,
   type GrantMatchInput,
+  type GrantMatchResult,
   type ServerMatchOutcome,
   type ServerMatchReport,
 } from "./service";

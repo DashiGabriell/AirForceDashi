@@ -1,6 +1,14 @@
+import {
+  CHECKPOINT_FIRST_LEAD,
+  CP_LEVEL_COUNT,
+  checkpointDef,
+  type CheckpointDef,
+} from "@afd/shared-types";
 import { WATER_LEVEL } from "../constants";
 import { lerp } from "../math/vec3";
 import { NE_VILLAGE } from "../world/places";
+
+export { CHECKPOINT_FIRST_LEAD, CP_LEVEL_COUNT, checkpointDef, type CheckpointDef };
 
 /** Every checkpoint level starts over NE Village, nose toward the map interior. */
 export const CHECKPOINT_START = {
@@ -8,25 +16,6 @@ export const CHECKPOINT_START = {
   z: NE_VILLAGE.z,
   heading: Math.atan2(NE_VILLAGE.x, NE_VILLAGE.z),
 };
-/** Straight run to the first gate so it is not on top of the jet. */
-export const CHECKPOINT_FIRST_LEAD = 1800;
-
-export const CP_LEVEL_COUNT = 30;
-
-export interface CheckpointDef {
-  level: number;
-  name: string;
-  rings: number;
-  radius: number;
-  /** Path step length between consecutive gates (m). */
-  spacing: number;
-  timeLimit: number;
-  /** Max yaw change per gate (rad). */
-  turnAmp: number;
-  /** Max path pitch magnitude (rad). */
-  altAmp: number;
-  startAlt: number;
-}
 
 export interface GatePoint {
   x: number;
@@ -39,15 +28,6 @@ export interface GatePoint {
   radius: number;
 }
 
-const NAMES = [
-  "FIRST GATES", "LAKE LANE", "EASY SWEEP", "SHORE HOPS", "GENTLE S",
-  "VALLEY RUN", "LOW STRAFE", "RIDGE LINE", "CITY EDGE", "TEN GATES",
-  "TIGHT TURN", "ALTITUDE WAVE", "NEEDLE PASS", "STEEP ENTRY", "MID RANGE",
-  "ZIPPER", "CROSSWIND S", "SKY LADDER", "NARROW GATES", "TWENTY",
-  "HARD BANK", "SPLIT PATH", "PRESSURE", "THIN AIR", "RAPID GATES",
-  "FINAL APPROACH", "ACE RUN", "BLACK DIAMOND", "LAST LIGHT", "CHECKMATE",
-];
-
 function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
 }
@@ -55,33 +35,6 @@ function clamp(v: number, lo: number, hi: number): number {
 function hash01(n: number): number {
   const x = Math.sin(n * 127.1) * 43758.5453;
   return x - Math.floor(x);
-}
-
-export function checkpointDef(level: number): CheckpointDef {
-  const lv = Math.min(CP_LEVEL_COUNT, Math.max(1, level));
-  const t = (lv - 1) / (CP_LEVEL_COUNT - 1);
-  // Front-load so early levels already diverge (lv1 ≠ lv4 ≠ lv10).
-  const ease = 1 - (1 - t) * (1 - t);
-  const rings = Math.min(4 + Math.floor(ease * 8), 12);
-  const turnAmp = lerp(0.38, 1.15, ease);
-  /** 0 on the first levels (rings stay upright). Climbs appear from ~lv 6. */
-  const altAmp = t < 0.12 ? 0 : lerp(0.15, 0.95, ease);
-  return {
-    level: lv,
-    name: NAMES[lv - 1] ?? `LEVEL ${lv}`,
-    rings,
-    radius: lerp(55, 22, t),
-    spacing: lerp(480, 820, ease),
-    // Extra budget for banking / climbing the designed path.
-    timeLimit:
-      lerp(78, 105, t) +
-      rings * lerp(10, 7.5, t) +
-      turnAmp * 28 +
-      altAmp * 36,
-    turnAmp,
-    altAmp,
-    startAlt: lerp(240, 520, t),
-  };
 }
 
 /**

@@ -89,10 +89,26 @@ export const M4_BUNDLE_BUDGET: BundleBudget = {
   maxEntryJsBytes: 1_550_000,
 };
 
-/** Metropolitan CheckPoint course (Mapa 02): 12 gates, ~50 km, 210 s limit. */
-export const METRO_CHECKPOINT_GATE_COUNT = 12;
-export const METRO_CHECKPOINT_TIME_LIMIT = 210;
-export const METRO_CHECKPOINT_START_ALT = 400;
+export {
+  CP_LEVEL_COUNT,
+  CHECKPOINT_FIRST_LEAD,
+  GATE_PLANE_SLACK_M,
+  MAX_AIRCRAFT_SPEED_MS,
+  METRO_CHECKPOINT_GATE_COUNT,
+  METRO_CHECKPOINT_MIN_PATH_M,
+  METRO_CHECKPOINT_START_ALT,
+  METRO_CHECKPOINT_TIME_LIMIT,
+  checkpointBoardKey,
+  checkpointBounds,
+  checkpointClearTime,
+  checkpointDef,
+  checkpointScore,
+  gateSlackPath,
+  parseCheckpointBoardKey,
+  type CheckpointBounds,
+  type CheckpointCourseRef,
+  type CheckpointDef,
+} from "./checkpoint";
 
 export {
   previewReward,

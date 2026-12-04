@@ -1,6 +1,11 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
+import {
+  METRO_CHECKPOINT_GATE_COUNT,
+  METRO_CHECKPOINT_MIN_PATH_M,
+  gateSlackPath,
+} from "@afd/shared-types";
 import { describe, expect, it } from "vitest";
 import { buildAirportBlockout } from "./metroAirport";
 import {
@@ -117,6 +122,22 @@ describe("Metropolitan bridges", () => {
 
   it("is deterministic", () => {
     expect(buildBridgesBlockout(terrain)).toEqual(layout);
+  });
+});
+
+describe("Metropolitan CheckPoint server bounds", () => {
+  it("keeps METRO_CHECKPOINT_MIN_PATH_M below the real gate run less its slack", () => {
+    let run = 0;
+    for (let i = 1; i < gates.length; i++) {
+      const a = gates[i - 1]!;
+      const b = gates[i]!;
+      run += Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+    }
+    const shortest = run - gateSlackPath(gates.length, METRO_GATE_RADIUS);
+    expect(gates.length).toBe(METRO_CHECKPOINT_GATE_COUNT);
+    expect(METRO_CHECKPOINT_MIN_PATH_M).toBeLessThanOrEqual(shortest);
+    // Tight enough to catch a cheat: within 5 % of the real run.
+    expect(METRO_CHECKPOINT_MIN_PATH_M).toBeGreaterThan(shortest * 0.95);
   });
 });
 
