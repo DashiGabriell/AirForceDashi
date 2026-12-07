@@ -68,7 +68,7 @@ const MODES: Array<{
     id: "cp",
     name: "Checkpoint",
     meta: "Arcade · leve",
-    reward: "+120–420",
+    reward: "+100 XP",
     kind: "light",
     weight: "LEVE",
     line: "Passe pelos anéis antes do tempo zerar.",
@@ -77,7 +77,7 @@ const MODES: Array<{
     id: "ad",
     name: "Anti-Drone",
     meta: "Arcade · leve",
-    reward: "+150–500",
+    reward: "+120 XP",
     kind: "light",
     weight: "LEVE",
     line: "Derrube drones antes que vazem pela linha.",
@@ -86,7 +86,7 @@ const MODES: Array<{
     id: "aa",
     name: "Tiro ao alvo",
     meta: "Treino · leve",
-    reward: "+140–450",
+    reward: "+100 XP",
     kind: "light",
     weight: "LEVE",
     line: "Treine mira com e sem trava em alvos no céu.",
@@ -95,7 +95,7 @@ const MODES: Array<{
     id: "atk",
     name: "Ataque",
     meta: "Missão · médio",
-    reward: "+220–650",
+    reward: "+120 XP",
     kind: "mid",
     weight: "MÉDIO",
     line: "Destruir alvos no solo",
@@ -104,7 +104,7 @@ const MODES: Array<{
     id: "tvt",
     name: "Team vs Team",
     meta: "Lobby · expansão",
-    reward: "servidor",
+    reward: "+120 XP",
     kind: "mid",
     weight: "MÉDIO",
     line: "Lobby stub 4v4",
@@ -113,7 +113,7 @@ const MODES: Array<{
     id: "free",
     name: "Voo Livre",
     meta: "Sandbox · leve",
-    reward: "—",
+    reward: "0 XP",
     kind: "light",
     weight: "LEVE",
     line: "Explore o mapa sem ranking nem timer.",
@@ -292,7 +292,7 @@ export function PreMission({
                 <p className="brief__meta">
                   {mode === "free"
                     ? `${acLabel} · ${selectedMap.name}`
-                    : `Lv ${safeLevel} · ${acLabel} · ${modeMeta.reward} CR base`}
+                    : `Lv ${safeLevel} · ${acLabel} · ${modeMeta.reward}`}
                 </p>
               </div>
             ) : (
@@ -358,9 +358,7 @@ export function PreMission({
               <div className="pre-stat">
                 <span>Recompensa</span>
                 <strong>
-                  {modeMeta.reward === "—" || modeMeta.reward === "servidor"
-                    ? modeMeta.reward
-                    : `${modeMeta.reward} CR`}
+                  {modeMeta.reward}
                 </strong>
               </div>
               <div className="pre-stat">

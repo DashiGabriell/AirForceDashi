@@ -13,6 +13,8 @@ import {
   CALLSIGN_MAX,
   isValidCallsign,
   normalizeCallsign,
+  LEVELS_PER_RANK,
+  RANKS,
   rankFromLevel,
   xpProgress,
 } from "@afd/economy";
@@ -237,8 +239,8 @@ export function Profile({
   const acLabel = aircraftLabel(progress.aircraft);
   const xp = xpProgress(progress.xp);
   const xpPct = Math.min(100, (xp.into / Math.max(1, xp.need)) * 100);
-  const rankIdx = Math.min(10, Math.floor((xp.level - 1) / 4));
-  const nextRankLevel = rankIdx < 10 ? 1 + (rankIdx + 1) * 4 : null;
+  const rankIdx = Math.min(RANKS.length - 1, Math.floor((xp.level - 1) / LEVELS_PER_RANK));
+  const nextRankLevel = rankIdx < RANKS.length - 1 ? 1 + (rankIdx + 1) * LEVELS_PER_RANK : null;
   const nextRank = nextRankLevel ? rankFromLevel(nextRankLevel) : null;
   const rankName = rank || xp.rank;
   const ownedCount = FLEET.filter((e) => progress.ownedAircraft.includes(e.aircraft)).length;

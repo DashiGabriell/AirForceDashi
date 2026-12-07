@@ -15,6 +15,7 @@ import {
   DEFAULT_DAILY_CONFIG,
   FIRST_WIN_CAP,
   LOGIN_CYCLE_DAYS,
+  LOGIN_CYCLE_ITEM_ID,
   type DailyConfig,
 } from "./daily";
 import { sanitizeEvents } from "./events";
@@ -238,9 +239,9 @@ function rewards(v: unknown, field: string, min: number, max: number): MailRewar
 }
 
 let knownItems: Set<string> | null = null;
-/** Cosméticos que existem no jogo (créditos + premium). */
+/** Cosméticos que existem no jogo (créditos + premium + o do ciclo de login). */
 function knownItemIds(): Set<string> {
-  knownItems ??= new Set(rotationItems().map((i) => i.id));
+  knownItems ??= new Set([...rotationItems().map((i) => i.id), LOGIN_CYCLE_ITEM_ID]);
   return knownItems;
 }
 

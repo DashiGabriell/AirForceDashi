@@ -293,7 +293,7 @@ function OpsBrief({
           <span>1ª vitória do dia</span>
           {firstWin.available ? (
             <b>
-              +{firstWin.credits.toLocaleString("pt-BR")} CR · +{firstWin.xp} XP
+              {firstWin.credits > 0 ? `+${firstWin.credits.toLocaleString("pt-BR")} CR · ` : ""}+{firstWin.xp} XP
             </b>
           ) : (
             <b>✓ Recebida</b>
@@ -308,7 +308,11 @@ function OpsBrief({
         </span>
         {ready.length > 0 ? (
           <span className="ops-brief__loot">
-            <img src="/ui/currency/icon_cr.png" alt="" />+{readyCr.toLocaleString("pt-BR")}
+            {readyCr > 0 ? (
+              <>
+                <img src="/ui/currency/icon_cr.png" alt="" />+{readyCr.toLocaleString("pt-BR")}
+              </>
+            ) : null}
             <b>+{readyXp} XP</b>
           </span>
         ) : null}

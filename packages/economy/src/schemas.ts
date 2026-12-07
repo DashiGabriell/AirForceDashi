@@ -101,8 +101,12 @@ export interface PlayerInventoryItem {
 
 export interface GameRewardConfig {
   mode: MatchMode;
+  /** Partidas não pagam mais créditos (economia ideal): sempre 0. */
   baseCredits: number;
+  /** XP de uma partida concluída. */
   baseXp: number;
+  /** XP de uma derrota em que o jogador ficou até o fim. */
+  lossXp: number;
   bonusCap: number;
 }
 

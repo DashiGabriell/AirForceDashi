@@ -25,96 +25,107 @@ export const DC_PACKS: DcPack[] = [
 ];
 
 export interface PassOffer {
-  id: "premium_pass" | "premium_bundle";
+  id: "premium_pass";
   name: string;
   priceBrl: number;
-  /** Bundle grants these free levels on purchase. */
-  bonusLevels: number;
+  /** Mesmo passe pago em Dashi Coins. */
+  priceDc: number;
 }
 
+/**
+ * Passe premium (economia ideal §9): um preço só, sem nível avulso nem pacote
+ * com níveis de brinde. Só visual.
+ */
 export const PASS_OFFERS: PassOffer[] = [
-  { id: "premium_pass", name: "Premium Pass", priceBrl: 24.9, bonusLevels: 0 },
-  {
-    id: "premium_bundle",
-    name: "Premium Bundle",
-    priceBrl: 39.9,
-    bonusLevels: 5,
-  },
+  { id: "premium_pass", name: "Passe Premium", priceBrl: 24.9, priceDc: 800 },
 ];
 
-export const SEASON_LEVELS = 35;
-export const SEASON_XP_PER_LEVEL = 1000;
+/** Níveis do passe e XP por nível: o mesmo XP da carreira enche o passe. */
+export const SEASON_LEVELS = 40;
+export const SEASON_XP_PER_LEVEL = 700;
 export const SEASON_WEEKS = 8;
+/** Marco dourado a cada N níveis (título, emblema ou pintura). */
+export const PASS_MILESTONE_EVERY = 5;
+/** Gotejamento grátis de DC por temporada: níveis e quantia de cada um. */
+export const PASS_FREE_DC_LEVELS: readonly number[] = [20, 40];
+export const PASS_FREE_DC_AMOUNT = 50;
 
 export type PassTrack = "free" | "premium";
 
 export interface PassRewardDef {
   level: number;
   track: PassTrack;
+  /** "credits" só em trilhas antigas vindas do banco; as novas não pagam crédito. */
   kind: "credits" | "cosmetic" | "dc";
   amount?: number;
   itemId?: string;
   label: string;
+  /** Marco dourado (a cada PASS_MILESTONE_EVERY níveis). */
+  milestone?: boolean;
 }
 
-/** Compact sample track — Free interesting, Premium more variety, no combat. */
+const FREE_LOOKS = ["Decalque", "Emblema", "Moldura"] as const;
+const PREMIUM_LOOKS = ["Pintura", "Rastro", "Emblema", "Decalque", "Moldura"] as const;
+const MILESTONE_FREE = ["Emblema", "Título", "Moldura"] as const;
+const MILESTONE_PREMIUM = ["Pintura", "Título", "Rastro", "Pintura"] as const;
+
+/**
+ * Trilha gerada da temporada: só visual e um pouco de DC grátis.
+ * - grátis: um item a cada 2 níveis, marco dourado a cada 5 e 50 DC nos
+ *   níveis 20 e 40 (100 DC por temporada: ensina a loja, não paga o passe);
+ * - premium: um item por nível, marcos dourados e a recompensa final.
+ */
 export function buildSeasonRewards(
   seasonId: string,
   levels = SEASON_LEVELS,
 ): PassRewardDef[] {
   const out: PassRewardDef[] = [];
+  const item = (track: PassTrack, level: number) => `bp_${seasonId}_${track}_${level}`;
   for (let level = 1; level <= levels; level++) {
-    if (level % 2 === 1) {
+    const milestone = level % PASS_MILESTONE_EVERY === 0;
+    const m = Math.floor(level / PASS_MILESTONE_EVERY);
+    if (PASS_FREE_DC_LEVELS.includes(level)) {
       out.push({
         level,
         track: "free",
-        kind: "credits",
-        amount: 80 + level * 4,
-        label: `${80 + level * 4} Credits`,
-      });
-    } else {
-      out.push({
-        level,
-        track: "free",
-        kind: "cosmetic",
-        itemId: `bp_${seasonId}_free_${level}`,
-        label: `Emblema Free L${level}`,
-      });
-    }
-    if (level % 3 === 0) {
-      out.push({
-        level,
-        track: "premium",
         kind: "dc",
-        amount: 10,
-        label: "10 DC",
+        amount: PASS_FREE_DC_AMOUNT,
+        label: `${PASS_FREE_DC_AMOUNT} Dashi Coins`,
+        ...(milestone ? { milestone: true } : {}),
       });
-    } else if (level % 5 === 0) {
+    } else if (milestone) {
       out.push({
         level,
-        track: "premium",
+        track: "free",
         kind: "cosmetic",
-        itemId: `bp_${seasonId}_prem_skin_${level}`,
-        label: `Skin Premium L${level}`,
+        itemId: item("free", level),
+        label: `${MILESTONE_FREE[m % MILESTONE_FREE.length]} de marco · Nv ${level}`,
+        milestone: true,
       });
-    } else {
+    } else if (level % 2 === 0) {
       out.push({
         level,
-        track: "premium",
-        kind: "credits",
-        amount: 150 + level * 6,
-        label: `${150 + level * 6} Credits`,
+        track: "free",
+        kind: "cosmetic",
+        itemId: item("free", level),
+        label: `${FREE_LOOKS[(level / 2) % FREE_LOOKS.length]} · Nv ${level}`,
       });
     }
+
+    const last = level === levels;
+    out.push({
+      level,
+      track: "premium",
+      kind: "cosmetic",
+      itemId: last ? `bp_${seasonId}_finale` : item("premium", level),
+      label: last
+        ? "Pintura final da temporada"
+        : milestone
+          ? `${MILESTONE_PREMIUM[m % MILESTONE_PREMIUM.length]} de marco · Nv ${level}`
+          : `${PREMIUM_LOOKS[level % PREMIUM_LOOKS.length]} premium · Nv ${level}`,
+      ...(milestone || last ? { milestone: true } : {}),
+    });
   }
-  // Final reward
-  out.push({
-    level: levels,
-    track: "premium",
-    kind: "cosmetic",
-    itemId: `bp_${seasonId}_finale`,
-    label: "Recompensa Final da Temporada",
-  });
   return out;
 }
 
@@ -183,5 +194,6 @@ export function seasonLevelFromXp(
   levels = SEASON_LEVELS,
   xpPerLevel = SEASON_XP_PER_LEVEL,
 ): number {
-  return Math.min(levels, Math.max(1, Math.floor(xp / xpPerLevel) + 1));
+  // Nível N = N níveis completos (0 no começo da temporada; 40 × 700 = 28.000 XP).
+  return Math.min(levels, Math.max(0, Math.floor(Math.max(0, xp) / Math.max(1, xpPerLevel))));
 }

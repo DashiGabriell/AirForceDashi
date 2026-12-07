@@ -8,22 +8,29 @@
  */
 import type { MailReward } from "./mail";
 
-/** Prêmios do ciclo, casa 1..7 (o 7º é o grande). */
+/** Cosmético do 7º dia do ciclo de login. */
+export const LOGIN_CYCLE_ITEM_ID = "emb_login_cycle";
+
+/**
+ * Prêmios do ciclo, casa 1..7 (economia ideal §7): dias 1–6 pagam XP
+ * crescente; o 7º dá o cosmético do ciclo (e um pouco de XP, para o ciclo
+ * seguinte nunca vir vazio).
+ */
 export const LOGIN_CALENDAR: readonly MailReward[][] = [
-  [{ kind: "credits", amount: 100 }],
-  [{ kind: "credits", amount: 150 }],
+  [{ kind: "xp", amount: 50 }],
+  [{ kind: "xp", amount: 70 }],
+  [{ kind: "xp", amount: 90 }],
+  [{ kind: "xp", amount: 110 }],
+  [{ kind: "xp", amount: 130 }],
   [{ kind: "xp", amount: 150 }],
-  [{ kind: "credits", amount: 200 }],
-  [{ kind: "season_xp", amount: 300 }],
-  [{ kind: "credits", amount: 300 }],
   [
-    { kind: "dc", amount: 20 },
-    { kind: "credits", amount: 300 },
+    { kind: "cosmetic", itemId: LOGIN_CYCLE_ITEM_ID, label: "Emblema Assíduo" },
+    { kind: "xp", amount: 150 },
   ],
 ];
 
 /** Pago junto da primeira partida vencida no dia (fora dos multiplicadores). */
-export const FIRST_WIN_BONUS = { credits: 150, xp: 100 } as const;
+export const FIRST_WIN_BONUS = { credits: 0, xp: 100 } as const;
 
 /** Configuração editável pelo painel (afd_liveops_settings); ausente = os padrões acima. */
 export interface DailyConfig {
@@ -41,14 +48,16 @@ export const LOGIN_CYCLE_DAYS = 7;
 /** Teto do bônus da 1ª vitória (créditos e XP). */
 export const FIRST_WIN_CAP = 10_000;
 
-/** Trocas grátis de missão diária por dia. */
+/** Trocas grátis de missão semanal por dia (economia ideal: 1 por dia). */
 export const FREE_REROLLS_PER_DAY = 1;
 
 export interface MissionSwap {
-  /** Período da troca (dia UTC das diárias). */
+  /** Período da missão trocada (semana UTC das semanais). */
   periodKey: string;
   from: string;
   to: string;
+  /** Dia UTC da troca (o limite é por dia). */
+  day?: string;
 }
 
 export interface PlayerDailyState {
@@ -58,7 +67,7 @@ export interface PlayerDailyState {
   loginCount: number;
   /** Último dia em que recebeu o bônus da primeira vitória. */
   firstWinDay: string | null;
-  /** Trocas de missão do período corrente (as antigas são descartadas). */
+  /** Trocas de missão semanal da semana corrente (as antigas são descartadas). */
   swaps: MissionSwap[];
 }
 
@@ -88,6 +97,11 @@ export function sanitizeDailyState(raw: unknown): PlayerDailyState | null {
     loginDay: day(r.loginDay),
     loginCount: Number.isFinite(count) && count > 0 ? count : 0,
     firstWinDay: day(r.firstWinDay),
-    swaps: swaps.map(({ periodKey, from, to }) => ({ periodKey, from, to })),
+    swaps: swaps.map(({ periodKey, from, to, day: d }) => ({
+      periodKey,
+      from,
+      to,
+      ...(day(d) ? { day: day(d)! } : {}),
+    })),
   };
 }

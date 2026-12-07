@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { LocalProgress } from "@afd/game-core";
-import { rankFromLevel, xpProgress } from "@afd/economy";
+import { LEVELS_PER_RANK, RANKS, rankLadder, xpProgress, xpToReachLevel } from "@afd/economy";
 import {
   CP_LEVEL_COUNT,
   checkpointBounds,
@@ -18,7 +18,10 @@ import {
   fetchSeason,
   loadErrorMessage,
   stubBuyPass,
+  buyPassWithDcApi,
+  claimSeasonReward,
   type LeaderboardEntry,
+  type PassOffer,
   type Remote,
   type OperationRow,
   type SeasonReward,
@@ -102,19 +105,13 @@ function countdown(toMs: number, now: number): string {
 
 const fmt = (n: number) => n.toLocaleString("pt-BR");
 
-/** Total XP to reach `level` (same curve as @afd/economy levelFromXp). */
-function xpToReach(level: number): number {
-  let total = 0;
-  for (let l = 1; l < level; l++) total += l === 1 ? 100 : Math.floor(100 + l * 35);
-  return total;
-}
+/** Patentes: uma a cada LEVELS_PER_RANK níveis (mesma curva do servidor). */
+const RANK_LADDER = rankLadder();
 
-/** Ranks change every 4 levels: rank i starts at level 1 + 4i. */
-const RANK_LADDER = Array.from({ length: 11 }, (_, i) => ({
-  index: i,
-  level: 1 + i * 4,
-  name: rankFromLevel(1 + i * 4),
-}));
+/** Índice da patente de um nível (0 = Recruta). */
+function rankIndex(level: number): number {
+  return Math.min(RANKS.length - 1, Math.max(0, Math.floor((level - 1) / LEVELS_PER_RANK)));
+}
 
 // ── Peças visuais ──────────────────────────────────────────────────────
 
@@ -204,6 +201,8 @@ function OpRow({
 }) {
   const pct = Math.min(100, Math.round((op.progress / Math.max(1, op.target)) * 100));
   const state = op.claimed ? "claimed" : op.claimable ? "ready" : "active";
+  /** O bônus das semanais é o selo da semana (cosmético), não XP. */
+  const seal = op.isBonus && op.kind === "weekly";
   return (
     <li
       className={`car-op car-op--${state}${op.isBonus ? " car-op--bonus" : ""}`}
@@ -224,7 +223,7 @@ function OpRow({
       </span>
       <span className="car-op__body">
         <span className="car-op__title">
-          {op.isBonus ? <span className="car-op__bonus">BÔNUS</span> : null}
+          {op.isBonus ? <span className="car-op__bonus">{seal ? "SELO" : "BÔNUS"}</span> : null}
           {op.title}
         </span>
         <span className="car-op__track">
@@ -243,6 +242,7 @@ function OpRow({
           </span>
         ) : null}
         {op.rewardXp > 0 ? <span className="car-op__xp">+{fmt(op.rewardXp)} XP</span> : null}
+        {seal ? <span className="car-op__seal">Selo da semana</span> : null}
       </span>
       <span className="car-op__action">
         {op.swappable && onSwap ? (
@@ -250,7 +250,7 @@ function OpRow({
             type="button"
             className="car-swap"
             data-sfx="select"
-            title="Trocar esta missão (1 troca grátis por dia)"
+            title="Trocar esta semanal (1 troca grátis por dia)"
             aria-label={`Trocar missão: ${op.title}`}
             disabled={swapping}
             onClick={() => onSwap(op)}
@@ -300,7 +300,7 @@ function OpsCard({
     <section className={`car-card car-ops car-ops--${kind}`}>
       <header className="car-ops__head">
         <div>
-          <p className="car-ops__kind">{kind === "daily" ? "Diárias" : "Semanais"}</p>
+          <p className="car-ops__kind">{kind === "daily" ? "Diária" : "Semanais"}</p>
           <p className="car-ops__summary">
             <strong>{done}</strong>/{ops.length} concluídas
           </p>
@@ -339,10 +339,10 @@ function OpsCard({
 
 function RankTab({ xp }: { xp: number }) {
   const p = xpProgress(xp);
-  const idx = Math.min(10, Math.floor((p.level - 1) / 4));
+  const idx = rankIndex(p.level);
   const next = RANK_LADDER[idx + 1] ?? null;
   const pct = Math.min(100, Math.round((p.into / Math.max(1, p.need)) * 100));
-  const toNextRank = next ? Math.max(0, xpToReach(next.level) - xp) : 0;
+  const toNextRank = next ? Math.max(0, xpToReachLevel(next.level) - xp) : 0;
   const ladderRef = useRef<HTMLOListElement>(null);
   useEffect(() => {
     const el = ladderRef.current?.querySelector<HTMLElement>(".is-current");
@@ -421,16 +421,24 @@ function RankTab({ xp }: { xp: number }) {
   );
 }
 
+function priceBrl(offer: PassOffer): string {
+  return `R$ ${offer.priceBrl.toFixed(2).replace(".", ",")}`;
+}
+
 function SeasonTab({
   season,
   now,
+  dashiCoins,
   onBuy,
   onShop,
+  onClaim,
 }: {
   season: SeasonSnapshot;
   now: number;
-  onBuy: () => void;
+  dashiCoins: number;
+  onBuy: (pay: "brl" | "dc") => void;
   onShop: () => void;
+  onClaim: (r: SeasonReward) => void;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -441,25 +449,41 @@ function SeasonTab({
   for (const r of season.rewards) byLevel.set(`${r.track}:${r.level}`, r);
   const levels = Array.from({ length: season.maxLevel }, (_, i) => i + 1);
   const offer = season.offers[0];
-  const pct = Math.round((season.level / Math.max(1, season.maxLevel)) * 100);
+  const perLevel = Math.max(1, season.xpPerLevel ?? 700);
+  const maxed = season.level >= season.maxLevel;
+  const into = maxed ? perLevel : season.xp - season.level * perLevel;
+  const pct = Math.min(100, Math.round((Math.max(0, into) / perLevel) * 100));
 
   const node = (track: "free" | "premium", lv: number) => {
     const r = byLevel.get(`${track}:${lv}`);
     const reached = lv <= season.level;
     const locked = track === "premium" && !season.hasPremium;
     const state = r?.claimed ? "claimed" : r?.claimable ? "ready" : reached && !locked ? "reached" : "locked";
-    const big = lv % 10 === 0;
+    const big = r?.milestone ?? lv % 5 === 0;
+    const dc = r?.kind === "dc";
+    const cls = `car-bp-node car-bp-node--${track} is-${state}${big ? " is-big" : ""}${dc ? " is-dc" : ""}${r ? "" : " is-empty"}`;
+    if (r && state === "ready") {
+      return (
+        <button
+          type="button"
+          className={cls}
+          data-sfx="confirm"
+          title={`Resgatar: ${r.label}`}
+          onClick={() => onClaim(r)}
+        >
+          <span className="car-bp-node__label">{r.label}</span>
+          <span className="car-bp-node__cta">Resgatar</span>
+        </button>
+      );
+    }
     return (
-      <div
-        className={`car-bp-node car-bp-node--${track} is-${state}${big ? " is-big" : ""}`}
-        title={r?.label ?? ""}
-      >
+      <div className={cls} title={r?.label ?? ""}>
         {locked ? (
           <svg className="car-bp-node__lock" viewBox="0 0 16 16" aria-hidden="true">
             <path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2h.8c.4 0 .7.3.7.7v6.6c0 .4-.3.7-.7.7H3.7a.7.7 0 0 1-.7-.7V7.7c0-.4.3-.7.7-.7zm1.6 0h3.8V5a1.9 1.9 0 0 0-3.8 0z" />
           </svg>
         ) : null}
-        <span className="car-bp-node__label">{r?.label ?? "—"}</span>
+        <span className="car-bp-node__label">{r?.label ?? ""}</span>
         {state === "claimed" ? <span className="car-bp-node__tick">✓</span> : null}
       </div>
     );
@@ -484,13 +508,18 @@ function SeasonTab({
         </div>
         <div className="car-season__prog">
           <div className="car-season__prog-head">
-            <span>Progresso da temporada</span>
-            <span>{fmt(season.xp)} XP de temporada</span>
+            <span>{maxed ? "Passe completo" : `Nível ${season.level} → ${season.level + 1}`}</span>
+            <span>
+              {maxed ? `${fmt(season.xp)} XP` : `${fmt(Math.max(0, into))} / ${fmt(perLevel)} XP`}
+            </span>
           </div>
           <div className="car-xpbar car-xpbar--season">
             <span style={{ width: `${pct}%` }} />
             <i aria-hidden="true" />
           </div>
+          <p className="car-season__note">
+            O mesmo XP das partidas, da diária e das semanais enche a carreira e o passe.
+          </p>
         </div>
         <div className={`car-season__pass${season.hasPremium ? " is-active" : ""}`}>
           {season.hasPremium ? (
@@ -503,14 +532,26 @@ function SeasonTab({
               <span className="car-season__pass-tag">{offer?.name ?? "Trilha premium"}</span>
               <p>
                 {offer
-                  ? `Libera a trilha premium${offer.bonusLevels > 0 ? ` · +${offer.bonusLevels} níveis` : ""}`
+                  ? "Libera a trilha premium. Só visual: sem nível avulso, sem moeda de volta."
                   : "Nenhuma oferta de passe disponível agora."}
               </p>
               <div className="car-season__pass-cta">
                 {offer ? (
-                  <button type="button" className="car-btn car-btn--gold" data-sfx="confirm" onClick={onBuy}>
-                    Desbloquear · R$ {offer.priceBrl.toFixed(2).replace(".", ",")}
-                  </button>
+                  <>
+                    <button type="button" className="car-btn car-btn--gold" data-sfx="confirm" onClick={() => onBuy("brl")}>
+                      Desbloquear · {priceBrl(offer)}
+                    </button>
+                    <button
+                      type="button"
+                      className="car-btn car-btn--ghost"
+                      data-sfx="confirm"
+                      disabled={dashiCoins < offer.priceDc}
+                      title={dashiCoins < offer.priceDc ? `Você tem ${fmt(dashiCoins)} DC` : undefined}
+                      onClick={() => onBuy("dc")}
+                    >
+                      ou {fmt(offer.priceDc)} DC
+                    </button>
+                  </>
                 ) : null}
                 <button type="button" className="car-btn car-btn--ghost" data-sfx="select" onClick={onShop}>
                   Loja premium
@@ -797,6 +838,7 @@ export function Career({
   playerId,
   initialTab = "ops",
   onProgress,
+  onDashiCoins,
   onNavigate,
 }: Props) {
   const [tab, setTab] = useState<Tab>(initialTab);
@@ -919,7 +961,10 @@ export function Career({
         credits: res.wallet.credits,
         xp: progress.xp + res.xp,
       });
-      setMsg({ text: `+${fmt(res.credited)} CR · +${fmt(res.xp)} XP`, ok: true });
+      setMsg({
+        text: res.itemId ? "Selo da semana conquistado" : `+${fmt(res.xp)} XP · carreira e passe`,
+        ok: true,
+      });
     } catch (e) {
       setMsg({ text: e instanceof Error ? e.message : "Falha ao resgatar", ok: false });
     }
@@ -941,18 +986,40 @@ export function Career({
     }
   };
 
-  const buyPass = async () => {
+  const buyPass = async (pay: "brl" | "dc") => {
     const offer = season.status === "ready" ? season.data.offers[0] : undefined;
     if (!apiToken || !offer) {
       onNavigate("shop");
       return;
     }
     try {
-      const res = await stubBuyPass(apiToken, offer.id);
-      setSeason({ status: "ready", data: res.season });
-      setMsg({ text: "Premium Pass ativo", ok: true });
+      if (pay === "dc") {
+        const res = await buyPassWithDcApi(apiToken, offer.id);
+        setSeason({ status: "ready", data: res.season });
+        onDashiCoins?.(res.wallet.dashiCoins);
+      } else {
+        const res = await stubBuyPass(apiToken, offer.id);
+        setSeason({ status: "ready", data: res.season });
+      }
+      setMsg({ text: "Passe Premium ativo", ok: true });
     } catch (e) {
-      setMsg({ text: e instanceof Error ? e.message : "Falha na compra", ok: false });
+      const m = e instanceof Error ? e.message : "";
+      setMsg({
+        text: m.includes("insufficient_dc") ? "Dashi Coins insuficientes" : m || "Falha na compra",
+        ok: false,
+      });
+    }
+  };
+
+  const claimPass = async (r: SeasonReward) => {
+    if (!apiToken) return;
+    try {
+      const res = await claimSeasonReward(apiToken, r.level, r.track);
+      setSeason({ status: "ready", data: res.season });
+      onDashiCoins?.(res.wallet.dashiCoins);
+      setMsg({ text: `Resgatado: ${r.label}`, ok: true });
+    } catch (e) {
+      setMsg({ text: e instanceof Error ? e.message : "Falha ao resgatar", ok: false });
     }
   };
 
@@ -1012,14 +1079,14 @@ export function Career({
                       ops={list.filter((o) => o.kind === "daily")}
                       now={now}
                       onClaim={(o) => void claim(o)}
-                      onSwap={(o) => void swap(o)}
-                      swapping={swapping}
                     />
                     <OpsCard
                       kind="weekly"
                       ops={list.filter((o) => o.kind === "weekly")}
                       now={now}
                       onClaim={(o) => void claim(o)}
+                      onSwap={(o) => void swap(o)}
+                      swapping={swapping}
                     />
                   </div>
                 )}
@@ -1039,7 +1106,9 @@ export function Career({
                 <SeasonTab
                   season={data}
                   now={now}
-                  onBuy={() => void buyPass()}
+                  dashiCoins={dashiCoins}
+                  onBuy={(pay) => void buyPass(pay)}
+                  onClaim={(r) => void claimPass(r)}
                   onShop={() => onNavigate("shop")}
                 />
               )}

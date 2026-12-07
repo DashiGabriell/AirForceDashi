@@ -64,6 +64,12 @@ export interface RolledOperation extends OperationDef {
   modes?: MatchMode[];
 }
 
+/**
+ * Padrão da economia ideal (docs/economia-ideal.html §7): uma diária só
+ * ("conclua 2 partidas", +200 XP), três semanais de 400 XP com troca grátis
+ * por dia e o selo da semana ao fechar as três. Missões não pagam crédito.
+ * As diárias antigas continuam no pool com peso 0 (o painel pode religar).
+ */
 export const DEFAULT_LIVEOPS_CATALOG: LiveOpsCatalog = {
   seasons: [
     {
@@ -71,30 +77,24 @@ export const DEFAULT_LIVEOPS_CATALOG: LiveOpsCatalog = {
       name: "Temporada 1 — Crepúsculo do Lago",
       startsAt: "2026-12-01T00:00:00.000Z",
       endsAt: "2027-01-26T00:00:00.000Z",
-      levels: 35,
-      xpPerLevel: 1000,
+      levels: 40,
+      xpPerLevel: 700,
     },
   ],
-  slots: { daily: 3, weekly: 3 },
+  slots: { daily: 1, weekly: 3 },
   events: [],
   shopOffers: [],
   missionPool: [
-    // ── Diárias ──
-    { id: "daily_matches", kind: "daily", title: "Complete 2 partidas", metric: "matches", target: 2, rewardCredits: 100, rewardXp: 100, weight: 10 },
-    { id: "daily_kills", kind: "daily", title: "Destrua 10 drones ou alvos", metric: "kills", target: 10, rewardCredits: 100, rewardXp: 100, weight: 10 },
-    { id: "daily_aircraft", kind: "daily", title: "Utilize uma aeronave diferente", metric: "distinct_aircraft", target: 2, rewardCredits: 100, rewardXp: 100, weight: 10 },
-    { id: "daily_wins", kind: "daily", title: "Vença 2 partidas", metric: "wins", target: 2, rewardCredits: 120, rewardXp: 100, weight: 8 },
-    { id: "daily_antidrone_kills", kind: "daily", title: "Destrua 15 drones no Anti-Drone", metric: "kills", target: 15, rewardCredits: 120, rewardXp: 100, weight: 6, modes: ["antidrone"] },
-    { id: "daily_checkpoint", kind: "daily", title: "Complete 1 CheckPoint", metric: "wins", target: 1, rewardCredits: 100, rewardXp: 100, weight: 6, modes: ["checkpoint"] },
-    { id: "daily_bonus", kind: "daily", title: "Complete os 3 desafios", metric: "matches", target: 1, rewardCredits: 150, rewardXp: 100, weight: 0, isBonus: true },
+    // ── Diária ──
+    { id: "daily_matches", kind: "daily", title: "Conclua 2 partidas", metric: "matches", target: 2, rewardCredits: 0, rewardXp: 200, weight: 10 },
     // ── Semanais ──
-    { id: "weekly_matches", kind: "weekly", title: "15 partidas", metric: "matches", target: 15, rewardCredits: 500, rewardXp: 300, weight: 10 },
-    { id: "weekly_modes", kind: "weekly", title: "Jogue 3 missões diferentes", metric: "distinct_modes", target: 3, rewardCredits: 400, rewardXp: 300, weight: 10 },
-    { id: "weekly_special", kind: "weekly", title: "10 objetivos especiais", metric: "special_objectives", target: 10, rewardCredits: 300, rewardXp: 300, weight: 10 },
-    { id: "weekly_kills", kind: "weekly", title: "Destrua 80 alvos", metric: "kills", target: 80, rewardCredits: 450, rewardXp: 300, weight: 8 },
-    { id: "weekly_aircraft", kind: "weekly", title: "Voe com 4 aeronaves diferentes", metric: "distinct_aircraft", target: 4, rewardCredits: 400, rewardXp: 300, weight: 6 },
-    { id: "weekly_tvt_wins", kind: "weekly", title: "Vença 5 partidas TvT", metric: "wins", target: 5, rewardCredits: 500, rewardXp: 300, weight: 5, modes: ["tvt"] },
-    { id: "weekly_bonus", kind: "weekly", title: "Complete todos os semanais", metric: "matches", target: 1, rewardCredits: 300, rewardXp: 300, weight: 0, isBonus: true },
+    { id: "weekly_matches", kind: "weekly", title: "Conclua 15 partidas", metric: "matches", target: 15, rewardCredits: 0, rewardXp: 400, weight: 10 },
+    { id: "weekly_modes", kind: "weekly", title: "Jogue 3 missões diferentes", metric: "distinct_modes", target: 3, rewardCredits: 0, rewardXp: 400, weight: 10 },
+    { id: "weekly_special", kind: "weekly", title: "10 objetivos especiais", metric: "special_objectives", target: 10, rewardCredits: 0, rewardXp: 400, weight: 10 },
+    { id: "weekly_kills", kind: "weekly", title: "Destrua 80 alvos", metric: "kills", target: 80, rewardCredits: 0, rewardXp: 400, weight: 8 },
+    { id: "weekly_aircraft", kind: "weekly", title: "Voe com 4 aeronaves diferentes", metric: "distinct_aircraft", target: 4, rewardCredits: 0, rewardXp: 400, weight: 6 },
+    { id: "weekly_tvt_wins", kind: "weekly", title: "Vença 5 partidas TvT", metric: "wins", target: 5, rewardCredits: 0, rewardXp: 400, weight: 5, modes: ["tvt"] },
+    { id: "weekly_bonus", kind: "weekly", title: "Selo da semana: feche as 3 semanais", metric: "matches", target: 1, rewardCredits: 0, rewardXp: 0, weight: 0, isBonus: true },
   ],
 };
 

@@ -127,6 +127,8 @@ export function Gameplay({
   const [reward, setReward] = useState<MissionRewardDto | null>(null);
   /** Desafio de aeronave que andou na partida (null = nada andou ainda). */
   const [challenge, setChallenge] = useState<ChallengeMatchResult | null>(null);
+  /** XP que o servidor pagou (logado): partida + 1ª vitória do dia. */
+  const [xpGain, setXpGain] = useState<{ xp: number; firstWin: number } | null>(null);
   const endedRef = useRef(false);
   const progressRef = useRef(progress);
   progressRef.current = progress;
@@ -145,6 +147,7 @@ export function Gameplay({
     endedRef.current = false;
     setReward(null);
     setChallenge(null);
+    setXpGain(null);
 
     gameAudio.bindUnlockGestures();
     gameAudio.applyPlayerSettings(progressRef.current.settings);
@@ -240,6 +243,7 @@ export function Gameplay({
             res.idempotent ? undefined : res.challenge,
           );
           if (res.challenge && !res.idempotent) setChallenge(res.challenge);
+          if (!res.idempotent) setXpGain({ xp: res.xp, firstWin: res.firstWin?.xp ?? 0 });
           onProgressRef.current(next);
           return;
         } catch {
@@ -606,6 +610,7 @@ export function Gameplay({
         <ResultOverlay
           reward={reward}
           challenge={challenge}
+          xpGain={xpGain}
           credits={progress.credits}
           nextLevel={
             reward.won &&

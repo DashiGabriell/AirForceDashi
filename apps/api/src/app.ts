@@ -782,6 +782,20 @@ export function createApiApp(
     }
   });
 
+  /** Passe premium pago com Dashi Coins (800 DC, mesmo passe do R$ 24,90). */
+  app.post("/season/buy-dc", async (c) => {
+    try {
+      const playerId = await resolvePlayer(c.req.header("Authorization"));
+      const body = await c.req.json().catch(() => null);
+      if (!body?.offerId) return c.json({ error: "invalid_body" }, 400);
+      const result = eco.buyPassWithDc(playerId, String(body.offerId));
+      await afterWrite(playerId);
+      return c.json(result);
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
   app.post("/season/claim", async (c) => {
     try {
       const playerId = await resolvePlayer(c.req.header("Authorization"));

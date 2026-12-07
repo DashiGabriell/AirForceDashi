@@ -37,8 +37,8 @@ describe("rollOperations", () => {
   const now = new Date("2026-12-04T12:00:00Z");
 
   it("is deterministic per period and fills the slots without repeats", () => {
-    const a = rollOperations(DEFAULT_LIVEOPS_CATALOG, "daily", "2026-12-04", now);
-    const b = rollOperations(DEFAULT_LIVEOPS_CATALOG, "daily", "2026-12-04", now);
+    const a = rollOperations(DEFAULT_LIVEOPS_CATALOG, "weekly", "2026-W49", now);
+    const b = rollOperations(DEFAULT_LIVEOPS_CATALOG, "weekly", "2026-W49", now);
     expect(a).toEqual(b);
     const regular = a.filter((o) => !o.isBonus);
     expect(regular).toHaveLength(3);
@@ -47,11 +47,18 @@ describe("rollOperations", () => {
     expect(bonus.requires).toEqual(regular.map((o) => o.id));
   });
 
+  it("the default daily is a single 'finish 2 matches' for 200 XP", () => {
+    const d = rollOperations(DEFAULT_LIVEOPS_CATALOG, "daily", "2026-12-04", now);
+    expect(d).toEqual([
+      expect.objectContaining({ id: "daily_matches", target: 2, rewardXp: 200, rewardCredits: 0 }),
+    ]);
+  });
+
   it("varies across periods", () => {
-    const days = Array.from({ length: 14 }, (_, i) => `2026-12-${String(i + 1).padStart(2, "0")}`);
+    const weeks = Array.from({ length: 14 }, (_, i) => `2026-W${String(i + 30)}`);
     const sets = new Set(
-      days.map((d) =>
-        rollOperations(DEFAULT_LIVEOPS_CATALOG, "daily", d, now)
+      weeks.map((d) =>
+        rollOperations(DEFAULT_LIVEOPS_CATALOG, "weekly", d, now)
           .filter((o) => !o.isBonus)
           .map((o) => o.id)
           .sort()
@@ -114,7 +121,7 @@ describe("EconomyService + LiveOps", () => {
       { id: "jets", kind: "daily", title: "j", metric: "distinct_aircraft", target: 2, rewardCredits: 10, rewardXp: 10, weight: 1 },
       { id: "bonus", kind: "daily", title: "b", metric: "matches", target: 1, rewardCredits: 50, rewardXp: 10, weight: 0, isBonus: true },
     ];
-    eco.setLiveOpsCatalog({ ...DEFAULT_LIVEOPS_CATALOG, missionPool: pool });
+    eco.setLiveOpsCatalog({ ...DEFAULT_LIVEOPS_CATALOG, missionPool: pool, slots: { daily: 3, weekly: 3 } });
     const g = eco.authGuest();
     eco.grantMatchReward(g.playerId, { matchId: "a", mode: "checkpoint", won: true, kills: 20, aircraftId: "f22" });
     eco.grantMatchReward(g.playerId, { matchId: "b", mode: "checkpoint", won: true, kills: 0, aircraftId: "f22" });

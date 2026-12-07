@@ -52,14 +52,24 @@ export const ITEM_CATALOG: ItemCatalogEntry[] = [
   { id: "pack_starter_look", name: "Pacote Visual Básico", kind: "skin", rarity: "rare", costCredits: 5000, combatEffect: false },
 ];
 
+/**
+ * XP por partida (economia ideal §6): um número, sem pilha de bônus. O
+ * desempenho conta no desafio do caça, não no XP. Voo livre é treino: 0.
+ */
 export const REWARD_TABLE: GameRewardConfig[] = [
-  { mode: "checkpoint", baseCredits: 120, baseXp: 40, bonusCap: 50 },
-  { mode: "antidrone", baseCredits: 160, baseXp: 50, bonusCap: 50 },
-  { mode: "attack", baseCredits: 190, baseXp: 55, bonusCap: 50 },
-  { mode: "targetpractice", baseCredits: 140, baseXp: 45, bonusCap: 45 },
-  { mode: "tvt", baseCredits: 160, baseXp: 140, bonusCap: 30 },
-  { mode: "freeflight", baseCredits: 40, baseXp: 15, bonusCap: 20 },
+  { mode: "checkpoint", baseCredits: 0, baseXp: 100, lossXp: 40, bonusCap: 50 },
+  { mode: "targetpractice", baseCredits: 0, baseXp: 100, lossXp: 40, bonusCap: 45 },
+  { mode: "antidrone", baseCredits: 0, baseXp: 120, lossXp: 40, bonusCap: 50 },
+  { mode: "attack", baseCredits: 0, baseXp: 120, lossXp: 40, bonusCap: 50 },
+  { mode: "tvt", baseCredits: 0, baseXp: 120, lossXp: 50, bonusCap: 30 },
+  { mode: "freeflight", baseCredits: 0, baseXp: 0, lossXp: 0, bonusCap: 0 },
 ];
+
+/** XP de uma partida concluída (antes de escala de bots e eventos). */
+export function matchXp(mode: GameRewardConfig["mode"], won: boolean): number {
+  const r = rewardFor(mode);
+  return won ? r.baseXp : r.lossXp;
+}
 
 export function rewardFor(mode: GameRewardConfig["mode"]): GameRewardConfig {
   return REWARD_TABLE.find((r) => r.mode === mode) ?? REWARD_TABLE[2]!;

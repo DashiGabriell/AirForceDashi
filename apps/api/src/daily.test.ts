@@ -49,8 +49,8 @@ describe("daily routes", () => {
         headers,
         body: JSON.stringify({ matchId: "day-w1", mode: "antidrone", won: true, kills: 1 }),
       })
-    ).json()) as { firstWin?: { credits: number } };
-    expect(win.firstWin?.credits).toBeGreaterThan(0);
+    ).json()) as { firstWin?: { credits: number; xp: number } };
+    expect(win.firstWin).toEqual({ credits: 0, xp: 100 });
 
     const me = (await (await app.request("/me", { headers })).json()) as {
       daily: { firstWin: { available: boolean }; login: { claimable: boolean } };

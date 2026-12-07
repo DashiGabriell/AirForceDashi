@@ -8,6 +8,8 @@ interface Props {
   reward: MissionRewardDto;
   /** Desafio de aeronave que andou nesta partida (null = nenhum). */
   challenge?: ChallengeMatchResult | null;
+  /** XP pago pelo servidor (logado); ausente = prévia offline. */
+  xpGain?: { xp: number; firstWin: number } | null;
   credits?: number;
   dashiCoins?: number;
   /** When set (cleared checkpoint with a following level), shows "Próximo nível". */
@@ -56,6 +58,7 @@ function ChallengeLine({ result }: { result: ChallengeMatchResult }) {
 export function ResultOverlay({
   reward,
   challenge = null,
+  xpGain = null,
   credits = 0,
   dashiCoins = 0,
   nextLevel = null,
@@ -70,6 +73,9 @@ export function ResultOverlay({
     (reward.mode === "checkpoint" || reward.mode === "targetpractice") &&
     nextLevel != null &&
     onNextLevel != null;
+  // Um número de XP por partida; a 1ª vitória do dia vem numa linha à parte.
+  const matchXp = xpGain ? xpGain.xp : reward.xpPreview;
+  const firstWin = xpGain?.firstWin ?? 0;
   return (
     <div className="tela tela--hub tela--result result-overlay">
       <HubFx screenKey="result">
@@ -93,10 +99,10 @@ export function ResultOverlay({
           <div className="aar-hero__accent" />
           <div className="aar-hero__claim">
             <span className={`tag ${reward.won ? "tag--ok" : "tag--warn"}`}>
-              {reward.won ? "REIVINDICAR" : "SEM CLAIM"}
+              {reward.won ? "CONCLUÍDA" : "DERROTA"}
             </span>
             <span className="meta">
-              +{reward.creditsPreview} CR · +{reward.xpPreview} XP
+              +{matchXp + firstWin} XP · carreira e passe
             </span>
           </div>
           {challenge ? <ChallengeLine result={challenge} /> : null}
@@ -104,12 +110,12 @@ export function ResultOverlay({
 
         <section className="aar-stats" aria-label="Recompensas">
           <article className="aar-stat">
-            <span className="aar-stat__label">Credits</span>
-            <strong className="aar-stat__value">+{reward.creditsPreview}</strong>
+            <span className="aar-stat__label">XP da partida</span>
+            <strong className="aar-stat__value">+{matchXp}</strong>
           </article>
-          <article className="aar-stat">
-            <span className="aar-stat__label">XP</span>
-            <strong className="aar-stat__value">+{reward.xpPreview}</strong>
+          <article className={`aar-stat${firstWin > 0 ? " is-bonus" : ""}`}>
+            <span className="aar-stat__label">1ª vitória do dia</span>
+            <strong className="aar-stat__value">{firstWin > 0 ? `+${firstWin}` : "—"}</strong>
           </article>
           <article className="aar-stat">
             <span className="aar-stat__label">Tempo restante</span>
@@ -119,14 +125,12 @@ export function ResultOverlay({
                 : "—"}
             </strong>
           </article>
-          <article className="aar-stat">
-            <span className="aar-stat__label">
-              {reward.kills != null ? "Kills" : "Daily"}
-            </span>
-            <strong className="aar-stat__value">
-              {reward.kills != null ? reward.kills : "2/3"}
-            </strong>
-          </article>
+          {reward.kills != null ? (
+            <article className="aar-stat">
+              <span className="aar-stat__label">Abates</span>
+              <strong className="aar-stat__value">{reward.kills}</strong>
+            </article>
+          ) : null}
         </section>
 
         <nav className="aar-actions" aria-label="Próximos passos">

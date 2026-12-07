@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FIRST_WIN_BONUS, LOGIN_CALENDAR, sanitizeDailyState } from "./daily";
+import { FIRST_WIN_BONUS, LOGIN_CALENDAR, LOGIN_CYCLE_ITEM_ID, sanitizeDailyState } from "./daily";
 import { DEFAULT_LIVEOPS_CATALOG } from "./liveops";
 import { EconomyService } from "./service";
 
@@ -23,12 +23,16 @@ function setup(start = "2026-12-05T12:00:00Z") {
 describe("daily login", () => {
   it("pays one cell per UTC day and walks the 7-day cycle without punishing gaps", () => {
     const { eco, playerId, advance } = setup();
-    const before = eco.store.getWallet(playerId)!.credits;
+    const credits = eco.store.getWallet(playerId)!.credits;
+    const xp = () => eco.getSnapshot(playerId).progression.xp;
     expect(eco.getDaily(playerId).login).toMatchObject({ day: 0, claimable: true });
 
     const first = eco.claimDailyLogin(playerId);
     expect(first.day).toBe(0);
-    expect(first.wallet.credits).toBe(before + LOGIN_CALENDAR[0]![0]!.amount!);
+    // Login paga XP (carreira e passe), não crédito.
+    expect(first.wallet.credits).toBe(credits);
+    expect(xp()).toBe(LOGIN_CALENDAR[0]![0]!.amount!);
+    expect(eco.getSeasonSnapshot(playerId).xp).toBe(xp());
     expect(first.daily.login).toMatchObject({ day: 0, claimable: false, claimedToday: true });
     expect(() => eco.claimDailyLogin(playerId)).toThrow("already_claimed");
 
@@ -41,8 +45,9 @@ describe("daily login", () => {
       advance(DAY);
       expect(eco.claimDailyLogin(playerId).day).toBe(i);
     }
-    // Casa 7 paga Dashi Coins; depois o ciclo recomeça.
-    expect(eco.store.getWallet(playerId)!.dashiCoins).toBe(20);
+    // Dias 1–6 pagam XP crescente; a casa 7 dá o cosmético do ciclo.
+    expect(xp()).toBe(50 + 70 + 90 + 110 + 130 + 150 + 150);
+    expect(eco.getSnapshot(playerId).inventory.some((i) => i.itemId === LOGIN_CYCLE_ITEM_ID)).toBe(true);
     advance(DAY);
     expect(eco.claimDailyLogin(playerId).day).toBe(0);
   });
@@ -63,9 +68,12 @@ describe("first win of the day", () => {
     expect(eco.getDaily(playerId).firstWin.available).toBe(true);
 
     const before = eco.store.getWallet(playerId)!.credits;
+    const xp = eco.getSnapshot(playerId).progression.xp;
     const win = eco.grantMatchReward(playerId, { matchId: "w1", mode: "antidrone", won: true, kills: 2 });
-    expect(win.firstWin).toEqual({ credits: FIRST_WIN_BONUS.credits, xp: FIRST_WIN_BONUS.xp });
-    expect(win.wallet.credits).toBe(before + win.credited + FIRST_WIN_BONUS.credits);
+    expect(win.firstWin).toEqual({ credits: 0, xp: 100 });
+    expect(FIRST_WIN_BONUS).toEqual({ credits: 0, xp: 100 });
+    expect(win.wallet.credits).toBe(before);
+    expect(eco.getSnapshot(playerId).progression.xp).toBe(xp + 120 + 100);
     expect(eco.getDaily(playerId).firstWin.available).toBe(false);
 
     const second = eco.grantMatchReward(playerId, { matchId: "w2", mode: "antidrone", won: true });
@@ -79,17 +87,18 @@ describe("first win of the day", () => {
 });
 
 describe("mission swap", () => {
-  it("swaps one daily in progress for another, once per day, and the bonus follows", () => {
+  it("swaps one weekly in progress for another, once per day, and the seal follows", () => {
     const { eco, playerId, advance } = setup();
     const ops = eco.listOperations(playerId);
-    const dailies = ops.filter((o) => o.kind === "daily" && !o.isBonus);
-    expect(dailies.every((o) => o.swappable)).toBe(true);
-    expect(ops.filter((o) => o.kind === "weekly").every((o) => !o.swappable)).toBe(true);
+    const weeklies = ops.filter((o) => o.kind === "weekly" && !o.isBonus);
+    expect(weeklies).toHaveLength(3);
+    expect(weeklies.every((o) => o.swappable)).toBe(true);
+    expect(ops.filter((o) => o.kind === "daily").every((o) => !o.swappable)).toBe(true);
 
-    const target = dailies[0]!;
+    const target = weeklies[0]!;
     const res = eco.swapOperation(playerId, target.id);
     expect(res.to).not.toBe(target.id);
-    const after = res.operations.filter((o) => o.kind === "daily");
+    const after = res.operations.filter((o) => o.kind === "weekly");
     const ids = after.filter((o) => !o.isBonus).map((o) => o.id);
     expect(ids).toContain(res.to);
     expect(ids).not.toContain(target.id);
@@ -99,21 +108,41 @@ describe("mission swap", () => {
     expect(res.daily.swapsLeft).toBe(0);
     expect(() => eco.swapOperation(playerId, ids[1]!)).toThrow("no_swaps_left");
 
-    // A nova missão avança com partidas como as outras.
-    eco.grantMatchReward(playerId, { matchId: "m1", mode: "checkpoint", won: true, kills: 3 });
-    expect(eco.listOperations(playerId).find((o) => o.id === res.to)).toBeDefined();
-
-    // No dia seguinte: sorteio novo e troca disponível de novo.
+    // No dia seguinte (mesma semana): a troca de ontem continua e há outra troca.
     advance(DAY);
     expect(eco.getDaily(playerId).swapsLeft).toBe(1);
+    const next = eco.listOperations(playerId).filter((o) => o.kind === "weekly" && !o.isBonus);
+    expect(next.map((o) => o.id)).toContain(res.to);
+    const res2 = eco.swapOperation(playerId, next[1]!.id);
+    expect([res.to, target.id]).not.toContain(res2.to);
   });
 
-  it("refuses weekly, bonus, completed and unknown missions", () => {
+  it("closing the three weeklies pays 400 XP each and the seal of the week", () => {
+    const { eco, playerId } = setup();
+    const weekly = eco.listOperations(playerId).filter((o) => o.kind === "weekly");
+    expect(weekly.filter((o) => !o.isBonus).every((o) => o.rewardXp === 400 && o.rewardCredits === 0)).toBe(true);
+    // Fecha as três à força e resgata.
+    const rows = eco.store.operations.get(playerId) ?? [];
+    for (const o of weekly.filter((x) => !x.isBonus)) {
+      const row = rows.find((r) => r.defId === o.id && r.periodKey === o.periodKey);
+      if (row) row.progress = o.target;
+      else rows.push({ defId: o.id, periodKey: o.periodKey, progress: o.target, claimed: false });
+    }
+    eco.store.operations.set(playerId, rows);
+    for (const o of weekly.filter((x) => !x.isBonus)) eco.claimOperation(playerId, o.id);
+    const seal = weekly.find((o) => o.isBonus)!;
+    const r = eco.claimOperation(playerId, seal.id);
+    expect(r.itemId).toBe(`seal_${seal.periodKey}`);
+    expect(eco.getSnapshot(playerId).inventory.some((i) => i.itemId === r.itemId)).toBe(true);
+    expect(eco.getSnapshot(playerId).progression.xp).toBe(1200);
+  });
+
+  it("refuses daily, bonus, completed and unknown missions", () => {
     const { eco, playerId } = setup();
     const ops = eco.listOperations(playerId);
-    const weekly = ops.find((o) => o.kind === "weekly")!;
-    const bonus = ops.find((o) => o.kind === "daily" && o.isBonus)!;
-    expect(() => eco.swapOperation(playerId, weekly.id)).toThrow("not_swappable");
+    const daily = ops.find((o) => o.kind === "daily")!;
+    const bonus = ops.find((o) => o.kind === "weekly" && o.isBonus)!;
+    expect(() => eco.swapOperation(playerId, daily.id)).toThrow("not_swappable");
     expect(() => eco.swapOperation(playerId, bonus.id)).toThrow("not_swappable");
     expect(() => eco.swapOperation(playerId, "nope")).toThrow("unknown_operation");
   });
@@ -121,8 +150,8 @@ describe("mission swap", () => {
   it("survives a save/load round trip of the daily state", () => {
     const { eco, playerId } = setup();
     eco.claimDailyLogin(playerId);
-    const daily = eco.listOperations(playerId).find((o) => o.swappable)!;
-    eco.swapOperation(playerId, daily.id);
+    const weekly = eco.listOperations(playerId).find((o) => o.swappable)!;
+    eco.swapOperation(playerId, weekly.id);
     const blob = JSON.parse(JSON.stringify(eco.store.daily.get(playerId)));
     expect(sanitizeDailyState(blob)).toEqual(eco.store.daily.get(playerId));
     expect(sanitizeDailyState({ loginDay: "ontem", loginCount: -3, swaps: [{ x: 1 }] })).toEqual({

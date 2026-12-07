@@ -18,6 +18,7 @@ export {
   EconomyService,
   EconomyError,
   eventFinalMailId,
+  weeklySealId,
   CHECKPOINT_TIME_TOLERANCE_SEC,
   checkCheckpointRun,
   type CheckpointRejection,

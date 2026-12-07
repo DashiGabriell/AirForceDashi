@@ -32,7 +32,7 @@ describe("API routes", () => {
       }),
     });
     expect(grant1.status).toBe(200);
-    const r1 = (await grant1.json()) as { credited: number; idempotent: boolean };
+    const r1 = (await grant1.json()) as { credited: number; xp: number; idempotent: boolean };
 
     const grant2 = await app.request("/rewards/grant", {
       method: "POST",
@@ -45,7 +45,8 @@ describe("API routes", () => {
     });
     const r2 = (await grant2.json()) as { credited: number; idempotent: boolean };
     expect(r2.idempotent).toBe(true);
-    expect(r1.credited).toBeGreaterThan(0);
+    // Economia ideal: a partida paga XP, não crédito.
+    expect(r1).toMatchObject({ credited: 0, xp: 100 });
 
     const me = await app.request("/me", { headers });
     expect(me.status).toBe(200);
@@ -358,7 +359,7 @@ describe("TvT rewards", () => {
     const a = await guest(app, "A");
     const b = await guest(app, "B");
     const c = await guest(app, "C");
-    type Body = { players: { playerId: string; status: string; credited: number }[] };
+    type Body = { players: { playerId: string; status: string; credited: number; xp: number }[] };
     const people = (await (await post(app, report(a.playerId, b.playerId))).json()) as Body;
     const vsBot = (await (
       await post(app, {
@@ -371,8 +372,8 @@ describe("TvT rewards", () => {
     const pa = people.players.find((p) => p.playerId === a.playerId)!;
     const pc = vsBot.players.find((p) => p.playerId === c.playerId)!;
     expect(pc.status).toBe("paid");
-    expect(pc.credited).toBeGreaterThan(0);
-    expect(pc.credited).toBeLessThan(pa.credited / 2);
+    expect(pc.xp).toBeGreaterThan(0);
+    expect(pc.xp).toBeLessThan(pa.xp / 2);
   });
 
   it("pays both players once; a resent report pays nobody again", async () => {

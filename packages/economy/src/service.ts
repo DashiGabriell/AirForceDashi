@@ -6,7 +6,7 @@ import {
   parseCheckpointBoardKey,
   type CheckpointCourseRef,
 } from "@afd/shared-types";
-import { AIRCRAFT_CATALOG, ITEM_CATALOG, rewardFor } from "./catalog";
+import { AIRCRAFT_CATALOG, ITEM_CATALOG, matchXp } from "./catalog";
 import {
   AVATAR_MAX,
   isValidCallsign,
@@ -166,8 +166,11 @@ export function checkCheckpointRun(input: {
   return { board, timeLeftSec: Math.min(t, maxTimeLeft), rejected: null };
 }
 
-/** Credits taken from a TvT player who leaves before the end (never below 0). */
-export const TVT_ABANDON_PENALTY = 25;
+/**
+ * @deprecated Economia ideal: abandonar vale zero (sem XP, sem desafio), sem
+ * multa em crédito. Mantido para o cliente antigo que ainda lê o valor.
+ */
+export const TVT_ABANDON_PENALTY = 0;
 /**
  * A forfeit this early (a team left within the first minute) pays only
  * participation: two friends cannot farm wins by having one leave at once.
@@ -311,8 +314,8 @@ export class EconomyService {
   }
 
   /**
-   * Missões do jogador agora: o sorteio do período com as trocas que ele fez
-   * hoje aplicadas (o bônus passa a exigir a missão nova).
+   * Missões do jogador agora: o sorteio do período com as trocas de semanal
+   * que ele fez nesta semana aplicadas (o selo passa a exigir a missão nova).
    */
   private operationsFor(playerId: string): {
     defs: RolledOperation[];
@@ -320,19 +323,19 @@ export class EconomyService {
     weekKey: string;
   } {
     const cur = this.currentOperations();
-    const swaps = this.store.daily.get(playerId)?.swaps.filter((w) => w.periodKey === cur.dayKey);
+    const swaps = this.store.daily.get(playerId)?.swaps.filter((w) => w.periodKey === cur.weekKey);
     if (!swaps?.length) return cur;
     const next = new Map(swaps.map((w) => [w.from, w.to]));
-    // Segue a cadeia de trocas do dia até a missão em vigor.
+    // Segue a cadeia de trocas da semana até a missão em vigor.
     const resolve = (id: string): RolledOperation | null => {
       let at = id;
       for (let i = 0; i <= swaps.length && next.has(at); i++) at = next.get(at)!;
       if (at === id) return null;
       const def = poolOperation(this.liveOps, at);
-      return def && def.kind === "daily" ? def : null;
+      return def && def.kind === "weekly" ? def : null;
     };
     const defs = cur.defs.map((d) => {
-      if (d.kind !== "daily") return d;
+      if (d.kind !== "weekly") return d;
       if (d.isBonus && d.requires) {
         return { ...d, requires: d.requires.map((id) => resolve(id)?.id ?? id) };
       }
@@ -565,10 +568,9 @@ export class EconomyService {
 
     if (input.abandoned) {
       this.store.grantIds.add(input.matchId);
-      // Leaving a TvT match hurts the team left behind: a small fine.
-      const credits = this.store.getWallet(playerId)?.credits ?? 0;
-      const penalty = input.mode === "tvt" ? Math.min(TVT_ABANDON_PENALTY, credits) : 0;
-      if (penalty > 0) this.store.appendTx(playerId, -penalty, "tvt_abandon", input.matchId);
+      // Abandono vale zero: nem XP, nem desafio, nem diária (sem multa em
+      // crédito: partidas não pagam mais créditos).
+      const penalty = 0;
       return {
         idempotent: false as const,
         wallet: this.store.getWallet(playerId)!,
@@ -583,7 +585,6 @@ export class EconomyService {
       };
     }
 
-    const cfg = rewardFor(input.mode);
     let cp = input.mode === "checkpoint" ? checkCheckpointRun(input) : null;
     // Níveis procedurais só contam se o servidor viu o jogador liberá-los:
     // o progresso do navegador não vale (um cliente adulterado mandaria
@@ -594,41 +595,23 @@ export class EconomyService {
       cp = { board: null, timeLeftSec: null, rejected: "locked_level" };
     }
     const timeLeftSec = cp ? cp.timeLeftSec : input.timeLeftSec;
-    let bonus = Math.max(0, input.performanceBonus ?? 0);
-    if (input.won && timeLeftSec != null) {
-      bonus += Math.floor(timeLeftSec * 0.3);
-    }
-    if (input.kills != null) bonus += input.kills * 8;
-    const cap = Math.min(cfg.bonusCap, this.flags.matchBonusCap);
-    bonus = Math.min(bonus, cap);
 
-    // Defeat still pays base participation — no economic penalty
-    let credits = cfg.baseCredits + (input.won ? bonus : Math.min(10, bonus));
-    // A loss earns +5 XP; a win never earns less than that.
-    let xp = cfg.baseXp + (input.won ? Math.max(5, Math.floor(bonus * 0.5)) : 5);
-    if (input.mode === "tvt" && input.won) {
-      credits += 30;
-    }
+    // Economia ideal: uma partida paga um número de XP, sem crédito e sem
+    // pilha de bônus. O desempenho conta no desafio do caça, não no XP.
+    const credits = 0;
+    let xp = matchXp(input.mode, input.won);
     const scale = Math.min(1, Math.max(0, input.rewardScale ?? 1));
-    if (scale < 1) {
-      credits = Math.max(1, Math.round(credits * scale));
-      xp = Math.max(1, Math.round(xp * scale));
-    }
+    if (scale < 1) xp = Math.round(xp * scale);
 
-    // Evento ao vivo no modo: multiplica Credits/XP (o maior entre eventos).
+    // Evento ao vivo no modo: multiplica o XP (o maior entre os eventos). Como
+    // carreira e passe usam o mesmo XP, vale o maior multiplicador de XP.
     const boost = eventBoostFor(this.liveOps.events, input.mode, this.now());
-    if (boost.credits > 1) credits = Math.round(credits * boost.credits);
-    if (boost.xp > 1) xp = Math.round(xp * boost.xp);
+    const xpBoost = Math.max(boost.xp, boost.seasonXp);
+    if (xpBoost > 1) xp = Math.round(xp * xpBoost);
 
-    this.store.appendTx(playerId, credits, `match_${input.mode}`, input.matchId);
-    this.store.addXp(playerId, xp);
+    this.grantXp(playerId, xp);
     this.store.grantIds.add(input.matchId);
     this.store.telemetry.matchesRewarded += 1;
-
-    const seasonXp = this.addSeasonXp(playerId, Math.round((input.won ? 120 : 40) * scale));
-
-    const eventSeasonXp =
-      boost.seasonXp > 1 ? this.addSeasonXp(playerId, Math.round(seasonXp * (boost.seasonXp - 1))) : 0;
 
     // Primeira vitória do dia: bônus fixo, uma vez por dia UTC. Partida com
     // pagamento reduzido (TvT contra bots) não conta: o bônus fica para depois.
@@ -691,7 +674,8 @@ export class EconomyService {
       xp,
       penalty: 0,
       masteryXp,
-      seasonXp: seasonXp + eventSeasonXp,
+      // O mesmo XP enche a carreira e o passe.
+      seasonXp: xp,
       medalsUnlocked,
       operationsUpdated,
       /** Multiplicadores de evento aplicados (ausente = nenhum). */
@@ -768,8 +752,8 @@ export class EconomyService {
         complete,
         claimed,
         claimable: complete && !claimed,
-        /** Pode ser trocada agora (diária normal, em andamento, com troca sobrando). */
-        swappable: def.kind === "daily" && !def.isBonus && !complete && !claimed && swapsLeft > 0,
+        /** Pode ser trocada agora (semanal normal, em andamento, com troca sobrando hoje). */
+        swappable: def.kind === "weekly" && !def.isBonus && !complete && !claimed && swapsLeft > 0,
         resetsAt: nextResetIso(def.kind, now),
       };
     });
@@ -784,8 +768,10 @@ export class EconomyService {
     if (this.store.grantIds.has(refId)) {
       throw new EconomyError("already_claimed", 409);
     }
-    this.store.appendTx(playerId, op.rewardCredits, `operation_${op.kind}`, refId);
-    this.store.addXp(playerId, op.rewardXp);
+    if (op.rewardCredits) {
+      this.store.appendTx(playerId, op.rewardCredits, `operation_${op.kind}`, refId);
+    }
+    this.grantXp(playerId, op.rewardXp);
     this.store.grantIds.add(refId);
     const rows = this.store.operations.get(playerId) ?? [];
     let row = rows.find((r) => r.defId === defId && r.periodKey === op.periodKey);
@@ -796,13 +782,19 @@ export class EconomyService {
       row.claimed = true;
     }
     this.store.operations.set(playerId, rows);
-    if (op.isBonus && op.kind === "daily") {
+    // Diária fechada (o bônus, quando o painel ainda usa o quadro de três).
+    const dailyHasBonus = ops.some((o) => o.kind === "daily" && o.isBonus);
+    if (op.kind === "daily" && (op.isBonus || !dailyHasBonus)) {
       this.unlockMedal(playerId, "daily_complete");
     }
+    // Fechar as semanais dá o selo da semana (cosmético de inventário).
+    const seal = op.isBonus && op.kind === "weekly" ? weeklySealId(op.periodKey) : null;
+    if (seal) this.addInventoryItem(playerId, seal);
     return {
       ok: true as const,
       credited: op.rewardCredits,
       xp: op.rewardXp,
+      ...(seal ? { itemId: seal } : {}),
       wallet: this.store.getWallet(playerId)!,
       operations: this.listOperations(playerId),
     };
@@ -1205,15 +1197,8 @@ export class EconomyService {
     const offer = PASS_OFFERS.find((o) => o.id === offerId);
     if (!offer) throw new EconomyError("unknown_offer", 404);
     const season = this.ensureSeason(playerId);
-    if (season.hasPremium && offer.bonusLevels === 0) {
-      throw new EconomyError("already_premium", 409);
-    }
+    if (season.hasPremium) throw new EconomyError("already_premium", 409);
     season.hasPremium = true;
-    if (offer.bonusLevels > 0) {
-      const def = this.seasonDef(season.seasonId);
-      season.xp += offer.bonusLevels * def.xpPerLevel;
-      season.level = seasonLevelFromXp(season.xp, def.levels, def.xpPerLevel);
-    }
     this.store.telemetry.passPurchases += 1;
     this.store.telemetry.stubCheckouts += 1;
     return {
@@ -1221,6 +1206,30 @@ export class EconomyService {
       stub: true as const,
       offerId,
       priceBrl: offer.priceBrl,
+      season: this.getSeasonSnapshot(playerId),
+    };
+  }
+
+  /** Passe premium pago com Dashi Coins (mesmo passe, sem nível de brinde). */
+  buyPassWithDc(playerId: string, offerId: string) {
+    const offer = PASS_OFFERS.find((o) => o.id === offerId);
+    if (!offer) throw new EconomyError("unknown_offer", 404);
+    const season = this.ensureSeason(playerId);
+    if (season.hasPremium) throw new EconomyError("already_premium", 409);
+    const wallet = this.store.getWallet(playerId);
+    if (!wallet) throw new EconomyError("not_found", 404);
+    if (wallet.dashiCoins < offer.priceDc) throw new EconomyError("insufficient_dc", 402);
+    const refId = `pass_dc_${season.seasonId}_${playerId}`;
+    if (this.store.grantIds.has(refId)) throw new EconomyError("already_premium", 409);
+    this.store.appendTx(playerId, 0, "pass_dc", refId, -offer.priceDc);
+    this.store.grantIds.add(refId);
+    season.hasPremium = true;
+    this.store.telemetry.passPurchases += 1;
+    return {
+      ok: true as const,
+      offerId,
+      priceDc: offer.priceDc,
+      wallet: this.store.getWallet(playerId)!,
       season: this.getSeasonSnapshot(playerId),
     };
   }
@@ -1342,7 +1351,7 @@ export class EconomyService {
     if (mission.rewardCredits) {
       this.store.appendTx(playerId, mission.rewardCredits, "event_mission", refId);
     }
-    if (mission.rewardXp) this.store.addXp(playerId, mission.rewardXp);
+    if (mission.rewardXp) this.grantXp(playerId, mission.rewardXp);
     this.store.grantIds.add(refId);
     row.claimed = true;
 
@@ -1397,8 +1406,9 @@ export class EconomyService {
     return this.liveOps.daily ?? DEFAULT_DAILY_CONFIG;
   }
 
+  /** Trocas de semanal que ainda restam hoje (o limite é por dia UTC). */
   private swapsLeft(playerId: string, dayKey: string): number {
-    const used = this.store.daily.get(playerId)?.swaps.filter((w) => w.periodKey === dayKey).length ?? 0;
+    const used = this.store.daily.get(playerId)?.swaps.filter((w) => w.day === dayKey).length ?? 0;
     return Math.max(0, FREE_REROLLS_PER_DAY - used);
   }
 
@@ -1457,34 +1467,40 @@ export class EconomyService {
     if (st.firstWinDay === today || this.store.grantIds.has(refId)) return null;
     const bonus = this.dailyConfig().firstWin;
     if (bonus.credits) this.store.appendTx(playerId, bonus.credits, "first_win", refId);
-    if (bonus.xp) this.store.addXp(playerId, bonus.xp);
+    if (bonus.xp) this.grantXp(playerId, bonus.xp);
     this.store.grantIds.add(refId);
     st.firstWinDay = today;
     return { credits: bonus.credits, xp: bonus.xp };
   }
 
   /**
-   * Troca uma missão diária em andamento por outra do pool (grátis, limitada
-   * por dia). A nova começa do zero; o bônus "complete as 3" passa a exigi-la.
+   * Troca uma missão semanal em andamento por outra do pool (grátis, uma por
+   * dia). A nova começa do zero; o selo da semana passa a exigi-la.
    */
   swapOperation(playerId: string, defId: string) {
     const op = this.listOperations(playerId).find((o) => o.id === defId);
     if (!op) throw new EconomyError("unknown_operation", 404);
-    if (op.kind !== "daily" || op.isBonus) throw new EconomyError("not_swappable", 400);
+    if (op.kind !== "weekly" || op.isBonus) throw new EconomyError("not_swappable", 400);
     if (op.claimed || op.complete) throw new EconomyError("not_swappable", 400);
-    const { defs, dayKey } = this.operationsFor(playerId);
+    const { defs, dayKey, weekKey } = this.operationsFor(playerId);
     if (this.swapsLeft(playerId, dayKey) <= 0) throw new EconomyError("no_swaps_left", 409);
     const st = this.dailyStateOf(playerId);
-    // Nem a atual, nem as outras do dia, nem as que já saíram hoje.
+    // Nem a atual, nem as outras da semana, nem as que já saíram nesta semana.
     const exclude = [
-      ...defs.filter((d) => d.kind === "daily").map((d) => d.id),
-      ...st.swaps.filter((w) => w.periodKey === dayKey).flatMap((w) => [w.from, w.to]),
+      ...defs.filter((d) => d.kind === "weekly").map((d) => d.id),
+      ...st.swaps.filter((w) => w.periodKey === weekKey).flatMap((w) => [w.from, w.to]),
     ];
-    const next = pickSwapOperation(this.liveOps, "daily", exclude, `${playerId}:${dayKey}:${defId}`, this.now());
+    const next = pickSwapOperation(
+      this.liveOps,
+      "weekly",
+      exclude,
+      `${playerId}:${weekKey}:${dayKey}:${defId}`,
+      this.now(),
+    );
     if (!next) throw new EconomyError("no_alternative", 409);
-    // Trocas de dias anteriores saem; as de hoje formam uma cadeia (A→B, B→C).
-    st.swaps = st.swaps.filter((w) => w.periodKey === dayKey);
-    st.swaps.push({ periodKey: dayKey, from: defId, to: next.id });
+    // Trocas de semanas anteriores saem; as desta semana formam uma cadeia (A→B, B→C).
+    st.swaps = st.swaps.filter((w) => w.periodKey === weekKey);
+    st.swaps.push({ periodKey: weekKey, from: defId, to: next.id, day: dayKey });
     return {
       ok: true as const,
       from: defId,
@@ -1642,7 +1658,7 @@ export class EconomyService {
       const amount = r.amount ?? 0;
       if (r.kind === "credits") credits += amount;
       else if (r.kind === "dc") dc += amount;
-      else if (r.kind === "xp") this.store.addXp(playerId, amount);
+      else if (r.kind === "xp") this.grantXp(playerId, amount);
       else if (r.kind === "season_xp") this.addSeasonXp(playerId, amount);
       else if (r.kind === "cosmetic" && r.itemId) {
         const inv = this.store.inventory.get(playerId) ?? [];
@@ -1691,7 +1707,7 @@ export class EconomyService {
         playerId,
         seasonId: current.id,
         xp: 0,
-        level: 1,
+        level: 0,
         hasPremium: false,
         claimedFree: [],
         claimedPremium: [],
@@ -1700,7 +1716,26 @@ export class EconomyService {
       };
       this.store.seasons.set(playerId, season);
     }
+    // A curva pode mudar no painel (níveis, XP por nível): o nível sai sempre do XP.
+    season.level = seasonLevelFromXp(season.xp, current.levels, current.xpPerLevel);
     return season;
+  }
+
+  /** Coloca um item no inventário (sem duplicar). */
+  private addInventoryItem(playerId: string, itemId: string): void {
+    const inv = this.store.inventory.get(playerId) ?? [];
+    if (inv.some((i) => i.itemId === itemId)) return;
+    inv.push({ playerId, itemId, equipped: false, acquiredAt: this.now().toISOString() });
+    this.store.inventory.set(playerId, inv);
+  }
+
+  /** XP único (economia ideal): soma na carreira e no passe da temporada. */
+  private grantXp(playerId: string, amount: number): number {
+    const gain = Math.max(0, Math.floor(amount));
+    if (!gain) return 0;
+    this.store.addXp(playerId, gain);
+    this.addSeasonXp(playerId, gain);
+    return gain;
   }
 
   private addSeasonXp(playerId: string, amount: number): number {
@@ -1969,6 +2004,11 @@ export class EconomyService {
 }
 
 /** Id da carta com o prêmio final de um evento (um por jogador). */
+/** Selo de uma semana (fechar as semanais): item `seal_<semana>`. */
+export function weeklySealId(weekKey: string): string {
+  return `seal_${weekKey}`;
+}
+
 export function eventFinalMailId(eventId: string, playerId: string): string {
   return `evt_${eventId}_final_${playerId}`;
 }

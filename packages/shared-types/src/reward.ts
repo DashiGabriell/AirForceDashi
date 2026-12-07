@@ -1,4 +1,4 @@
-/** Offline reward DTO — server will validate later (economia-v1). */
+/** Prévia offline da recompensa (o servidor decide quando logado). */
 
 export interface MissionRewardDto {
   mode:
@@ -9,7 +9,7 @@ export interface MissionRewardDto {
     | "targetpractice";
   level: number;
   won: boolean;
-  /** Display units only — not authoritative currency. */
+  /** Sempre 0: partidas não pagam crédito. Display only. */
   creditsPreview: number;
   xpPreview: number;
   timeLeftSec: number | null;
@@ -28,19 +28,21 @@ export function previewReward(input: {
   callsign: string;
   aircraft: number;
 }): MissionRewardDto {
-  const attackBoost = input.mode === "attack" ? 30 : 0;
-  const tpBoost = input.mode === "targetpractice" ? 15 : 0;
-  const base = input.won ? 40 + input.level * 8 + attackBoost + tpBoost : 5;
-  const timeBonus = input.won && input.timeLeftSec != null
-    ? Math.floor(input.timeLeftSec * 0.4)
-    : 0;
-  const killBonus = input.kills != null ? input.kills * 12 : 0;
+  // Economia ideal: um número de XP por partida (o mesmo de @afd/economy
+  // REWARD_TABLE), sem crédito e sem bônus de tempo ou abate.
+  const won: Record<MissionRewardDto["mode"], number> = {
+    checkpoint: 100,
+    targetpractice: 100,
+    antidrone: 120,
+    attack: 120,
+    freeflight: 0,
+  };
   return {
     mode: input.mode,
     level: input.level,
     won: input.won,
-    creditsPreview: base + timeBonus + killBonus,
-    xpPreview: input.won ? 20 + input.level * 5 + killBonus : 2,
+    creditsPreview: 0,
+    xpPreview: input.mode === "freeflight" ? 0 : input.won ? won[input.mode] : 40,
     timeLeftSec: input.timeLeftSec ?? null,
     kills: input.kills ?? null,
     callsign: input.callsign,

@@ -10,6 +10,7 @@ import {
   purchasePremiumApi,
   purchaseRotationApi,
   stubBuyPass,
+  buyPassWithDcApi,
   stubCheckoutDc,
   type DcPack,
   type PassOffer,
@@ -45,7 +46,7 @@ type Pending =
   | { kind: "item"; item: ShopItem }
   | { kind: "premium"; item: PremiumItem }
   | { kind: "pack"; pack: DcPack }
-  | { kind: "pass"; offer: PassOffer };
+  | { kind: "pass"; offer: PassOffer; pay: "brl" | "dc" };
 
 const fmt = (n: number) => n.toLocaleString("pt-BR");
 const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -410,7 +411,12 @@ export function Shop({
         onProgress({ ...progress, credits: res.wallet.credits });
         setToast(done(`+${fmt(res.creditedDc)} Dashi Coins`));
       } else {
-        await stubBuyPass(apiToken, pending.offer.id);
+        if (pending.pay === "dc") {
+          const res = await buyPassWithDcApi(apiToken, pending.offer.id);
+          onDashiCoins(res.wallet.dashiCoins);
+        } else {
+          await stubBuyPass(apiToken, pending.offer.id);
+        }
         setToast(done(`${pending.offer.name} desbloqueado`));
         setPending(null);
         onOpenSeason?.();
@@ -432,6 +438,8 @@ export function Shop({
           ? { have: progress.credits, need: pending.item.costCredits, unit: "CR" }
           : f.code === "insufficient_dc" && pending.kind === "premium"
             ? { have: dashiCoins, need: pending.item.costDashiCoins, unit: "DC" }
+            : f.code === "insufficient_dc" && pending.kind === "pass"
+              ? { have: dashiCoins, need: pending.offer.priceDc, unit: "DC" }
             : f.code === "insufficient_credits" && pending.kind === "deal"
               ? { have: progress.credits, need: pending.deal.price, unit: "CR" }
               : f.code === "insufficient_dc" && pending.kind === "deal"
@@ -780,39 +788,44 @@ export function Shop({
                 </section>
 
                 <div className="shp-offers">
-                  {passOffers.map((offer, i) => {
-                    const best = offer.bonusLevels > 0;
-                    return (
-                      <article
-                        key={offer.id}
-                        className={`shp-offer${best ? " is-best" : ""}`}
-                        style={{ animationDelay: `${120 + i * 80}ms` }}
-                      >
-                        {best ? <span className="shp-pack__ribbon">Melhor oferta</span> : null}
-                        <p className="shp-offer__kicker">{best ? "Pacote completo" : "Essencial"}</p>
-                        <h3 className="shp-offer__name">{offer.name}</h3>
-                        <ul className="shp-offer__list">
-                          <li>Trilha premium completa</li>
-                          {best ? (
-                            <li className="is-plus">+{offer.bonusLevels} níveis na compra</li>
-                          ) : (
-                            <li className="is-dim">Sem níveis bônus</li>
-                          )}
-                        </ul>
-                        <div className="shp-offer__foot">
-                          <span className="shp-offer__price">{brl(offer.priceBrl)}</span>
-                          <button
-                            type="button"
-                            className={best ? "hg-cta" : "hg-ghost shp-offer__btn"}
-                            data-sfx="confirm"
-                            onClick={() => ask({ kind: "pass", offer })}
-                          >
-                            Comprar
-                          </button>
-                        </div>
-                      </article>
-                    );
-                  })}
+                  {passOffers.map((offer, i) => (
+                    <article
+                      key={offer.id}
+                      className="shp-offer is-best"
+                      style={{ animationDelay: `${120 + i * 80}ms` }}
+                    >
+                      <p className="shp-offer__kicker">Um preço só</p>
+                      <h3 className="shp-offer__name">{offer.name}</h3>
+                      <ul className="shp-offer__list">
+                        <li>Trilha premium completa · {SEASON_LEVELS} níveis</li>
+                        <li className="is-dim">Sem nível avulso · sem moeda de volta</li>
+                      </ul>
+                      <div className="shp-offer__foot">
+                        <span className="shp-offer__price">{brl(offer.priceBrl)}</span>
+                        <button
+                          type="button"
+                          className="hg-cta"
+                          data-sfx="confirm"
+                          onClick={() => ask({ kind: "pass", offer, pay: "brl" })}
+                        >
+                          Comprar
+                        </button>
+                      </div>
+                      <div className="shp-offer__foot">
+                        <span className="shp-offer__price">
+                          <Cur c="dc" /> {fmt(offer.priceDc)}
+                        </span>
+                        <button
+                          type="button"
+                          className="hg-ghost shp-offer__btn"
+                          data-sfx="confirm"
+                          onClick={() => ask({ kind: "pass", offer, pay: "dc" })}
+                        >
+                          Usar Dashi Coins
+                        </button>
+                      </div>
+                    </article>
+                  ))}
                 </div>
               </div>
             ) : null}
@@ -920,14 +933,28 @@ export function Shop({
                 <>
                   <div>
                     <dt>Inclui</dt>
-                    <dd>
-                      Trilha premium{pending.offer.bonusLevels > 0 ? ` + ${pending.offer.bonusLevels} níveis` : ""}
-                    </dd>
+                    <dd>Trilha premium da temporada</dd>
                   </div>
                   <div>
                     <dt>Valor</dt>
-                    <dd>{brl(pending.offer.priceBrl)}</dd>
+                    <dd>
+                      {pending.pay === "dc" ? (
+                        <>
+                          <Cur c="dc" /> {fmt(pending.offer.priceDc)}
+                        </>
+                      ) : (
+                        brl(pending.offer.priceBrl)
+                      )}
+                    </dd>
                   </div>
+                  {pending.pay === "dc" ? (
+                    <div>
+                      <dt>Saldo após</dt>
+                      <dd className={dashiCoins < pending.offer.priceDc ? "is-neg" : ""}>
+                        <Cur c="dc" /> {fmt(dashiCoins - pending.offer.priceDc)}
+                      </dd>
+                    </div>
+                  ) : null}
                 </>
               )}
             </dl>

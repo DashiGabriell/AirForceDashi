@@ -121,7 +121,8 @@ describe("EconomyService mail", () => {
     expect(res.granted).toHaveLength(2);
     expect(res.claimable).toBe(0);
     expect(eco.store.inventory.get(playerId)!.some((i) => i.itemId === "skin_evt")).toBe(true);
-    expect(eco.getSeasonSnapshot(playerId).level).toBe(2);
+    // 1.000 XP de temporada com 700 por nível: nível 1.
+    expect(eco.getSeasonSnapshot(playerId).level).toBe(1);
     expect(eco.getSnapshot(playerId).mail).toEqual({ unread: 0, claimable: 0 });
   });
 

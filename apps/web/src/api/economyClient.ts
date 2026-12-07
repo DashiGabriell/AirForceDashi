@@ -88,13 +88,18 @@ export interface PassOffer {
   id: string;
   name: string;
   priceBrl: number;
-  bonusLevels: number;
+  /** Mesmo passe pago em Dashi Coins. */
+  priceDc: number;
 }
 
 export interface SeasonReward {
   level: number;
   track: "free" | "premium";
+  kind?: "credits" | "cosmetic" | "dc";
+  amount?: number;
   label: string;
+  /** Marco dourado (a cada 5 níveis). */
+  milestone?: boolean;
   claimable: boolean;
   claimed: boolean;
 }
@@ -109,6 +114,8 @@ export interface SeasonSnapshot {
   hasPremium: boolean;
   endsAt: string;
   maxLevel: number;
+  /** XP por nível do passe (o mesmo XP da carreira). */
+  xpPerLevel?: number;
   rewards: SeasonReward[];
   offers: PassOffer[];
 }
@@ -554,6 +561,8 @@ export async function claimOperationApi(
 ): Promise<{
   credited: number;
   xp: number;
+  /** Selo da semana, quando o resgate foi o bônus das semanais. */
+  itemId?: string;
   wallet: { credits: number };
   operations: OperationRow[];
 }> {
@@ -634,6 +643,13 @@ export async function stubBuyPass(
     { method: "POST", body: JSON.stringify({ offerId }) },
     token,
   );
+}
+
+export async function buyPassWithDcApi(
+  token: string,
+  offerId: string,
+): Promise<{ season: SeasonSnapshot; wallet: { credits: number; dashiCoins: number } }> {
+  return req("/season/buy-dc", { method: "POST", body: JSON.stringify({ offerId }) }, token);
 }
 
 export async function claimSeasonReward(

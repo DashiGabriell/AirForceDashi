@@ -124,17 +124,15 @@ const SPECIALIST_TITLE: Record<AircraftId, string> = {
   u2: "Dragon Lady Specialist",
 };
 
+/** Economia ideal: jogar não paga crédito, então a maestria só dá visual. */
 export function masteryRewardsFor(aircraftId: AircraftId): MasteryLevelReward[] {
   const prefix = aircraftId;
   const specialist = SPECIALIST_TITLE[aircraftId] ?? "Ace Specialist";
   return [
     { level: 2, kind: "cosmetic", itemId: `emb_${prefix}_mk`, label: "Emblema Mastery" },
     { level: 3, kind: "cosmetic", itemId: `paint_${prefix}_mk`, label: "Pintura Mastery" },
-    { level: 4, kind: "credits", credits: 500, label: "500 Credits" },
     { level: 5, kind: "title", title: specialist, label: specialist },
-    { level: 6, kind: "credits", credits: 800, label: "800 Credits" },
     { level: 7, kind: "cosmetic", itemId: `decal_${prefix}_mk`, label: "Decalque Mastery" },
-    { level: 8, kind: "credits", credits: 1200, label: "1.200 Credits" },
     { level: 9, kind: "cosmetic", itemId: `frame_${prefix}_mk`, label: "Moldura Mastery" },
     {
       level: 10,

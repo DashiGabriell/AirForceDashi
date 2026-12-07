@@ -1,7 +1,6 @@
 import { checkpointBounds, checkpointScore } from "@afd/shared-types";
 import { describe, expect, it } from "vitest";
 import { ITEM_CATALOG } from "./catalog";
-import { DEFAULT_LIVEOPS_CATALOG } from "./liveops";
 import {
   EconomyService,
   checkCheckpointRun,
@@ -30,8 +29,10 @@ describe("EconomyService", () => {
       won: true,
       timeLeftSec: 20,
     });
-    expect(a.credited).toBeGreaterThanOrEqual(120);
+    // Economia ideal: um número de XP, sem crédito e sem bônus de tempo.
+    expect(a).toMatchObject({ credited: 0, xp: 100, seasonXp: 100 });
     const bal = a.wallet.credits;
+    const xp = eco.getSnapshot(g.playerId).progression.xp;
     const b = eco.grantMatchReward(g.playerId, {
       matchId: "m1",
       mode: "checkpoint",
@@ -39,6 +40,39 @@ describe("EconomyService", () => {
     });
     expect(b.idempotent).toBe(true);
     expect(b.wallet.credits).toBe(bal);
+    expect(eco.getSnapshot(g.playerId).progression.xp).toBe(xp);
+  });
+
+  it("pays one XP number per mode: 100/120 won, 40 solo / 50 TvT lost, 0 free flight", () => {
+    const eco = new EconomyService();
+    const g = eco.authGuest();
+    const pay = (mode: GrantMatchInput["mode"], won: boolean, kills?: number) =>
+      eco.grantMatchReward(g.playerId, {
+        matchId: `${mode}-${won}-${kills ?? 0}`,
+        mode,
+        won,
+        trusted: true,
+        ...(kills != null ? { kills } : {}),
+      }).xp;
+    expect(pay("checkpoint", true)).toBe(100);
+    expect(pay("targetpractice", true)).toBe(100);
+    expect(pay("antidrone", true, 40)).toBe(120);
+    expect(pay("attack", true)).toBe(120);
+    expect(pay("tvt", true)).toBe(120);
+    expect(pay("antidrone", false)).toBe(40);
+    expect(pay("tvt", false)).toBe(50);
+    expect(pay("freeflight", true)).toBe(0);
+  });
+
+  it("the same XP fills the career and the season pass", () => {
+    const eco = new EconomyService();
+    const g = eco.authGuest();
+    const before = eco.getSeasonSnapshot(g.playerId).xp;
+    eco.grantMatchReward(g.playerId, { matchId: "x1", mode: "attack", won: true });
+    eco.grantMatchReward(g.playerId, { matchId: "x2", mode: "attack", won: true });
+    // 2 partidas: 240 de partida + 100 da 1ª vitória do dia.
+    expect(eco.getSnapshot(g.playerId).progression.xp).toBe(340);
+    expect(eco.getSeasonSnapshot(g.playerId).xp - before).toBe(340);
   });
 
   describe("CheckPoint validation and per-course ranking", () => {
@@ -214,8 +248,9 @@ describe("EconomyService", () => {
       mode: "antidrone",
       won: false,
     });
-    expect(r.credited).toBeGreaterThan(0);
-    expect(r.wallet.credits).toBeGreaterThan(before);
+    // A derrota com participação ainda paga XP; o saldo não cai.
+    expect(r.xp).toBe(40);
+    expect(r.wallet.credits).toBe(before);
   });
 
   it("abandons grant zero credits", () => {
@@ -335,14 +370,11 @@ describe("EconomyService", () => {
 
   it("progresses daily ops and claims idempotently", () => {
     const eco = new EconomyService();
-    // Só as 3 diárias clássicas no pool: o sorteio não depende da data.
-    eco.setLiveOpsCatalog({
-      ...DEFAULT_LIVEOPS_CATALOG,
-      missionPool: DEFAULT_LIVEOPS_CATALOG.missionPool.filter((m) =>
-        ["daily_matches", "daily_kills", "daily_aircraft", "daily_bonus"].includes(m.id),
-      ),
-    });
     const g = eco.authGuest();
+    // A diária padrão é uma só: conclua 2 partidas.
+    expect(eco.listOperations(g.playerId).filter((o) => o.kind === "daily").map((o) => o.id)).toEqual([
+      "daily_matches",
+    ]);
     eco.grantMatchReward(g.playerId, {
       matchId: "op1",
       mode: "checkpoint",
@@ -359,8 +391,11 @@ describe("EconomyService", () => {
     const ops = eco.listOperations(g.playerId);
     const matches = ops.find((o) => o.id === "daily_matches")!;
     expect(matches.complete).toBe(true);
+    const xp = eco.getSnapshot(g.playerId).progression.xp;
     const claim = eco.claimOperation(g.playerId, "daily_matches");
-    expect(claim.credited).toBe(100);
+    expect(claim).toMatchObject({ credited: 0, xp: 200 });
+    expect(eco.getSnapshot(g.playerId).progression.xp).toBe(xp + 200);
+    expect(eco.listMedals(g.playerId).find((m) => m.id === "daily_complete")?.unlocked).toBe(true);
     expect(() => eco.claimOperation(g.playerId, "daily_matches")).toThrow();
   });
 
@@ -423,13 +458,43 @@ describe("EconomyService", () => {
       won: true,
     });
     const season = eco.getSeasonSnapshot(g.playerId);
-    expect(season.level).toBeGreaterThanOrEqual(1);
-    eco.stubBuyPass(g.playerId, "premium_bundle");
+    // 100 da partida + 100 da 1ª vitória: ainda no nível 0 (700 por nível).
+    expect(season).toMatchObject({ level: 0, xp: 200, maxLevel: 40, xpPerLevel: 700 });
+    expect(() => eco.claimPassReward(g.playerId, 1, "premium")).toThrow();
+    // Sem pacote com níveis: o premium só libera a trilha.
+    expect(season.offers.map((o) => o.id)).toEqual(["premium_pass"]);
+    eco.stubBuyPass(g.playerId, "premium_pass");
     const after = eco.getSeasonSnapshot(g.playerId);
     expect(after.hasPremium).toBe(true);
-    expect(after.level).toBeGreaterThanOrEqual(6);
-    const claim = eco.claimPassReward(g.playerId, 1, "free");
+    expect(after.level).toBe(0);
+    expect(() => eco.stubBuyPass(g.playerId, "premium_pass")).toThrow();
+    eco.store.seasons.get(g.playerId)!.xp = 700;
+    const claim = eco.claimPassReward(g.playerId, 1, "premium");
     expect(claim.ok).toBe(true);
+  });
+
+  it("buys the premium pass with 800 DC and pays the free track DC drip at 20 and 40", () => {
+    const eco = new EconomyService();
+    const g = eco.authGuest();
+    expect(() => eco.buyPassWithDc(g.playerId, "premium_pass")).toThrow("insufficient_dc");
+    eco.store.appendTx(g.playerId, 0, "fund", "fund_dc", 900);
+    const r = eco.buyPassWithDc(g.playerId, "premium_pass");
+    expect(r.wallet.dashiCoins).toBe(100);
+    expect(r.season.hasPremium).toBe(true);
+    expect(() => eco.buyPassWithDc(g.playerId, "premium_pass")).toThrow("already_premium");
+
+    const rewards = eco.getSeasonSnapshot(g.playerId).rewards;
+    const freeDc = rewards.filter((x) => x.track === "free" && x.kind === "dc");
+    expect(freeDc.map((x) => x.level)).toEqual([20, 40]);
+    expect(freeDc.reduce((t, x) => t + (x.amount ?? 0), 0)).toBe(100);
+    // Nenhuma recompensa paga crédito; marcos dourados a cada 5 níveis.
+    expect(rewards.some((x) => x.kind === "credits")).toBe(false);
+    for (const lv of [5, 10, 15, 20, 25, 30, 35, 40]) {
+      expect(rewards.find((x) => x.level === lv && x.track === "premium")?.milestone).toBe(true);
+    }
+    eco.store.seasons.get(g.playerId)!.xp = 20 * 700;
+    const dc = eco.claimPassReward(g.playerId, 20, "free");
+    expect(dc.wallet.dashiCoins).toBe(150);
   });
 
   it("refuses a TvT reward claimed by the client", () => {
@@ -469,16 +534,14 @@ describe("EconomyService", () => {
       const ob = out.find((o) => o.playerId === b.playerId)!;
       expect(oa).toMatchObject({ status: "paid", won: true });
       expect(ob).toMatchObject({ status: "paid", won: false });
-      expect(oa.credited).toBeGreaterThanOrEqual(190);
-      expect(ob.credited).toBeGreaterThan(0);
-      expect(oa.credited).toBeGreaterThan(ob.credited);
-      // Few kills (small bonus) still never gives the winner less XP than the loser.
-      expect(oa.xp).toBeGreaterThanOrEqual(ob.xp);
-      expect(oa.balance).toBe(start.a + oa.credited);
+      // Sem crédito: vitória 120 XP (+100 da 1ª vitória do dia), derrota 50.
+      expect(oa).toMatchObject({ credited: 0, xp: 220 });
+      expect(ob).toMatchObject({ credited: 0, xp: 50 });
+      expect(oa.balance).toBe(start.a);
       // The server retries: nothing is paid twice.
       const again = eco.grantServerMatch(report());
-      expect(again.every((o) => o.status === "repeat" && o.credited === 0)).toBe(true);
-      expect(eco.getSnapshot(a.playerId).wallet.credits).toBe(oa.balance);
+      expect(again.every((o) => o.status === "repeat" && o.xp === 0)).toBe(true);
+      expect(eco.getSnapshot(a.playerId).progression.xp).toBe(220);
     });
 
     it("pays a match against bots much less, and bot kills earn no bonus", () => {
@@ -503,9 +566,9 @@ describe("EconomyService", () => {
       const paidPeople = people.find((o) => o.playerId === full.a.playerId)!;
       const paidBots = bots.find((o) => o.playerId === vsBots.a.playerId)!;
       expect(paidBots).toMatchObject({ status: "paid", won: true });
-      expect(paidBots.credited).toBeGreaterThan(0);
+      expect(paidBots.xp).toBeGreaterThan(0);
       // One person and two bots: at most a sixth of what the same win against people pays.
-      expect(paidBots.credited).toBeLessThanOrEqual(Math.ceil(paidPeople.credited / 6) + 1);
+      expect(paidBots.xp).toBeLessThanOrEqual(Math.ceil(120 / 6) + 1);
       expect(paidBots.xp).toBeLessThan(paidPeople.xp);
     });
 
@@ -516,7 +579,7 @@ describe("EconomyService", () => {
       expect(botMatchScale(7, 1)).toBeLessThanOrEqual(0.5);
     });
 
-    it("fines a player who abandons, never below zero", () => {
+    it("an abandon pays zero and fines nothing", () => {
       const { eco, a, b, report, start } = setup();
       const out = eco.grantServerMatch(
         report({
@@ -528,17 +591,10 @@ describe("EconomyService", () => {
         }),
       );
       const ob = out.find((o) => o.playerId === b.playerId)!;
-      expect(ob).toMatchObject({ status: "paid", won: false, credited: 0, xp: 0, penalty: TVT_ABANDON_PENALTY });
-      expect(ob.balance).toBe(start.b - TVT_ABANDON_PENALTY);
-      // Broke player: the fine stops at zero.
-      eco.store.getWallet(b.playerId)!.credits = 10;
-      const broke = eco.grantServerMatch(
-        report({
-          matchId: "m-2",
-          players: [{ playerId: b.playerId, team: 1, kills: 0, deaths: 0, abandoned: true }],
-        }),
-      );
-      expect(broke[0]).toMatchObject({ penalty: 10, balance: 0 });
+      expect(ob).toMatchObject({ status: "paid", won: false, credited: 0, xp: 0, penalty: 0 });
+      expect(TVT_ABANDON_PENALTY).toBe(0);
+      expect(ob.balance).toBe(start.b);
+      expect(eco.getSnapshot(b.playerId).progression.xp).toBe(0);
     });
 
     it("an early forfeit is not a win, and unknown players are skipped", () => {

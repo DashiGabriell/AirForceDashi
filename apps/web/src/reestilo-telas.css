@@ -7197,3 +7197,45 @@ body.tela.tela--config {
   .cx-panel, .cx-group, .cx-id { animation: none !important; }
   .cx-switch__thumb, .cx-preset { transition: none; }
 }
+
+/* ── Economia ideal · Fase 2: XP único, selo semanal, passe 40 × 700 ── */
+.aar-stat.is-bonus { border-color: rgba(245, 194, 75, 0.55); background: linear-gradient(180deg, rgba(245, 194, 75, 0.12), rgba(14, 14, 16, 0.72)); }
+.aar-stat.is-bonus .aar-stat__value { color: #ffd979; }
+
+.car-op__seal {
+  font: 600 10px/1 var(--font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--car-gold, #f5c24b);
+}
+
+.car-season__note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  color: var(--c-grey);
+}
+
+/* Marcos dourados (a cada 5 níveis), nas duas trilhas. */
+.car-bp-node.is-big { border-color: rgba(245, 194, 75, 0.45); box-shadow: inset 0 0 0 1px rgba(245, 194, 75, 0.12); }
+.car-bp-node.is-big .car-bp-node__label { color: #ffd979; }
+.car-bp-node.is-big.is-ready { box-shadow: 0 0 18px rgba(245, 194, 75, 0.35); }
+/* Gotejamento grátis de DC (níveis 20 e 40). */
+.car-bp-node.is-dc { background-image: radial-gradient(circle at 50% 0%, rgba(89, 214, 255, 0.18), transparent 70%); border-color: rgba(89, 214, 255, 0.45); }
+.car-bp-node.is-dc .car-bp-node__label { color: #8fe3ff; }
+/* Nível sem prêmio na trilha grátis: só o encaixe, sem caixa. */
+.car-bp-node.is-empty { background: transparent; border-style: dashed; border-color: rgba(255, 255, 255, 0.08); box-shadow: none; }
+.car-bp-node.is-empty:hover { transform: none; }
+/* Botão de passe sem saldo de DC: visivelmente indisponível. */
+.car-btn:disabled { opacity: 0.45; cursor: not-allowed; filter: saturate(0.4); }
+.car-btn:disabled:hover { transform: none; }
+/* Nó do passe pronto para resgatar: é um botão. */
+button.car-bp-node { font: inherit; color: inherit; cursor: pointer; text-align: center; }
+button.car-bp-node:focus-visible { outline: 2px solid var(--car-gold, #f5c24b); outline-offset: 2px; }
+.car-bp-node__cta {
+  margin-top: 4px;
+  font: 700 9px/1 var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--car-gold, #f5c24b);
+}

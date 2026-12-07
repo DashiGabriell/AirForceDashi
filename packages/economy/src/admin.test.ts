@@ -161,12 +161,13 @@ describe("AdminService", () => {
 
   it("keeps a single active bonus per kind", async () => {
     const { admin, actor } = setup();
+    const weekly = { ...mission, kind: "weekly" };
     await expect(
-      admin.saveMission(actor, { ...mission, id: "daily_bonus_2", is_bonus: true }),
+      admin.saveMission(actor, { ...weekly, id: "weekly_bonus_2", is_bonus: true }),
     ).rejects.toThrow("invalid:is_bonus");
-    await admin.setActive(actor, "mission_pool", "daily_bonus", false);
-    await admin.saveMission(actor, { ...mission, id: "daily_bonus_2", is_bonus: true });
-    await expect(admin.setActive(actor, "mission_pool", "daily_bonus", true)).rejects.toThrow("invalid:is_bonus");
+    await admin.setActive(actor, "mission_pool", "weekly_bonus", false);
+    await admin.saveMission(actor, { ...weekly, id: "weekly_bonus_2", is_bonus: true });
+    await expect(admin.setActive(actor, "mission_pool", "weekly_bonus", true)).rejects.toThrow("invalid:is_bonus");
   });
 
   it("changes the login calendar and first-win bonus the players get", async () => {
