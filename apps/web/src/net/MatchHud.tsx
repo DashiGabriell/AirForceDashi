@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import type { KillWeapon, NetCombatHud, NetKillFeedEntry } from "@afd/game-render";
+import { aircraftLabel, avatarPublicPath, gunById, weaponById } from "@afd/game-core";
+import type { Aircraft } from "@afd/shared-types";
+import type { KillcamHud, KillWeapon, NetCombatHud, NetKillFeedEntry } from "@afd/game-render";
+import type { BotSkill } from "@afd/net-protocol";
 import { HudKillConfirm } from "../HudKillConfirm";
 
 function clock(sec: number): string {
@@ -76,7 +79,13 @@ const HURT_MS = 520;
 const LOW_HP = 30;
 
 /** TvT overlay: score and clock, own health, kill feed, shot-down screen. */
-export function MatchHud({ hud }: { hud: NetCombatHud }) {
+export function MatchHud({
+  hud,
+  onSkipKillcam,
+}: {
+  hud: NetCombatHud;
+  onSkipKillcam?: () => void;
+}) {
   const mine = hud.myTeam === 1 ? 1 : 0;
   const theirs = mine === 0 ? 1 : 0;
   const hp = Math.round(clamp01(hud.health) * 100);
@@ -108,24 +117,26 @@ export function MatchHud({ hud }: { hud: NetCombatHud }) {
         <TeamScore team={theirs} score={hud.score[theirs]} />
       </div>
 
-      <div className={`match-hud__self${hp <= LOW_HP ? " is-low" : ""}`}>
-        <div className="match-hud__self-head">
-          <span>CASCO</span>
-          <strong>{hp}%</strong>
-        </div>
-        <span className={`match-hud__hp${hp <= 50 ? " is-low" : ""}`}>
-          <span className="match-hud__hp-bar" style={{ width: `${hp}%` }} />
-        </span>
-        <div className="match-hud__kd">
-          <span>
-            ABATES <b>{hud.kills}</b>
+      {hud.killcam ? null : (
+        <div className={`match-hud__self${hp <= LOW_HP ? " is-low" : ""}`}>
+          <div className="match-hud__self-head">
+            <span>CASCO</span>
+            <strong>{hp}%</strong>
+          </div>
+          <span className={`match-hud__hp${hp <= 50 ? " is-low" : ""}`}>
+            <span className="match-hud__hp-bar" style={{ width: `${hp}%` }} />
           </span>
-          <span>
-            QUEDAS <b>{hud.deaths}</b>
-          </span>
-          {hud.protectedNow ? <span className="match-hud__shield">PROTEGIDO</span> : null}
+          <div className="match-hud__kd">
+            <span>
+              ABATES <b>{hud.kills}</b>
+            </span>
+            <span>
+              QUEDAS <b>{hud.deaths}</b>
+            </span>
+            {hud.protectedNow ? <span className="match-hud__shield">PROTEGIDO</span> : null}
+          </div>
         </div>
-      </div>
+      )}
 
       {hurt ? <div className="match-hud__hurt" key={hurtAt} /> : null}
       {!hud.dead && hp <= LOW_HP ? <div className="match-hud__lowhp" /> : null}
@@ -144,7 +155,15 @@ export function MatchHud({ hud }: { hud: NetCombatHud }) {
         </ul>
       ) : null}
 
-      {hud.dead ? (
+      {hud.dead && hud.killcam ? (
+        <KillcamOverlay
+          cam={hud.killcam}
+          respawnLeft={respawnLeft}
+          {...(onSkipKillcam ? { onSkip: onSkipKillcam } : {})}
+        />
+      ) : null}
+
+      {hud.dead && !hud.killcam ? (
         <>
           <div className="match-hud__veil" />
           <div className="match-hud__down match-hud__down--dead">
@@ -183,6 +202,96 @@ export function MatchHud({ hud }: { hud: NetCombatHud }) {
         </>
       ) : null}
     </>
+  );
+}
+
+const BOT_SKILL_LABEL: Record<BotSkill, string> = {
+  easy: "FÁCIL",
+  normal: "NORMAL",
+  hard: "DIFÍCIL",
+};
+
+/** Full name of the weapon that got us ("gun:m61a2" → "M61A2 Vulcan"). */
+function weaponName(id: string, weapon: KillWeapon): string {
+  if (id.startsWith("gun:")) return gunById(id.slice(4))?.label ?? WEAPON_LABEL.gun;
+  return weaponById(id)?.label ?? WEAPON_LABEL[weapon];
+}
+
+/** Replay of our death: cinematic bars, who and how, and a skip (Espaço). */
+function KillcamOverlay({
+  cam,
+  respawnLeft,
+  onSkip,
+}: {
+  cam: KillcamHud;
+  respawnLeft: number;
+  onSkip?: () => void;
+}) {
+  useEffect(() => {
+    if (!onSkip) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || e.repeat) return;
+      e.preventDefault();
+      onSkip();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onSkip]);
+
+  const team = cam.killerTeam === 1 ? "red" : cam.killerTeam === 0 ? "blue" : "none";
+  const pilot = cam.pilot;
+  const dist =
+    cam.distance >= 1000
+      ? `${(cam.distance / 1000).toFixed(1).replace(".", ",")} km`
+      : `${Math.round(cam.distance)} m`;
+  return (
+    <div className="killcam" aria-live="polite">
+      <div className="killcam__bar killcam__bar--top" />
+      <div className="killcam__bar killcam__bar--bottom" />
+      {cam.impact ? <div className="killcam__flash" aria-hidden="true" /> : null}
+      <div className="killcam__tag">
+        <span className="killcam__rec" aria-hidden="true" />
+        KILLCAM
+        {cam.slowmo ? <span className="killcam__slow">CÂMERA LENTA</span> : null}
+      </div>
+      <div className={`killcam__card killcam__card--${team}`}>
+        <p className="killcam__kicker">ABATIDO POR</p>
+        <div className="killcam__pilot">
+          <img className="killcam__avatar" src={avatarPublicPath(pilot.avatarId)} alt="" />
+          <div className="killcam__who">
+            <p className="killcam__killer">{cam.killer}</p>
+            <p className="killcam__sub">
+              {pilot.bot ? (
+                <span className="killcam__rank">BOT · {BOT_SKILL_LABEL[pilot.bot]}</span>
+              ) : pilot.level > 0 ? (
+                <span className="killcam__rank">NÍVEL {pilot.level}</span>
+              ) : null}
+              {pilot.aircraft !== null ? (
+                <span className="killcam__jet">{aircraftLabel(pilot.aircraft as Aircraft)}</span>
+              ) : null}
+            </p>
+          </div>
+        </div>
+        <div className="killcam__meta">
+          <span className="killcam__weapon">
+            <WeaponIcon weapon={cam.weapon} />
+            {weaponName(cam.weaponId, cam.weapon)}
+          </span>
+          {cam.distance > 0 ? <span className="killcam__dist">{dist}</span> : null}
+        </div>
+        <span className="killcam__progress">
+          <span style={{ width: `${(cam.progress * 100).toFixed(1)}%` }} />
+        </span>
+      </div>
+      <div className="killcam__foot">
+        <span>RETORNO EM {respawnLeft} s</span>
+        {onSkip ? (
+          <button type="button" className="killcam__skip" onClick={onSkip}>
+            PULAR <kbd>ESPAÇO</kbd>
+          </button>
+        ) : null}
+      </div>
+    </div>
   );
 }
 

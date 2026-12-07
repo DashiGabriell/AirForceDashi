@@ -1,3 +1,4 @@
+import type { KillcamHud } from "./KillcamPlayer";
 import {
   JetFlag,
   type JetSnapshot,
@@ -34,6 +35,8 @@ export interface NetCombatHud {
   killedBy: string | null;
   /** Recent kills, newest first (callsigns), for a short feed. */
   feed: NetKillFeedEntry[];
+  /** Replay of our death while it plays (null otherwise). */
+  killcam: KillcamHud | null;
 }
 
 /** How a jet went down: missile, cannon, or a crash nobody is credited for. */
@@ -219,6 +222,7 @@ export class NetCombatTracker {
       score: view.score,
       timeLeft: view.timeLeft,
       killedBy: dead ? this.killedBy : null,
+      killcam: null,
       feed: this.feed.map(({ at, leftAt, ...f }) => ({
         ...f,
         leaving: leftAt !== null,

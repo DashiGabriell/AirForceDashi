@@ -126,6 +126,26 @@ describe("Room", () => {
     expect(room.state().players.find((p) => p.id === "a")!.aircraft).toBe(Aircraft.F15_EAGLE);
   });
 
+  it("shows each pilot's level (killcam card) once known, and its updates in the lobby", () => {
+    const a = peer("a");
+    const b = { ...peer("b"), level: 12 };
+    const room = new Room("ABCDE", 2, a, { minPlayers: 2 });
+    room.join(b);
+    expect(room.state().players.find((p) => p.id === "b")!.level).toBe(12);
+    // Unknown (0 / missing) is left out rather than shown as level 0.
+    expect(room.state().players.find((p) => p.id === "a")).not.toHaveProperty("level");
+    room.setLoadout("b", {
+      aircraft: Aircraft.F22_RAPTOR,
+      skinId: "factory",
+      aaWeaponId: "",
+      agWeaponId: "",
+      gunAmmoId: "",
+      avatarId: 0,
+      level: 13,
+    });
+    expect(last(a, "room")!.room.players.find((p) => p.id === "b")!.level).toBe(13);
+  });
+
   it("hands host to the next player", () => {
     const room = new Room("ABCDE", 2, peer("a"), { minPlayers: 2 });
     room.join(peer("b"));

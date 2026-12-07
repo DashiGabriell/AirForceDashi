@@ -7,6 +7,7 @@ import {
   type LocalProgress,
   type PlayerSettings,
 } from "@afd/game-core";
+import { xpProgress } from "@afd/economy";
 import type { BotSkill, MatchResult, MatchReward, RoomState, TeamId } from "@afd/net-protocol";
 import type { Aircraft } from "@afd/shared-types";
 import type { HubId } from "./HubNav";
@@ -100,6 +101,7 @@ export function Lobby({
     agWeaponId: loadout.agWeaponId,
     gunAmmoId: loadout.gunAmmoId ?? "",
     avatarId: progress.avatarId,
+    level: xpProgress(progress.xp).level,
   };
   const netLoadoutRef = useRef(netLoadout);
   netLoadoutRef.current = netLoadout;

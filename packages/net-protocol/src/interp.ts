@@ -116,7 +116,8 @@ export class SnapshotBuffer {
   }
 }
 
-function pose(j: JetSnapshot): JetPose {
+/** A snapshot jet as a drawable pose. */
+export function pose(j: JetSnapshot): JetPose {
   return {
     id: j.id,
     px: j.px,
@@ -137,7 +138,7 @@ function pose(j: JetSnapshot): JetPose {
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 /** Position/velocity lerp + quaternion nlerp along the short arc (33 ms apart). */
-function blend(a: JetSnapshot, b: JetSnapshot, k: number): JetPose {
+export function blend(a: JetSnapshot, b: JetSnapshot, k: number): JetPose {
   const sign = a.qx * b.qx + a.qy * b.qy + a.qz * b.qz + a.qw * b.qw < 0 ? -1 : 1;
   let qx = lerp(a.qx, b.qx * sign, k);
   let qy = lerp(a.qy, b.qy * sign, k);

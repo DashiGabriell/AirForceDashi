@@ -98,6 +98,9 @@ describe("Room combat", () => {
       victimId: "b",
       weaponId: "aim-9-sidewinder",
     });
+    // Stamped with the server tick, so the killcam can line it up with snapshots.
+    expect(kill.tick).toBeGreaterThan(0);
+    expect(kill.tick).toBeLessThanOrEqual(lastSnap(a).tick);
     // Everyone sees it in the snapshot too.
     const jb = lastSnap(a).jets.find((j) => j.id === "b")!;
     expect(jb.flags & JetFlag.DEAD).toBeTruthy();

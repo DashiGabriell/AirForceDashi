@@ -137,8 +137,25 @@ describe("net-protocol", () => {
       ...rest,
       t: "loadout",
       avatarId: 2,
+      level: 0,
     });
     expect(decodeClient(JSON.stringify({ t: "loadout", aircraft: "x" }))).toBeNull();
+  });
+
+  it("parses the pilot level in hello and loadout, clamped to a whole 0..999", () => {
+    const base = {
+      t: "hello", v: 3, token: null, callsign: "A", aircraft: 0, skinId: "factory",
+      aaWeaponId: "", agWeaponId: "", gunAmmoId: "",
+    };
+    expect(decodeClient(JSON.stringify({ ...base, level: 12 }))).toMatchObject({ level: 12 });
+    expect(decodeClient(JSON.stringify(base))).toMatchObject({ level: 0 });
+    expect(decodeClient(JSON.stringify({ ...base, level: 1e9 }))).toMatchObject({ level: 999 });
+    expect(decodeClient(JSON.stringify({ ...base, level: -3 }))).toMatchObject({ level: 0 });
+    expect(decodeClient(JSON.stringify({ ...base, level: "7" }))).toMatchObject({ level: 0 });
+    const { v: _v, token: _t, callsign: _c, ...rest } = base;
+    expect(decodeClient(JSON.stringify({ ...rest, t: "loadout", level: 8.9 }))).toMatchObject({
+      level: 8,
+    });
   });
 
   it("round-trips and clamps input frames", () => {

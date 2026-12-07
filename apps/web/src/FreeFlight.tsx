@@ -164,6 +164,7 @@ export function FreeFlight({
         flareMode: s0.flareMode,
         groundAim: s0.groundAim,
         mouseAim: s0.mouseAim,
+        killcam: s0.killcam,
         skinId,
         aaWeaponId,
         agWeaponId,
@@ -310,6 +311,10 @@ export function FreeFlight({
   }, [settings.mouseAim]);
 
   useEffect(() => {
+    sceneRef.current?.setKillcam(settings.killcam);
+  }, [settings.killcam]);
+
+  useEffect(() => {
     sceneRef.current?.setNavWaypoint(navWaypoint);
   }, [navWaypoint]);
 
@@ -345,35 +350,38 @@ export function FreeFlight({
       ) : null}
       {/* Diagnóstico de rede junto do FPS (F3), fora do HUD do jogador. */}
       <PerfHud snap={perf} extra={net ? netInfo : null} />
-      {net && matchHud ? <MatchHud hud={matchHud} /> : null}
-      <FlightHud
-        telemetry={telemetry}
-        view={view}
-        paused={paused}
-        inspecting={inspecting}
-        place={place}
-        jet={jetPose}
-        callsign={callsign}
-        aircraft={aircraft}
-        avatarId={avatarId}
-        soundOn={settings.masterVolume > 0.01}
-        hudOpacity={settings.hudOpacity}
-        versus={!!net}
-        missilesReady={missilesReady}
-        missilesMax={missilesMax}
-        missileRearm={missileRearm}
-        flaresReady={flaresReady}
-        flaresMax={flaresMax}
-        rwrLevel={rwrLevel}
-        aimHud={aimHud}
-        weapon={weapon}
-        radarContacts={radarContacts}
-        targets={targets}
-        radarCoast={radarCoast}
-        navWaypoint={navWaypoint}
-        clockHour={clockHour}
-        clockPhase={clockPhase}
-      />
+      {net && matchHud ? <MatchHud hud={matchHud} onSkipKillcam={() => sceneRef.current?.skipKillcam()} /> : null}
+      {/* Killcam: the replay owns the screen; the live flight HUD steps aside. */}
+      <div className={`fhud-wrap${matchHud?.killcam ? " is-killcam" : ""}`}>
+        <FlightHud
+          telemetry={telemetry}
+          view={view}
+          paused={paused}
+          inspecting={inspecting}
+          place={place}
+          jet={jetPose}
+          callsign={callsign}
+          aircraft={aircraft}
+          avatarId={avatarId}
+          soundOn={settings.masterVolume > 0.01}
+          hudOpacity={settings.hudOpacity}
+          versus={!!net}
+          missilesReady={missilesReady}
+          missilesMax={missilesMax}
+          missileRearm={missileRearm}
+          flaresReady={flaresReady}
+          flaresMax={flaresMax}
+          rwrLevel={rwrLevel}
+          aimHud={aimHud}
+          weapon={weapon}
+          radarContacts={radarContacts}
+          targets={targets}
+          radarCoast={radarCoast}
+          navWaypoint={navWaypoint}
+          clockHour={clockHour}
+          clockPhase={clockPhase}
+        />
+      </div>
       {paused && !briefOpen ? (
         <PauseMenu
           mapId={liveMapId ?? mapId}

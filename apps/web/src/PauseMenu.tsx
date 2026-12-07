@@ -1696,6 +1696,21 @@ export const PauseMenu = memo(function PauseMenu({
                   onPick={(id) => patch({ mouseAim: id === "on" })}
                 />
               </div>
+              <div className="pz-cfg__row">
+                <span className="pz-cfg__label">
+                  Killcam
+                  <span className="pz-cfg__hint">Replay da baixa no TvT</span>
+                </span>
+                <Seg<"on" | "off">
+                  value={settings.killcam ? "on" : "off"}
+                  label="Killcam"
+                  options={[
+                    ["on", "Ligada"],
+                    ["off", "Desligada"],
+                  ]}
+                  onPick={(id) => patch({ killcam: id === "on" })}
+                />
+              </div>
 
               <p className="pz-cfg__group">Gráficos</p>
               <div className="pz-cfg__row">

@@ -1250,3 +1250,289 @@ body > .hud-kill {
     animation: none;
   }
 }
+
+/* —— TvT: KILLCAM ————————————————————————————————————————————————— */
+.killcam {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  font-family: var(--font-ui);
+  color: #f5f5f7;
+}
+
+.killcam__bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 9vh;
+  background: #000;
+  animation: killcam-bar 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.killcam__bar--top {
+  top: 0;
+  transform-origin: top;
+}
+
+.killcam__bar--bottom {
+  bottom: 0;
+  transform-origin: bottom;
+}
+
+@keyframes killcam-bar {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.killcam__tag {
+  position: absolute;
+  top: calc(9vh + 18px);
+  left: 32px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 6px 12px;
+  background: rgba(10, 6, 7, 0.78);
+  border-left: 3px solid var(--c-red, #d11e24);
+  font: 400 22px/1 var(--font-display);
+  letter-spacing: 0.22em;
+  animation: kf-fade 0.4s 0.15s ease both;
+}
+
+.killcam__rec {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ff3b30;
+  box-shadow: 0 0 10px rgba(255, 59, 48, 0.8);
+  animation: killcam-rec 1s steps(2, jump-none) infinite;
+}
+
+@keyframes killcam-rec {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+.killcam__card {
+  position: absolute;
+  left: 32px;
+  bottom: calc(9vh + 22px);
+  min-width: 300px;
+  padding: 14px 24px 16px;
+  text-align: left;
+  background: linear-gradient(180deg, rgba(20, 8, 9, 0.9), rgba(10, 6, 7, 0.86));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-top: 3px solid var(--killcam-team, #ff4d40);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px));
+  animation: killcam-card-in 0.35s 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes killcam-card-in {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+
+.killcam__card--blue {
+  --killcam-team: #4aa3ff;
+}
+
+.killcam__card--red {
+  --killcam-team: #ff4d40;
+}
+
+.killcam__card p {
+  margin: 0;
+}
+
+.killcam__kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.32em;
+  color: rgba(245, 245, 247, 0.6);
+}
+
+.killcam__pilot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.killcam__avatar {
+  width: 52px;
+  height: 52px;
+  object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-left: 3px solid var(--killcam-team, #ff4d40);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.killcam__who {
+  min-width: 0;
+}
+
+.killcam__sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px !important;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(245, 245, 247, 0.7);
+}
+
+.killcam__rank {
+  padding: 1px 6px;
+  background: var(--killcam-team, #ff4d40);
+  color: #0b0b0d;
+  font-weight: 700;
+}
+
+.killcam__slow {
+  margin-left: 6px;
+  padding: 3px 8px;
+  border: 1px solid rgba(255, 200, 87, 0.5);
+  color: #ffc857;
+  font: 600 11px/1 var(--font-ui);
+  letter-spacing: 0.22em;
+  animation: kf-fade 0.25s ease both;
+}
+
+/* Impact: a hot flash that burns out, with a red vignette. */
+.killcam__flash {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at center, rgba(255, 244, 220, 0.85), rgba(255, 170, 90, 0.35) 45%, rgba(120, 0, 0, 0.55));
+  mix-blend-mode: screen;
+  animation: killcam-flash 0.9s ease-out both;
+}
+
+@keyframes killcam-flash {
+  0% {
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.killcam__killer {
+  font: 400 36px/1.1 var(--font-display);
+  letter-spacing: 0.06em;
+  color: var(--killcam-team, #ff4d40);
+  text-shadow: 0 0 18px color-mix(in srgb, var(--killcam-team, #ff4d40) 45%, transparent);
+}
+
+.killcam__meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.killcam__weapon,
+.killcam__dist {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.killcam__dist {
+  color: #ffc857;
+}
+
+.killcam__progress {
+  display: block;
+  height: 3px;
+  margin-top: 12px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.killcam__progress span {
+  display: block;
+  height: 100%;
+  background: var(--killcam-team, #ff4d40);
+}
+
+.killcam__foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 9vh;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 32px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  color: rgba(245, 245, 247, 0.65);
+}
+
+.killcam__skip {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #f5f5f7;
+  font: inherit;
+  letter-spacing: 0.24em;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.killcam__skip:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+.killcam__skip kbd {
+  padding: 2px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-bottom-width: 2px;
+  font: inherit;
+  font-size: 10px;
+}
+
+/* The live flight HUD hides while the killcam plays. */
+.fhud-wrap {
+  display: contents;
+}
+
+.fhud-wrap > .fhud {
+  transition: opacity 0.3s ease, visibility 0.3s;
+}
+
+.fhud-wrap.is-killcam > .fhud {
+  opacity: 0;
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .killcam__flash {
+    animation-duration: 0.01s;
+    opacity: 0;
+  }
+}

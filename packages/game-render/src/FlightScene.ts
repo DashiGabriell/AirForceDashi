@@ -119,7 +119,8 @@ import {
 } from "./world/MetropolitanWorld";
 import { WorldSystem } from "./world/WorldSystem";
 import { RemoteJets, type FlightNetLink } from "./net/RemoteJets";
-import { NetCombatTracker, type NetCombatHud } from "./net/NetCombat";
+import { NetCombatTracker, type NetCombatHud, type NetWho } from "./net/NetCombat";
+import { KillcamPlayer } from "./net/KillcamPlayer";
 import { placeOnScreen, type TargetMarker } from "./net/targetMarkers";
 
 /** Arena: só mar — o radar não desenha costa nem instalações. Ref estável. */
@@ -309,6 +310,8 @@ export interface FlightSceneOptions {
   onBootProgress?: (progress: number) => void;
   /** Multiplayer: server-assigned spawn, prediction and remote jets. */
   net?: FlightNetLink;
+  /** Multiplayer: replay our death from the killer's view. Default on. */
+  killcam?: boolean;
 }
 
 export interface FlightVfxStats {
@@ -331,6 +334,10 @@ export interface FlightSceneHandle {
   setMouseAim: (on: boolean) => void;
   /** Pause-map nav pin (ground beacon when near). */
   setNavWaypoint: (wp: NavWaypoint | null) => void;
+  /** Live killcam toggle from Config. */
+  setKillcam: (on: boolean) => void;
+  /** End the killcam now (back to the respawn wait). */
+  skipKillcam: () => void;
   dispose: () => void;
   renderer: WebGLRenderer;
   vfxStats: () => FlightVfxStats;
@@ -765,12 +772,18 @@ export async function createFlightScene(
   remotes?.addTo(scene);
   // Server combat (Fase 3): missiles, hits and deaths are decided by the match
   // server; the client only sends FIRE / FLARE pulses and draws the result.
-  const netCombat = net
-    ? new NetCombatTracker(12, net.selfId, (id) => {
-        const p = net.playerInfo(id);
-        return { callsign: p?.callsign ?? id, team: p?.team ?? null };
-      })
-    : null;
+  const netWho: NetWho = (id) => {
+    const p = net?.playerInfo(id);
+    return { callsign: p?.callsign ?? id, team: p?.team ?? null };
+  };
+  const netCombat = net ? new NetCombatTracker(12, net.selfId, netWho) : null;
+  /** Replay of our last death, while it plays. */
+  let killcam: KillcamPlayer | null = null;
+  /** Killcam ends this long before the respawn; below KILLCAM_MIN_SEC left, none. */
+  const KILLCAM_MARGIN_SEC = 0.3;
+  const KILLCAM_MIN_SEC = 1.5;
+  let killcamOn = options.killcam ?? true;
+  let killcamSkip = false;
   let pendingFire = false;
   let pendingFlare = false;
   let netHud: NetCombatHud | null = null;
@@ -1203,7 +1216,8 @@ export async function createFlightScene(
     };
     const wantInspect = input.inspectHold && !session.paused;
 
-    if (input.cycleCamera && !wantInspect) {
+    // Space skips the killcam (MatchHud): it must not also cycle the camera.
+    if (input.cycleCamera && !wantInspect && !killcam) {
       cycleCamera(session);
       flightCam.setMode(session.cameraMode);
     }
@@ -1221,6 +1235,28 @@ export async function createFlightScene(
       const nowMs = performance.now();
       for (const k of net.takeKills()) netCombat.onKill(k, nowMs);
     }
+    // Killcam: starts once the clip of our death is complete, while still down.
+    const clip = net?.takeKillcam?.() ?? null;
+    // The replay must end before the respawn: it gets the time left, minus a margin.
+    const killcamBudget = (netView?.self?.respawn ?? 0) - KILLCAM_MARGIN_SEC;
+    if (clip && killcamOn && netDead && net?.live() && killcamBudget >= KILLCAM_MIN_SEC) {
+      const info = clip.kill.killerId ? net.playerInfo(clip.kill.killerId) : undefined;
+      killcam = new KillcamPlayer(
+        clip,
+        netWho,
+        {
+          aircraft: info?.aircraft ?? null,
+          avatarId: info?.avatarId ?? 0,
+          level: info?.level ?? 0,
+          bot: info?.bot ?? null,
+        },
+        killcamBudget,
+      );
+    }
+    if (killcam && (killcamSkip || !killcamOn || !netDead || !net?.live() || killcam.done)) {
+      killcam = null;
+    }
+    killcamSkip = false;
     if (netDead !== netWasDead) {
       // Shot down: blow up where we are and hide the jet until the respawn snap.
       if (netDead) detonate(jet.position.x, jet.position.y, jet.position.z);
@@ -1350,6 +1386,14 @@ export async function createFlightScene(
           : undefined,
       );
     }
+
+    if (killcam) {
+      const kcNow = performance.now();
+      for (const j of killcam.advance(kcNow)) detonate(j.px, j.py, j.pz);
+      killcam.aim(flightCam.camera, kcNow);
+    }
+    /** Effect time: slows down with the killcam's slow motion (1:1 otherwise). */
+    const fxDt = killcam ? dt * killcam.timeScale : dt;
 
     const nose = jet.basis.nose();
     const aimOrigin = {
@@ -1894,15 +1938,24 @@ export async function createFlightScene(
       }
     }
     if (netCombat && netView) {
-      netCombat.syncMissiles(
-        netView,
-        performance.now(),
-        (m) =>
-          frameSfx.push({ id: "missile", x: m.px, y: m.py, z: m.pz, vx: m.vx, vy: m.vy, vz: m.vz }),
-        (x, y, z) => detonate(x, y, z),
-      );
-      missileFx.sync(netCombat.slots);
-      for (const j of netCombat.flareDumps(netView)) {
+      const launchSfx = (m: { px: number; py: number; pz: number; vx: number; vy: number; vz: number }) =>
+        frameSfx.push({ id: "missile", x: m.px, y: m.py, z: m.pz, vx: m.vx, vy: m.vy, vz: m.vz });
+      const boomAt = (x: number, y: number, z: number) => detonate(x, y, z);
+      const quiet = () => {};
+      // Live missiles keep their slots during the killcam, silently; the replay's are drawn.
+      netCombat.syncMissiles(netView, performance.now(), killcam ? quiet : launchSfx, killcam ? quiet : boomAt);
+      const replayView = killcam?.view(performance.now()) ?? null;
+      if (killcam && replayView) {
+        killcam.missiles.syncMissiles(replayView, performance.now(), launchSfx, boomAt);
+        missileFx.sync(killcam.missiles.slots);
+      } else {
+        missileFx.sync(netCombat.slots);
+      }
+      const dumps =
+        killcam && replayView
+          ? killcam.missiles.flareDumps(replayView)
+          : netCombat.flareDumps(netView);
+      for (const j of dumps) {
         let cm = remoteFlares.get(j.id);
         if (!cm) {
           cm = new CountermeasureSystem();
@@ -1915,21 +1968,21 @@ export async function createFlightScene(
       }
       const pellets = [];
       for (const cm of remoteFlares.values()) {
-        cm.tick(dt);
+        cm.tick(fxDt);
         pellets.push(...cm.pellets);
       }
       if (remoteFlareFx) {
         remoteFlareFx.setViewOrigin(cam.x, cam.y, cam.z);
         remoteFlareFx.sync(pellets);
-        remoteFlareFx.tick(dt);
+        remoteFlareFx.tick(fxDt);
       }
       const myTeam = net?.playerInfo(net.selfId)?.team ?? 0;
-      netHud = netCombat.hud(netView, myTeam, performance.now());
+      netHud = { ...netCombat.hud(netView, myTeam, performance.now()), killcam: killcam?.hud() ?? null };
     } else {
       missileFx.sync(missiles.missiles);
     }
-    missileFx.tick(dt);
-    debris.tick(dt);
+    missileFx.tick(fxDt);
+    debris.tick(fxDt);
 
     if (checkpoint?.state.active) {
       checkpoint.tick(dt, jet.position);
@@ -1997,10 +2050,10 @@ export async function createFlightScene(
     phase = worldInfo.phase;
     radarContacts = worldInfo.radarContacts;
     if (remotes) {
-      const others = remotes.update(dt, performance.now());
+      const others = remotes.update(fxDt, performance.now(), killcam?.jets);
       remotePoses = others;
       const flying = others.filter((o) => (o.flags & JetFlag.DEAD) === 0);
-      if (flying.length) {
+      if (flying.length && !killcam) {
         const myTeam = net?.playerInfo(net.selfId)?.team;
         radarContacts = [
           ...radarContacts,
@@ -2012,7 +2065,7 @@ export async function createFlightScene(
           })),
         ];
       }
-      targetMarkers = buildTargetMarkers(flying);
+      targetMarkers = killcam ? [] : buildTargetMarkers(flying);
     }
 
     // --- Gun visuals (per render frame, never in 30 Hz steps) ---
@@ -2056,12 +2109,12 @@ export async function createFlightScene(
         remoteAim.y = o.py + rv.y;
         remoteAim.z = o.pz + rv.z;
         rg.ammo = rg.magazine;
-        rg.fire(dt, firing, remoteMuzzles, remoteAim, { x: o.vx, y: o.vy, z: o.vz });
-        for (const imp of rg.tick(dt, world.sampleFloor, WATER_LEVEL, null)) gunImpacts.push(imp);
+        rg.fire(fxDt, firing, remoteMuzzles, remoteAim, { x: o.vx, y: o.vy, z: o.vz });
+        for (const imp of rg.tick(fxDt, world.sampleFloor, WATER_LEVEL, null)) gunImpacts.push(imp);
         const def = gunById(rg.profile.gunId);
         gunFx.addTracers({
           packets: rg.packets,
-          simDt: dt,
+          simDt: fxDt,
           alpha: 1,
           roundsPerSecond: rg.profile.roundsPerSecond,
           tracerEvery: rg.profile.tracerEvery,
@@ -2075,7 +2128,7 @@ export async function createFlightScene(
     }
     for (const imp of gunImpacts) gunFx.impact(imp);
     gunImpacts.length = 0;
-    gunFx.endFrame(dt);
+    gunFx.endFrame(fxDt);
 
     navBeacon.update(dt, jet.position.x, jet.position.z, world.sampleFloor);
 
@@ -2315,6 +2368,12 @@ export async function createFlightScene(
     setGroundAim,
     setMouseAim,
     setNavWaypoint,
+    setKillcam: (on: boolean) => {
+      killcamOn = on;
+    },
+    skipKillcam: () => {
+      killcamSkip = true;
+    },
     dispose,
     renderer,
     vfxStats,

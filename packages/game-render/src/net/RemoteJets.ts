@@ -1,10 +1,12 @@
 import type { Aircraft } from "@afd/shared-types";
 import {
   JetFlag,
+  type BotSkill,
   type InputFrame,
   type JetPose,
   type JetSnapshot,
   type KillEvent,
+  type KillcamClip,
 } from "@afd/net-protocol";
 import { Group, Matrix4, Quaternion, Vector3, type Scene } from "three";
 import { ExhaustFx } from "../jet/ExhaustFx";
@@ -24,11 +26,23 @@ export interface FlightNetLink {
   takeSelfState: () => { ack: number; jet: JetSnapshot } | null;
   /** Other jets, interpolated for local time `nowMs`. */
   sampleRemotes: (nowMs: number) => JetPose[];
-  playerInfo: (id: string) => { aircraft: number; skinId: string; callsign: string; team: number } | undefined;
+  playerInfo: (id: string) =>
+    | {
+        aircraft: number;
+        skinId: string;
+        callsign: string;
+        team: number;
+        avatarId?: number;
+        level?: number;
+        bot?: BotSkill;
+      }
+    | undefined;
   /** Newest combat picture from the server (null before the first snapshot). */
   combat: () => NetCombatView | null;
   /** Kill events received since the last call. */
   takeKills: () => KillEvent[];
+  /** Killcam clip of the local player's last death, once complete (taken once). */
+  takeKillcam?: () => KillcamClip | null;
   /** Server-confirmed gun hits by the local player since the last call (hit marker). */
   takeHits?: () => { target: string; dmg: number }[];
 }
@@ -60,10 +74,13 @@ export class RemoteJets {
     scene.add(this.group);
   }
 
-  /** Returns the drawn poses (for radar). */
-  update(dt: number, nowMs: number): JetPose[] {
+  /**
+   * Draws `poses` (the killcam's replay) or, by default, the live remotes.
+   * Returns the drawn poses (for radar).
+   */
+  update(dt: number, nowMs: number, replay?: readonly JetPose[]): JetPose[] {
     this.frame++;
-    const poses = this.link.sampleRemotes(nowMs);
+    const poses = replay ? [...replay] : this.link.sampleRemotes(nowMs);
     for (const p of poses) {
       let r = this.jets.get(p.id);
       if (!r) {

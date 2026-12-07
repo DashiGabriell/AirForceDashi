@@ -26,7 +26,8 @@ export const GUN_HIT_MSG_SEC = 0.1;
 export const MISSILE_TURN = 2.4;
 /** Dumb-fire drop, m/s². */
 export const DUMB_DROP = 4;
-export const RESPAWN_SEC = 4;
+/** Long enough for the victim's killcam (~1 s explosion + 6 s replay). */
+export const RESPAWN_SEC = 7;
 /** Invulnerable and unlockable after a respawn; firing ends it early. */
 export const SPAWN_PROTECT_SEC = 3;
 /** Flares only fool a seeker in this distance band and when it is closing. */

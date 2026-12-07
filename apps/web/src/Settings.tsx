@@ -44,6 +44,7 @@ const ICO = {
   flare: "M12 2 9 9H2l6 4.5L5.5 21 12 16.5 18.5 21 16 13.5 22 9h-7z",
   hud: "M3 5h18v14H3zm2 2v10h14V7zm2 2h4v2H7zm0 4h10v2H7z",
   dmg: "M5 4h14v4h-2V6H7v12h10v-2h2v4H5zm7 4 2 4h-1.5v4h-1v-4H10z",
+  replay: "M12 4a8 8 0 1 1-7.75 10h2.07A6 6 0 1 0 8 7.76L10.24 10H4V3.76l2.6 2.6A7.97 7.97 0 0 1 12 4zm-2 5.5 6 2.5-6 2.5z",
   glitch: "M3 5h8v3H3zm10 0h8v3h-8zM6 10h12v3H6zm-3 5h6v3H3zm9 0h9v3h-9z",
   lang: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 6h-3a15 15 0 0 0-1.3-3.9A8 8 0 0 1 18.9 8zM12 4c.9 1.2 1.6 2.6 2 4h-4c.4-1.4 1.1-2.8 2-4zM4.3 14a8 8 0 0 1 0-4h3.4a16 16 0 0 0 0 4zm.8 2h3a15 15 0 0 0 1.3 3.9A8 8 0 0 1 5.1 16zm3-8h-3a8 8 0 0 1 4.3-3.9A15 15 0 0 0 8.1 8zM12 20c-.9-1.2-1.6-2.6-2-4h4c-.4 1.4-1.1 2.8-2 4zm2.3-6H9.7a14 14 0 0 1 0-4h4.6a14 14 0 0 1 0 4zm.3 5.9A15 15 0 0 0 16 16h3a8 8 0 0 1-4.4 3.9zM16.3 14a16 16 0 0 0 0-4h3.4a8 8 0 0 1 0 4z",
   check: "m9.5 16.2-4.2-4.2-1.4 1.4 5.6 5.6 11-11-1.4-1.4z",
@@ -606,6 +607,17 @@ export function Settings({
                     on={s.groundAim}
                     onToggle={() => patch({ groundAim: !s.groundAim })}
                   />
+                </Row>
+                <Row
+                  icon={ICO.replay}
+                  label="Killcam"
+                  desc={
+                    s.killcam
+                      ? "Ao ser abatido, revê a baixa pela visão de quem atirou"
+                      : "Vai direto para a espera do retorno"
+                  }
+                >
+                  <Switch label="Killcam" on={s.killcam} onToggle={() => patch({ killcam: !s.killcam })} />
                 </Row>
                 <Row icon={ICO.dmg} label="Números de dano" desc="Mostra o dano causado no alvo">
                   <Switch

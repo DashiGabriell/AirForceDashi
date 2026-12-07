@@ -19,6 +19,8 @@ export interface PlayerSettings {
   groundAim: boolean;
   /** Mira no mouse: armas apontam para o cursor (dentro de um cone à frente). */
   mouseAim: boolean;
+  /** TvT: ao ser abatido, mostra o replay da baixa pela visão de quem atirou. */
+  killcam: boolean;
   /** Inverte o eixo Y do mouse look. */
   invertY: boolean;
   shadows: ShadowQuality;
@@ -64,6 +66,7 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
   flareMode: "manual",
   groundAim: true,
   mouseAim: false,
+  killcam: true,
   invertY: false,
   shadows: "medium",
   antiAliasing: "fxaa",
@@ -110,6 +113,7 @@ export function normalizeSettings(partial?: Partial<PlayerSettings> | null): Pla
     flareMode: normalizeFlareMode((p.flareMode as FlareMode | undefined) ?? d.flareMode),
     groundAim: bool(p.groundAim, d.groundAim),
     mouseAim: bool(p.mouseAim, d.mouseAim),
+    killcam: bool(p.killcam, d.killcam),
     invertY: bool(p.invertY, d.invertY),
     shadows: pick(p.shadows, SHADOWS, d.shadows),
     antiAliasing: pick(p.antiAliasing, AA_MODES, d.antiAliasing),

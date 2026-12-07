@@ -71,6 +71,8 @@ export interface PlayerInfo {
   skinId: string;
   /** Pilot portrait (0..5); 0 when an older client did not send one. */
   avatarId: number;
+  /** Pilot level (cosmetic, client-reported); missing for bots and older clients. */
+  level?: number;
   ready: boolean;
   /** Set on AI pilots added by the room host: their difficulty. */
   bot?: BotSkill;
@@ -156,6 +158,11 @@ export interface KillEvent {
   weaponId: string;
   /** Match time in seconds. */
   time: number;
+  /**
+   * Server tick of the kill (same clock as {@link Snapshot.tick}): the killcam
+   * centres its replay on it. Older servers leave it out.
+   */
+  tick?: number;
 }
 
 export interface MatchPlayerResult {
@@ -239,6 +246,8 @@ export type ClientMessage =
       gunAmmoId: string;
       /** Pilot portrait (0..5). Optional: older clients leave it out. */
       avatarId?: number;
+      /** Pilot level shown to the others (cosmetic). 0 / missing = unknown. */
+      level?: number;
     }
   /** Change jet/weapons/portrait while waiting in a room (lobby phase only). */
   | {
@@ -249,6 +258,8 @@ export type ClientMessage =
       agWeaponId: string;
       gunAmmoId: string;
       avatarId: number;
+      /** Pilot level (it can go up between matches). 0 / missing = unknown. */
+      level?: number;
     }
   | { t: "create"; teamSize: TeamSize }
   | { t: "join"; code: string }
@@ -523,6 +534,15 @@ function avatarIdOf(v: unknown): number {
   return Math.min(MAX_AVATAR_ID, Math.max(0, Math.trunc(v)));
 }
 
+/** Highest pilot level a client may report. */
+export const MAX_PILOT_LEVEL = 999;
+
+/** Pilot level from an untrusted frame: whole number 0..MAX_PILOT_LEVEL (0 = unknown). */
+function levelOf(v: unknown): number {
+  if (typeof v !== "number" || !Number.isFinite(v)) return 0;
+  return Math.min(MAX_PILOT_LEVEL, Math.max(0, Math.trunc(v)));
+}
+
 export function isBotSkill(v: unknown): v is BotSkill {
   return v === "easy" || v === "normal" || v === "hard";
 }
@@ -563,6 +583,7 @@ export function decodeClient(raw: string): ClientMessage | null {
         agWeaponId: m.agWeaponId.slice(0, 48),
         gunAmmoId: gunAmmoIdOf(m.gunAmmoId),
         avatarId: avatarIdOf(m.avatarId),
+        level: levelOf(m.level),
       };
     case "loadout":
       if (typeof m.skinId !== "string" || typeof m.aircraft !== "number") return null;
@@ -575,6 +596,7 @@ export function decodeClient(raw: string): ClientMessage | null {
         agWeaponId: m.agWeaponId.slice(0, 48),
         gunAmmoId: gunAmmoIdOf(m.gunAmmoId),
         avatarId: avatarIdOf(m.avatarId),
+        level: levelOf(m.level),
       };
     case "create":
       return m.teamSize === 2 || m.teamSize === 4
@@ -665,3 +687,11 @@ export function makeRoomCode(rand: () => number = Math.random): string {
 }
 
 export { SnapshotBuffer, type JetPose } from "./interp";
+export {
+  KILLCAM_AFTER_SEC,
+  KILLCAM_BEFORE_SEC,
+  ReplayRecorder,
+  sampleClip,
+  type KillcamClip,
+  type ReplayFrame,
+} from "./replay";

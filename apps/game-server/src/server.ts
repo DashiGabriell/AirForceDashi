@@ -355,6 +355,7 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
         agWeaponId: msg.agWeaponId,
         gunAmmoId: msg.gunAmmoId,
         avatarId: msg.avatarId ?? 0,
+        level: msg.level ?? 0,
         send: (m) => send(c, m),
       };
       c.peer = fresh;

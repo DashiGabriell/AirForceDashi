@@ -1,5 +1,6 @@
 import {
   PROTOCOL_VERSION,
+  ReplayRecorder,
   SnapshotBuffer,
   decodeServer,
   encodeClient,
@@ -11,6 +12,7 @@ import {
   type BotSkill,
   type JetSnapshot,
   type KillEvent,
+  type KillcamClip,
   type MatchResult,
   type MatchReward,
   type MatchStart,
@@ -35,6 +37,8 @@ export interface NetHello {
   gunAmmoId: string;
   /** Pilot portrait shown to the others in the room. */
   avatarId: number;
+  /** Pilot level shown to the others (killcam card). */
+  level: number;
 }
 
 /** Jet, weapons and portrait; sent again after a trip to the hangar. */
@@ -101,6 +105,10 @@ export class NetClient implements FlightNetLink {
   private kills: KillEvent[] = [];
   private hits: { target: string; dmg: number }[] = [];
   private readonly buffer = new SnapshotBuffer();
+  /** Last seconds of snapshots, for the killcam. */
+  private readonly replay = new ReplayRecorder("");
+  /** Killcam clip of our last death, until the scene takes it. */
+  private killcam: KillcamClip | null = null;
   private selfState: { ack: number; jet: JetSnapshot } | null = null;
   private readonly handlers: { [K in keyof NetClientEvents]: NetClientEvents[K][] } = {
     room: [],
@@ -355,6 +363,12 @@ export class NetClient implements FlightNetLink {
     return h;
   };
 
+  takeKillcam = (): KillcamClip | null => {
+    const c = this.killcam;
+    this.killcam = null;
+    return c;
+  };
+
   takeKills = (): KillEvent[] => {
     const k = this.kills;
     this.kills = [];
@@ -386,6 +400,8 @@ export class NetClient implements FlightNetLink {
         this.match = msg.match;
         this.reward = null;
         this.buffer.clear();
+        this.replay.clear();
+        this.killcam = null;
         this.selfState = null;
         this.view = null;
         this.kills = [];
@@ -395,6 +411,8 @@ export class NetClient implements FlightNetLink {
         return;
       case "snap": {
         this.buffer.push(msg.snap, performance.now());
+        const clip = this.replay.push(msg.snap);
+        if (clip) this.killcam = clip;
         const me = msg.snap.jets.find((j) => j.id === this.selfId);
         if (me) this.selfState = { ack: msg.snap.ack, jet: me };
         this.view = {
@@ -412,6 +430,8 @@ export class NetClient implements FlightNetLink {
         if (this.hits.length > 32) this.hits.shift();
         return;
       case "kill":
+        this.replay.selfId = this.selfId;
+        this.replay.onKill(msg.kill);
         this.kills.push(msg.kill);
         if (this.kills.length > 32) this.kills.shift();
         return;

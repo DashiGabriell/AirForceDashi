@@ -99,7 +99,7 @@ export function briefFor(opts: {
       objective: "Derrube mais inimigos que o time adversário.",
       rules: [
         { icon: "trophy", text: "Vence o primeiro time a chegar a 10 abates — ou quem tiver mais quando os 10 min acabarem." },
-        { icon: "respawn", text: "Abatido? Você volta em 4 s, com 3 s de proteção ao reaparecer." },
+        { icon: "respawn", text: "Abatido? Você volta em 7 s, com 3 s de proteção ao reaparecer." },
         { icon: "shield", text: "Solte flares contra mísseis e voe perto do seu time." },
       ],
       keys: [K.fire, K.cycle, K.flares, K.roll360, K.look],
