@@ -1339,47 +1339,117 @@ export function Daily({ ctx }: { ctx: Ctx }) {
 /* JOGADORES                                                          */
 /* ================================================================== */
 
+type AccountFilter = "all" | "registered" | "guest";
+type PlayerSortKey = "newest" | "name" | "level" | "dc";
+
+const ACCOUNT_FILTERS: [AccountFilter, string][] = [
+  ["all", "Todos"],
+  ["registered", "Registrada"],
+  ["guest", "Convidado"],
+];
+
 export function Players({ onMail }: { onMail: (p: { playerId: string; callsign: string }) => void }) {
   const [q, setQ] = useState("");
+  const [account, setAccount] = useState<AccountFilter>("all");
+  const [sort, setSort] = useState<PlayerSortKey>("newest");
   const [list, setList] = useState<AdminPlayerRow[] | null>(null);
+  const [total, setTotal] = useState(0);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
 
-  const search = async () => {
-    if (q.trim().length < 2) return;
-    setBusy(true);
-    setErr(null);
-    try {
-      setList((await opsApi.players(q.trim())).players);
-    } catch (e) {
-      setErr(opsErrorText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+  useEffect(() => {
+    let cancel = false;
+    const timer = setTimeout(() => {
+      setBusy(true);
+      setErr(null);
+      opsApi
+        .players({ q: q.trim(), account, sort })
+        .then((r) => {
+          if (cancel) return;
+          setList(r.players);
+          setTotal(r.total);
+        })
+        .catch((e) => {
+          if (!cancel) setErr(opsErrorText(e));
+        })
+        .finally(() => {
+          if (!cancel) setBusy(false);
+        });
+    }, 200);
+    return () => {
+      cancel = true;
+      clearTimeout(timer);
+    };
+  }, [q, account, sort]);
+
+  const filtering = q.trim().length > 0 || account !== "all";
+  const meta =
+    list === null ? "…" : total > list.length ? `${fmt(list.length)} de ${fmt(total)}` : `${fmt(total)} ${total === 1 ? "piloto" : "pilotos"}`;
 
   return (
     <>
-      <PageHead kicker="Suporte · jogadores" title="Jogadores" sub="Procure pelo indicativo (callsign) ou pelo id exato para ver saldo e enviar um presente ou compensação." />
-      <form
-        className="ops-search"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void search();
-        }}
-      >
-        <input className="ops-input" placeholder="Indicativo ou id do jogador" value={q} maxLength={60} onChange={(e) => setQ(e.target.value)} />
-        <button type="submit" className="ops-btn ops-btn--hot" disabled={busy || q.trim().length < 2}>
-          {busy ? "Buscando…" : "Buscar"}
-        </button>
-      </form>
+      <PageHead
+        kicker="Suporte · jogadores"
+        title="Jogadores"
+        sub="O indicativo de cada piloto aparece na lista. Filtre por conta ou ordene; a busca aceita uma letra ou parte do id."
+      />
+      <div className="ops-filters">
+        <form
+          className="ops-search"
+          onSubmit={(e) => {
+            e.preventDefault();
+          }}
+        >
+          <label className="ops-filter">
+            <span className="ops-filter__label">Indicativo ou id</span>
+            <input
+              className="ops-input"
+              placeholder="Qualquer parte do nome"
+              value={q}
+              maxLength={60}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </label>
+        </form>
+        <div className="ops-filter">
+          <span className="ops-filter__label">Conta</span>
+          <div className="ops-chiprow" role="group" aria-label="Tipo de conta">
+            {ACCOUNT_FILTERS.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={`ops-chip${account === id ? " is-on" : ""}`}
+                aria-pressed={account === id}
+                onClick={() => setAccount(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <label className="ops-filter ops-sort">
+          <span className="ops-filter__label">Ordem</span>
+          <Select
+            value={sort}
+            onChange={setSort}
+            options={[
+              ["newest", "Mais recentes"],
+              ["name", "Nome"],
+              ["level", "Nível"],
+              ["dc", "Dashi Coin"],
+            ]}
+          />
+        </label>
+      </div>
       {err ? <p className="ops-note ops-note--warn">{err}</p> : null}
-      <Panel>
+      <Panel title="Pilotos" meta={busy && list ? "Atualizando…" : meta}>
         {list === null ? (
-          <Empty title="Busque um piloto">Digite pelo menos 2 letras.</Empty>
+          <div className="ops-spin" aria-label="Carregando" />
         ) : list.length === 0 ? (
-          <Empty title="Ninguém encontrado">Confira o indicativo ou cole o id completo.</Empty>
+          <Empty title={filtering ? "Ninguém com esses filtros" : "Nenhum piloto"}>
+            {filtering ? "Limpe a busca ou troque o tipo de conta." : "As contas aparecem aqui assim que alguém entra no jogo."}
+          </Empty>
         ) : (
           <div className="ops-table-wrap">
             <table className="ops-table">
@@ -1397,7 +1467,7 @@ export function Players({ onMail }: { onMail: (p: { playerId: string; callsign: 
                 {list.map((p) => (
                   <tr key={p.playerId}>
                     <td>
-                      <span className="ops-cell-title">{p.callsign}</span>
+                      <span className="ops-cell-title">{p.callsign.toUpperCase()}</span>
                       <span className="ops-cell-id">{p.playerId}</span>
                     </td>
                     <td>{p.registered ? <span className="ops-pill ops-pill--live">Registrada</span> : <span className="ops-pill ops-pill--off">Convidado</span>}</td>

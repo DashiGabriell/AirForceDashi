@@ -123,7 +123,11 @@ export function registerAdminRoutes(
     "/admin/players",
     handle(async (c) => {
       await actor(c);
-      return { players: await admin.players(c.req.query("q") ?? "") };
+      return admin.players({
+        q: c.req.query("q") ?? "",
+        account: c.req.query("account"),
+        sort: c.req.query("sort"),
+      });
     }),
   );
 

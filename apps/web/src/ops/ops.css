@@ -1179,6 +1179,69 @@ textarea.ops-input {
   max-width: 420px;
 }
 
+.ops-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px 18px;
+  margin-bottom: 16px;
+}
+
+.ops-filters .ops-search {
+  flex: 1 1 260px;
+  margin: 0;
+}
+
+.ops-filters .ops-search .ops-input {
+  max-width: none;
+}
+
+.ops-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.ops-filter__label {
+  font: 600 9.5px/1 var(--font-mono);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--c-grey);
+}
+
+.ops-chiprow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ops-chip {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--c-line);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--c-grey);
+  font: 600 11px/1 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ops-chip:hover {
+  color: var(--c-white);
+  border-color: var(--c-line-hot);
+}
+
+.ops-chip.is-on {
+  color: var(--c-white);
+  border-color: var(--c-red);
+  background: rgba(209, 30, 36, 0.22);
+}
+
+.ops-sort {
+  width: 180px;
+}
+
 /* ── Aviso flutuante ── */
 .ops-toast {
   position: fixed;

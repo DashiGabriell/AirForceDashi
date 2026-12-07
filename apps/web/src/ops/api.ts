@@ -45,7 +45,14 @@ export const opsApi = {
   me: () => call<{ admin: true; playerId: string; callsign: string }>("/admin/me"),
   state: () => call<AdminState>("/admin/state"),
   overview: (days: number) => call<AdminOverview>(`/admin/overview?days=${days}`),
-  players: (q: string) => call<{ players: AdminPlayerRow[] }>(`/admin/players?q=${encodeURIComponent(q)}`),
+  players: (q: { q?: string; account?: string; sort?: string } = {}) => {
+    const params = new URLSearchParams();
+    if (q.q) params.set("q", q.q);
+    if (q.account && q.account !== "all") params.set("account", q.account);
+    if (q.sort && q.sort !== "newest") params.set("sort", q.sort);
+    const qs = params.toString();
+    return call<{ players: AdminPlayerRow[]; total: number }>(`/admin/players${qs ? `?${qs}` : ""}`);
+  },
   audit: (limit = 100) => call<{ entries: AuditEntry[] }>(`/admin/audit?limit=${limit}`),
   saveMission: (row: Row) => call<SavedResult>("/admin/missions", { method: "PUT", body: row }),
   saveSeason: (row: Row) => call<SavedResult>("/admin/seasons", { method: "PUT", body: row }),

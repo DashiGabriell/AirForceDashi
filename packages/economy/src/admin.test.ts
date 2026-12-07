@@ -324,7 +324,28 @@ describe("AdminService", () => {
     expect(o.players.total).toBe(2);
     expect(o.reasons.map((r) => r.reason)).toEqual(expect.arrayContaining(["test_in", "test_out"]));
     expect(o.economy.credits).toBeGreaterThan(0);
-    expect(await admin.players("p4")).toHaveLength(1);
-    expect(await admin.players("x")).toEqual([]);
+    expect((await admin.players("p4")).players).toHaveLength(1);
+    expect((await admin.players("x")).players).toEqual([]);
+    expect((await admin.players("")).total).toBe(2);
+  });
+
+  it("lists pilots by name without a minimum and filters the account", async () => {
+    const { eco, admin } = setup();
+    const alfa = eco.authGuest("ALFA");
+    eco.store.setCredentials(alfa.playerId, "alfa@example.com", "hash");
+    eco.store.progression.set(alfa.playerId, { playerId: alfa.playerId, xp: 0, level: 8, rank: "Tenente" });
+    eco.authGuest("ZEBRA");
+
+    const all = await admin.players("");
+    expect(all.total).toBe(3);
+    expect(all.players.map((p) => p.callsign).sort()).toEqual(["ADMIN-1", "ALFA", "ZEBRA"]);
+
+    expect((await admin.players("z")).players.map((p) => p.callsign)).toEqual(["ZEBRA"]);
+    expect((await admin.players({ account: "registered" })).players.map((p) => p.callsign)).toEqual(["ALFA"]);
+    expect((await admin.players({ account: "guest", sort: "name" })).players.map((p) => p.callsign)).toEqual([
+      "ADMIN-1",
+      "ZEBRA",
+    ]);
+    expect((await admin.players({ sort: "level" })).players[0]!.callsign).toBe("ALFA");
   });
 });

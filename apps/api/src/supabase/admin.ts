@@ -1,12 +1,16 @@
 import {
   ADMIN_TABLES,
   EconomyError,
+  PLAYER_LIST_CAP,
+  PLAYER_LIST_SCAN,
+  sortPlayers,
   type AdminOverview,
   type AdminPlayerRow,
   type AdminRows,
   type AdminStore,
   type AdminTable,
   type AuditEntry,
+  type PlayerListQuery,
   type Row,
 } from "@afd/economy";
 import type { AfdSupabase } from "./client";
@@ -69,45 +73,28 @@ export class SupabaseAdminStore implements AdminStore {
     return !!data;
   }
 
-  async findPlayers(query: string): Promise<AdminPlayerRow[]> {
-    // Curingas do LIKE viram texto literal.
-    const like = `%${query.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
-    const [byName, byId] = await Promise.all([
-      this.db
-        .from("afd_player_accounts")
-        .select("player_id, callsign, email, created_at")
-        .ilike("callsign", like)
-        .order("created_at", { ascending: false })
-        .limit(20),
-      this.db
-        .from("afd_player_accounts")
-        .select("player_id, callsign, email, created_at")
-        .eq("player_id", query)
-        .limit(1),
-    ]);
-    if (byName.error) throw new Error(`admin_find_players: ${byName.error.message}`);
-    if (byId.error) throw new Error(`admin_find_players: ${byId.error.message}`);
-    const accounts = [...(byId.data ?? []), ...(byName.data ?? [])].filter(
-      (a, i, all) => all.findIndex((b) => b.player_id === a.player_id) === i,
-    );
-    if (!accounts.length) return [];
-    const ids = accounts.map((a) => a.player_id as string);
+  async findPlayers(query: PlayerListQuery): Promise<{ players: AdminPlayerRow[]; total: number }> {
+    const scan = query.sort === "level" || query.sort === "dc" ? PLAYER_LIST_SCAN : PLAYER_LIST_CAP;
+    const { accounts, total } = await loadAccounts(this.db, query, scan);
+    if (!accounts.length) return { players: [], total };
+    const ids = accounts.map((a) => a.player_id);
     const [wallets, progression] = await Promise.all([
-      this.db.from("afd_player_wallets").select("player_id, credits, dashi_coins").in("player_id", ids),
-      this.db.from("afd_player_progression").select("player_id, level").in("player_id", ids),
+      rowsIn(this.db, "afd_player_wallets", "player_id, credits, dashi_coins", ids),
+      rowsIn(this.db, "afd_player_progression", "player_id, level", ids),
     ]);
-    const w = new Map((wallets.data ?? []).map((r) => [r.player_id as string, r]));
-    const p = new Map((progression.data ?? []).map((r) => [r.player_id as string, r]));
-    return accounts.slice(0, 20).map((a) => ({
-      playerId: a.player_id as string,
-      callsign: a.callsign as string,
+    const w = new Map(wallets.map((r) => [r.player_id as string, r]));
+    const prog = new Map(progression.map((r) => [r.player_id as string, r]));
+    const rows = accounts.map((a) => ({
+      playerId: a.player_id,
+      callsign: a.callsign,
       // Só se tem login — o e-mail em si não sai da API.
       registered: !!a.email,
-      createdAt: new Date(a.created_at as string).toISOString(),
-      credits: Number(w.get(a.player_id as string)?.credits ?? 0),
-      dashiCoins: Number(w.get(a.player_id as string)?.dashi_coins ?? 0),
-      level: Number(p.get(a.player_id as string)?.level ?? 1),
+      createdAt: new Date(a.created_at).toISOString(),
+      credits: Number(w.get(a.player_id)?.credits ?? 0),
+      dashiCoins: Number(w.get(a.player_id)?.dashi_coins ?? 0),
+      level: Number(prog.get(a.player_id)?.level ?? 1),
     }));
+    return { players: sortPlayers(rows, query.sort).slice(0, PLAYER_LIST_CAP), total };
   }
 
   async audit(entry: AuditEntry): Promise<void> {
@@ -185,6 +172,56 @@ export class SupabaseAdminStore implements AdminStore {
       topItems: (o.topItems ?? []).map((i) => ({ itemId: i.itemId, count: n(i.count) })),
     };
   }
+}
+
+interface AccountHit {
+  player_id: string;
+  callsign: string;
+  email: string | null;
+  created_at: string;
+}
+
+/** Contas que batem com a busca. `q` vazio traz a lista inteira (até `limit`). */
+async function loadAccounts(
+  db: AfdSupabase,
+  query: PlayerListQuery,
+  limit: number,
+): Promise<{ accounts: AccountHit[]; total: number }> {
+  let req = db
+    .from("afd_player_accounts")
+    .select("player_id, callsign, email, created_at", { count: "exact" });
+  if (query.account === "registered") req = req.not("email", "is", null);
+  else if (query.account === "guest") req = req.is("email", null);
+  const text = query.q.replace(/[",()]/g, "");
+  if (text) {
+    const like = `%${text.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+    // Uma letra só procura o indicativo. O id entra com 4+ caracteres.
+    if (text.length >= 4) {
+      const quoted = `"${like}"`;
+      req = req.or(`callsign.ilike.${quoted},player_id.ilike.${quoted}`);
+    } else {
+      req = req.ilike("callsign", like);
+    }
+  }
+  req = query.sort === "name"
+    ? req.order("callsign", { ascending: true })
+    : req.order("created_at", { ascending: false });
+  const { data, error, count } = await req.limit(limit);
+  if (error) throw new Error(`admin_find_players: ${error.message}`);
+  return {
+    accounts: (data ?? []) as AccountHit[],
+    total: count ?? (data?.length ?? 0),
+  };
+}
+
+async function rowsIn(db: AfdSupabase, table: "afd_player_wallets" | "afd_player_progression", columns: string, ids: string[]) {
+  const out: Record<string, unknown>[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await db.from(table).select(columns).in("player_id", ids.slice(i, i + 100));
+    if (error) throw new Error(`admin_find_players: ${error.message}`);
+    out.push(...((data ?? []) as unknown as Record<string, unknown>[]));
+  }
+  return out;
 }
 
 /** Erro do banco: CHECK/FK violado vira 400 legível; o resto, 500. */

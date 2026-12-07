@@ -110,6 +110,46 @@ export interface AdminPlayerRow {
   level: number;
 }
 
+/** Conta no filtro da lista de pilotos. */
+export type PlayerAccountFilter = "all" | "registered" | "guest";
+/** Ordem da lista de pilotos. */
+export type PlayerSort = "newest" | "name" | "level" | "dc";
+
+/** Busca já normalizada: `q` vazio lista todo mundo (até o limite). */
+export interface PlayerListQuery {
+  q: string;
+  account: PlayerAccountFilter;
+  sort: PlayerSort;
+}
+
+/** Quantos pilotos a lista devolve. */
+export const PLAYER_LIST_CAP = 200;
+/**
+ * Quando a ordem usa nível ou DC (outra tabela), quantas contas a busca
+ * varre antes de ordenar e cortar em {@link PLAYER_LIST_CAP}.
+ */
+export const PLAYER_LIST_SCAN = 1000;
+
+export function sortPlayers(rows: AdminPlayerRow[], sort: PlayerSort): AdminPlayerRow[] {
+  const byName = (a: AdminPlayerRow, b: AdminPlayerRow) =>
+    a.callsign.localeCompare(b.callsign, "pt") || a.playerId.localeCompare(b.playerId);
+  return [...rows].sort((a, b) => {
+    if (sort === "name") return byName(a, b);
+    if (sort === "level") return b.level - a.level || byName(a, b);
+    if (sort === "dc") return b.dashiCoins - a.dashiCoins || byName(a, b);
+    return Date.parse(b.createdAt) - Date.parse(a.createdAt) || byName(a, b);
+  });
+}
+
+function normalizePlayerQuery(
+  input: string | { q?: string; account?: string | undefined; sort?: string | undefined },
+): PlayerListQuery {
+  const raw = typeof input === "string" ? { q: input } : input;
+  const account = raw.account === "registered" || raw.account === "guest" ? raw.account : "all";
+  const sort = raw.sort === "name" || raw.sort === "level" || raw.sort === "dc" ? raw.sort : "newest";
+  return { q: String(raw.q ?? "").trim().slice(0, 60), account, sort };
+}
+
 export interface AdminOverviewDay {
   /** YYYY-MM-DD (UTC) */
   day: string;
@@ -157,7 +197,7 @@ export interface AdminStore {
   /** Apaga as linhas cujas colunas batem com `match` (só filhas: recompensas, missões de evento). */
   remove(table: "season_rewards" | "event_missions", match: Row): Promise<void>;
   playerExists(playerId: string): Promise<boolean>;
-  findPlayers(query: string): Promise<AdminPlayerRow[]>;
+  findPlayers(query: PlayerListQuery): Promise<{ players: AdminPlayerRow[]; total: number }>;
   audit(entry: AuditEntry): Promise<void>;
   auditLog(limit: number): Promise<AuditEntry[]>;
   overview(days: number, now: Date): Promise<AdminOverview>;
@@ -752,12 +792,19 @@ export class MemoryAdminStore implements AdminStore {
     return this.store.accounts.has(playerId);
   }
 
-  async findPlayers(query: string) {
-    const q = query.trim().toLowerCase();
-    if (!q) return [];
-    return [...this.store.accounts.values()]
-      .filter((a) => a.playerId.toLowerCase() === q || a.callsign.toLowerCase().includes(q))
-      .slice(0, 20)
+  async findPlayers(query: PlayerListQuery) {
+    const q = query.q.toLowerCase();
+    const rows = [...this.store.accounts.values()]
+      .filter((a) => {
+        if (query.account === "registered" && !a.email) return false;
+        if (query.account === "guest" && a.email) return false;
+        if (!q) return true;
+        const name = a.callsign.toLowerCase();
+        const id = a.playerId.toLowerCase();
+        // Uma letra só procura o indicativo. O id entra com 4+ caracteres,
+        // senão qualquer letra acerta o id aleatório de todo mundo.
+        return name.includes(q) || id === q || (q.length >= 4 && id.includes(q));
+      })
       .map((a) => {
         const w = this.store.getWallet(a.playerId);
         return {
@@ -770,6 +817,7 @@ export class MemoryAdminStore implements AdminStore {
           level: this.store.progression.get(a.playerId)?.level ?? 1,
         };
       });
+    return { players: sortPlayers(rows, query.sort).slice(0, PLAYER_LIST_CAP), total: rows.length };
   }
 
   async audit(entry: AuditEntry) {
@@ -973,9 +1021,10 @@ export class AdminService {
     return this.store.overview(Number.isFinite(days) ? days : 14, this.now());
   }
 
-  async players(query: string): Promise<AdminPlayerRow[]> {
-    const q = String(query ?? "").trim().slice(0, 60);
-    return q.length < 2 ? [] : this.store.findPlayers(q);
+  async players(
+    query: string | { q?: string; account?: string | undefined; sort?: string | undefined } = "",
+  ): Promise<{ players: AdminPlayerRow[]; total: number }> {
+    return this.store.findPlayers(normalizePlayerQuery(query));
   }
 
   async audit(limit = 50): Promise<AuditEntry[]> {

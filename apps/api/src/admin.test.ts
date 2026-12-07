@@ -85,6 +85,16 @@ describe("admin routes", () => {
       players: { playerId: string }[];
     };
     expect(players.players[0]!.playerId).toBe(a.playerId);
+    const listed = (await (await app.request("/admin/players", { headers: a.headers })).json()) as {
+      players: { callsign: string }[];
+      total: number;
+    };
+    expect(listed.total).toBeGreaterThan(0);
+    expect(listed.players.some((p) => p.callsign === "OPS")).toBe(true);
+    const letter = (await (await app.request("/admin/players?q=o&account=guest", { headers: a.headers })).json()) as {
+      players: { playerId: string }[];
+    };
+    expect(letter.players.some((p) => p.playerId === a.playerId)).toBe(true);
 
     const mail = await app.request("/admin/mail", {
       method: "POST",
