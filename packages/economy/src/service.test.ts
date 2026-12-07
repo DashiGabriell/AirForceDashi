@@ -8,6 +8,7 @@ import {
   TVT_ABANDON_PENALTY,
   TVT_MIN_FORFEIT_WIN_SEC,
   botMatchScale,
+  type GrantMatchInput,
   type ServerMatchReport,
 } from "./service";
 
@@ -229,13 +230,79 @@ describe("EconomyService", () => {
     expect(r.credited).toBe(0);
   });
 
-  it("unlocks F-15 for configured Credits", () => {
+  it("aircraft are never sold: credits do not open the F-15", () => {
     const eco = new EconomyService();
     const g = eco.authGuest();
-    eco.store.appendTx(g.playerId, 8000, "test_fund", "fund1");
-    const buy = eco.purchaseAircraft(g.playerId, "f15");
-    expect(buy.ok).toBe(true);
+    eco.store.appendTx(g.playerId, 200000, "test_fund", "fund1");
+    expect(() => eco.purchaseAircraft(g.playerId, "f15")).toThrow("aircraft_by_challenge");
+    expect(() => eco.purchaseAircraft(g.playerId, "f22")).toThrow("already_owned");
+    expect(eco.store.ownsAircraft(g.playerId, "f15")).toBe(false);
+  });
+
+  it("the F-15 opens with its challenge: 4 finished solo matches", () => {
+    const eco = new EconomyService();
+    const g = eco.authGuest();
+    expect(eco.getChallenges(g.playerId).active).toBe("f15");
+    const play = (n: number, extra: Partial<GrantMatchInput> = {}) =>
+      eco.grantMatchReward(g.playerId, { matchId: `ch${n}`, mode: "checkpoint", won: n % 2 === 0, ...extra });
+    // Abandono e voo livre não contam.
+    play(90, { abandoned: true });
+    expect(play(91, { mode: "freeflight" }).challenge).toBeUndefined();
+    for (let i = 1; i <= 3; i++) expect(play(i).challenge?.after).toBe(i);
+    // Repetir a mesma partida não conta de novo.
+    expect(play(3).challenge).toBeUndefined();
+    const last = play(4).challenge!;
+    expect(last).toMatchObject({ aircraftId: "f15", after: 4, target: 4, unlocked: true, next: "f16" });
     expect(eco.store.ownsAircraft(g.playerId, "f15")).toBe(true);
+    expect(eco.store.inventory.get(g.playerId)?.some((i) => i.itemId === "ach_f15")).toBe(true);
+    expect(eco.getChallenges(g.playerId).active).toBe("f16");
+  });
+
+  it("kill challenges cap at 10 per match and only count their mode", () => {
+    const eco = new EconomyService();
+    const g = eco.authGuest();
+    eco.setActiveChallenge(g.playerId, "gripen");
+    const r1 = eco.grantMatchReward(g.playerId, { matchId: "k1", mode: "antidrone", won: true, kills: 25 });
+    expect(r1.challenge).toMatchObject({ aircraftId: "gripen", before: 0, after: 10, target: 20 });
+    const r2 = eco.grantMatchReward(g.playerId, { matchId: "k2", mode: "attack", won: true, kills: 9 });
+    expect(r2.challenge).toBeUndefined();
+    // Trocar o alvo não apaga o progresso.
+    eco.setActiveChallenge(g.playerId, "f15");
+    eco.setActiveChallenge(g.playerId, "gripen");
+    const views = eco.getChallenges(g.playerId).challenges;
+    expect(views.find((c) => c.aircraftId === "gripen")?.progress).toBe(10);
+    expect(() => eco.setActiveChallenge(g.playerId, "f22")).toThrow("already_owned");
+  });
+
+  it("TvT kills of people advance the air-target challenges", () => {
+    const eco = new EconomyService();
+    const g = eco.authGuest();
+    eco.setActiveChallenge(g.playerId, "rafale");
+    const [out] = eco.grantServerMatch({
+      matchId: "m1",
+      winner: 0,
+      reason: "kills",
+      durationSec: 300,
+      bots: 2,
+      players: [{ playerId: g.playerId, team: 0, kills: 6, deaths: 1, abandoned: false, botKills: 2 }],
+    });
+    expect(out?.challenge).toMatchObject({ aircraftId: "rafale", after: 4 });
+  });
+
+  it("the starter can be swapped for the F-15 only before the first match", () => {
+    const eco = new EconomyService();
+    const g = eco.authGuest();
+    expect(eco.getChallenges(g.playerId).starterSwappable).toBe(true);
+    const r = eco.chooseStarter(g.playerId, "f15");
+    expect(r.removed).toBe("f22");
+    expect(eco.store.ownsAircraft(g.playerId, "f15")).toBe(true);
+    expect(eco.store.ownsAircraft(g.playerId, "f22")).toBe(false);
+    expect(eco.store.removedAircraft.get(g.playerId)?.has("f22")).toBe(true);
+    expect(r.active).toBe("f22");
+    eco.grantMatchReward(g.playerId, { matchId: "s1", mode: "attack", won: true });
+    expect(eco.getChallenges(g.playerId).starterSwappable).toBe(false);
+    expect(() => eco.chooseStarter(g.playerId, "f22")).toThrow("starter_locked");
+    expect(() => eco.chooseStarter(g.playerId, "f16")).toThrow("invalid_starter");
   });
 
   it("shop sells only non-combat cosmetics", () => {
@@ -264,14 +331,6 @@ describe("EconomyService", () => {
     expect(tel.creditsEarned).toBeGreaterThan(0);
     expect(tel.creditsSpent).toBeGreaterThan(0);
     expect(tel.avgWallet).toBeGreaterThan(0);
-  });
-
-  it("feature flags override F-15 price", () => {
-    const eco = new EconomyService();
-    eco.patchFlags({ f15CostCredits: 100 });
-    const g = eco.authGuest();
-    eco.purchaseAircraft(g.playerId, "f15");
-    expect(eco.store.ownsAircraft(g.playerId, "f15")).toBe(true);
   });
 
   it("progresses daily ops and claims idempotently", () => {

@@ -23,7 +23,6 @@ import {
   setGunAmmo,
   setEmblem,
   setSkin,
-  tryUnlockAircraft,
   weaponById,
   weaponsForAircraft,
   type LocalProgress,
@@ -31,6 +30,7 @@ import {
   JET_EMBLEMS,
 } from "@afd/game-core";
 import {
+  CHALLENGE_EVENT_CAP,
   MASTERY_MAX_LEVEL,
   MASTERY_THRESHOLDS,
   masteryRewardsFor,
@@ -42,12 +42,20 @@ import {
 } from "@afd/game-render";
 import { Aircraft } from "@afd/shared-types";
 import {
+  challengesFromSnapshot,
+  chooseStarterApi,
   fetchMastery,
   loadErrorMessage,
-  purchaseAircraftApi,
+  setActiveChallengeApi,
   type MasteryRow,
   type Remote,
 } from "./api/economyClient";
+import {
+  hangarChallenges,
+  setLocalActiveChallenge,
+  starterSwappable,
+  swapLocalStarter,
+} from "./aircraftChallenges";
 import { RemoteGate } from "./Career";
 import { FleetCardThumb } from "./FleetCardThumb";
 import type { HubId } from "./HubNav";
@@ -109,6 +117,15 @@ const SKIN_CHIPS = [
 
 const fmt = (n: number) => n.toLocaleString("pt-BR");
 
+/** Nome do modo no texto do desafio. */
+const MODE_LABEL: Record<string, string> = {
+  checkpoint: "Checkpoint",
+  antidrone: "Anti-Drone",
+  targetpractice: "Tiro ao Alvo",
+  attack: "Ataque",
+  tvt: "Team vs Team",
+};
+
 /* ------------------------------------------------------------------ */
 /* Ícones                                                              */
 /* ------------------------------------------------------------------ */
@@ -134,10 +151,6 @@ const ICO = {
   rotate: "M12 5V2L8 6l4 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z",
   back: "M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z",
 };
-
-function CrIcon() {
-  return <img className="car-cr" src="/ui/currency/icon_cr.png" alt="" />;
-}
 
 /* ------------------------------------------------------------------ */
 /* Peças                                                               */
@@ -561,74 +574,78 @@ export function Hangar({
     onProgress({ ...progress, aircraft: a });
   };
 
-  /** Créditos insuficientes: quanto falta e atalho para ganhar mais. */
-  const creditsNotice = (label: string, cost: number): NoticeData => ({
-    tone: "err",
-    kicker: `Compra recusada · ${label}`,
-    title: "Créditos insuficientes",
-    meter: { have: progress.credits, need: cost, unit: "CR" },
-    detail: "Ganhe créditos em missões e operações.",
-    action: {
-      label: "Ganhar créditos",
-      onClick: () => {
-        setErrState(null);
-        onNavigate("career");
-      },
-    },
-  });
+  /** Desafios de aeronave: o caça bloqueado abre voando, nunca com moeda. */
+  const challenges = useMemo(() => hangarChallenges(progress), [progress]);
+  const activeChallenge = challenges.active ? (challenges.byId.get(challenges.active) ?? null) : null;
+  const activeChallengeEntry = activeChallenge
+    ? (FLEET.find((e) => e.id === activeChallenge.aircraftId) ?? null)
+    : null;
+  const infoChallenge = infoEntry ? (challenges.byId.get(infoEntry.id) ?? null) : null;
 
-  const buyAircraft = async (a: Aircraft) => {
-    const entry = fleetEntry(a);
-    if (entry.unlockCost <= 0) {
+  /** Marca o desafio do caça bloqueado (o progresso dos outros continua salvo). */
+  const markChallenge = async (a: Aircraft) => {
+    if (progress.ownedAircraft.includes(a)) {
       equip(a);
+      return;
+    }
+    const entry = fleetEntry(a);
+    if (challenges.active === entry.id) return;
+    setErr(null);
+    setBusy(true);
+    try {
+      if (apiToken) {
+        const res = await setActiveChallengeApi(apiToken, entry.id);
+        onProgress({ ...progress, challenges: challengesFromSnapshot(res) });
+      } else {
+        onProgress(setLocalActiveChallenge(progress, entry.id as AircraftId));
+      }
+      const ch = challenges.byId.get(entry.id);
+      setErr({
+        tone: "ok",
+        kicker: "Desafio ativo",
+        title: entry.label,
+        detail: ch ? `${ch.title}: ${ch.progress}/${ch.target} ${ch.unit}.` : undefined,
+      });
+    } catch (e) {
+      const f = friendlyError(e, "Não foi possível marcar o desafio");
+      setErr({ tone: "err", kicker: "Desafio", title: f.title, detail: f.detail });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Guia de início: troca o caça inicial antes de voar; depois vira desafio. */
+  const pickStarter = async (a: Aircraft) => {
+    setOnboardOpen(false);
+    if (progress.ownedAircraft.includes(a)) {
+      equip(a);
+      return;
+    }
+    const entry = fleetEntry(a);
+    if (!starterSwappable(progress) || (entry.id !== "f22" && entry.id !== "f15")) {
+      void markChallenge(a);
       return;
     }
     setErr(null);
     setBusy(true);
     try {
       if (apiToken) {
-        const res = await purchaseAircraftApi(apiToken, entry.id);
+        const res = await chooseStarterApi(apiToken, entry.id);
         onProgress({
           ...progress,
-          credits: res.wallet.credits,
-          ownedAircraft: progress.ownedAircraft.includes(a)
-            ? progress.ownedAircraft
-            : [...progress.ownedAircraft, a],
+          ownedAircraft: [a],
           aircraft: a,
+          challenges: challengesFromSnapshot(res),
         });
       } else {
-        const res = tryUnlockAircraft(progress, a);
-        if (!res.ok)
-          setErr(
-            res.reason === "funds"
-              ? creditsNotice(entry.label, entry.unlockCost)
-              : {
-                  tone: "err",
-                  kicker: "Compra recusada",
-                  title: res.reason === "already" ? "Você já possui esta aeronave" : "Aeronave indisponível",
-                },
-          );
-        onProgress(res.progress);
+        onProgress(swapLocalStarter(progress, entry.id));
       }
     } catch (e) {
-      const f = friendlyError(e, "Não foi possível comprar");
-      setErr(
-        f.code === "insufficient_credits"
-          ? creditsNotice(entry.label, entry.unlockCost)
-          : { tone: "err", kicker: "Compra recusada", title: f.title, detail: f.detail },
-      );
+      const f = friendlyError(e, "Não foi possível trocar o caça inicial");
+      setErr({ tone: "err", kicker: "Caça inicial", title: f.title, detail: f.detail });
     } finally {
       setBusy(false);
     }
-  };
-
-  const pickStarter = (a: Aircraft) => {
-    if (!progress.ownedAircraft.includes(a) && fleetEntry(a).unlockCost > 0) {
-      void buyAircraft(a);
-    } else {
-      equip(a);
-    }
-    setOnboardOpen(false);
   };
 
   // Came from a multiplayer room (Loadout): back returns there, still connected.
@@ -718,6 +735,45 @@ export function Hangar({
                 }
               />
 
+              {activeChallenge && activeChallengeEntry ? (
+                <article className="hg-target" aria-label="Desafio ativo">
+                  <div className="hg-target__thumb">
+                    <FleetCardThumb
+                      aircraft={activeChallengeEntry.aircraft}
+                      label={activeChallengeEntry.label}
+                      active={tab === "fleet"}
+                    />
+                  </div>
+                  <div className="hg-target__body">
+                    <p className="hg-target__kicker">Desafio ativo · próximo caça</p>
+                    <h3 className="hg-target__name">{activeChallengeEntry.label}</h3>
+                    <p className="hg-target__goal">
+                      {activeChallenge.title} · modo{" "}
+                      {activeChallenge.modes.map((m) => MODE_LABEL[m] ?? m).join(" ou ")}
+                    </p>
+                    <div className="hg-target__bar" aria-hidden>
+                      <span
+                        style={{
+                          width: `${Math.min(100, (activeChallenge.progress / activeChallenge.target) * 100)}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                  <div className="hg-target__count">
+                    <strong>{activeChallenge.progress}</strong>
+                    <span>
+                      / {activeChallenge.target} {activeChallenge.unit}
+                    </span>
+                  </div>
+                  <p className="hg-target__rule">
+                    Até {CHALLENGE_EVENT_CAP} por partida · abandono e voo livre não contam · toque num
+                    caça bloqueado para trocar o alvo
+                  </p>
+                </article>
+              ) : (
+                <p className="hg-target hg-target--done">Frota completa · todos os caças liberados</p>
+              )}
+
               <div className="hg-gens">
                 {fleetByGeneration().map((gen) => {
                   const entries = gen.entries.filter((e) => {
@@ -741,7 +797,8 @@ export function Hangar({
                         {entries.map((entry, i) => {
                           const owned = progress.ownedAircraft.includes(entry.aircraft);
                           const active = progress.aircraft === entry.aircraft;
-                          const afford = progress.credits >= entry.unlockCost;
+                          const ch = challenges.byId.get(entry.id) ?? null;
+                          const target = !owned && ch?.active === true;
                           const stats = cardStats.get(entry.aircraft) ?? [];
                           const pick = (label: string) =>
                             stats.find((s) => s.label === label)?.value ?? 0;
@@ -749,7 +806,7 @@ export function Hangar({
                           return (
                             <article
                               key={entry.id}
-                              className={`hg-card is-${state}`}
+                              className={`hg-card is-${state}${target ? " is-target" : ""}`}
                               style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}
                             >
                               <button
@@ -762,10 +819,12 @@ export function Hangar({
                                     ? `${entry.label} em uso`
                                     : owned
                                       ? `Selecionar ${entry.label}`
-                                      : `Comprar ${entry.label} por ${fmt(entry.unlockCost)} créditos`
+                                      : target
+                                        ? `${entry.label}: desafio ativo`
+                                        : `Marcar o desafio do ${entry.label}`
                                 }
                                 onClick={() =>
-                                  owned ? equip(entry.aircraft) : void buyAircraft(entry.aircraft)
+                                  owned ? equip(entry.aircraft) : void markChallenge(entry.aircraft)
                                 }
                               >
                                 <span className="hg-card__stage">
@@ -778,7 +837,13 @@ export function Hangar({
                                   <span className={`hg-card__state hg-card__state--${state}`}>
                                     {state === "locked" ? <Ico d={ICO.lock} /> : null}
                                     {state === "active" ? <Ico d={ICO.check} /> : null}
-                                    {state === "active" ? "Em uso" : state === "owned" ? "No hangar" : "Bloqueada"}
+                                    {state === "active"
+                                      ? "Em uso"
+                                      : state === "owned"
+                                        ? "No hangar"
+                                        : target
+                                          ? "Desafio ativo"
+                                          : "Bloqueada"}
                                   </span>
                                 </span>
                                 <span className="hg-card__body">
@@ -797,14 +862,24 @@ export function Hangar({
                                     <span className="hg-card__cta hg-card__cta--on">Equipada</span>
                                   ) : state === "owned" ? (
                                     <span className="hg-card__cta">Selecionar</span>
-                                  ) : entry.unlockCost <= 0 ? (
-                                    <span className="hg-card__cta">Desbloquear grátis</span>
-                                  ) : (
-                                    <span className={`hg-card__price${afford ? "" : " is-short"}`}>
-                                      <CrIcon />
-                                      {fmt(entry.unlockCost)}
-                                      {!afford ? <small>faltam {fmt(entry.unlockCost - progress.credits)}</small> : null}
+                                  ) : ch ? (
+                                    <span className="hg-card__goal">
+                                      <span className="hg-card__goal-row">
+                                        <span className="hg-card__goal-title">{ch.title}</span>
+                                        <span className="hg-card__goal-count">
+                                          <strong>{ch.progress}</strong>/{ch.target}
+                                        </span>
+                                      </span>
+                                      <span className="hg-card__goal-bar" aria-hidden>
+                                        <span
+                                          style={{
+                                            width: `${Math.min(100, (ch.progress / ch.target) * 100)}%`,
+                                          }}
+                                        />
+                                      </span>
                                     </span>
+                                  ) : (
+                                    <span className="hg-card__cta">Bloqueada</span>
                                   )}
                                 </span>
                               </button>
@@ -1144,7 +1219,11 @@ export function Hangar({
               <h3 id="onboard-title" className="hg-dialog__title">
                 Escolha sua aeronave
               </h3>
-              <p className="hg-dialog__sub">Uma gratuita agora · as outras ficam no Hangar</p>
+              <p className="hg-dialog__sub">
+                {starterSwappable(progress)
+                  ? "Escolha uma para voar agora · a outra abre com 4 partidas solo"
+                  : "Seu caça inicial já foi escolhido · o outro abre pelo desafio"}
+              </p>
             </div>
             <button
               type="button"
@@ -1158,15 +1237,14 @@ export function Hangar({
           </header>
           <div className="hg-starters">
             {onboardOpen
-              ? FLEET.filter(
-                  (e) => e.unlockCost === 0 || e.aircraft === Aircraft.F15_EAGLE,
-                ).map((entry) => (
+              ? FLEET.filter((e) => e.id === "f22" || e.id === "f15").map((entry) => (
                   <button
                     key={entry.id}
                     type="button"
                     className={`hg-starter${progress.aircraft === entry.aircraft ? " is-on" : ""}`}
                     data-sfx="select"
-                    onClick={() => pickStarter(entry.aircraft)}
+                    disabled={busy}
+                    onClick={() => void pickStarter(entry.aircraft)}
                   >
                     <FleetCardThumb aircraft={entry.aircraft} label={entry.label} active />
                     <span className="hg-starter__name">{entry.label}</span>
@@ -1174,14 +1252,11 @@ export function Hangar({
                       {AIRCRAFT_ROLE_LABEL[aircraftProfile(entry.aircraft).role]}
                     </span>
                     <span className="hg-starter__price">
-                      {entry.unlockCost <= 0 ? (
-                        "Grátis"
-                      ) : (
-                        <>
-                          <CrIcon />
-                          {fmt(entry.unlockCost)}
-                        </>
-                      )}
+                      {progress.ownedAircraft.includes(entry.aircraft)
+                        ? "No hangar"
+                        : starterSwappable(progress)
+                          ? "Escolher"
+                          : `Desafio · ${challenges.byId.get(entry.id)?.progress ?? 0}/${challenges.byId.get(entry.id)?.target ?? 4}`}
                     </span>
                   </button>
                 ))
@@ -1262,24 +1337,29 @@ export function Hangar({
                     Equipar aeronave
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    className="hg-cta"
-                    data-sfx="confirm"
-                    disabled={busy}
-                    onClick={() => {
-                      void buyAircraft(infoAircraft);
-                      setInfoAircraft(null);
-                    }}
-                  >
-                    {infoEntry.unlockCost <= 0 ? (
-                      "Desbloquear"
-                    ) : (
-                      <>
-                        Comprar <CrIcon /> {fmt(infoEntry.unlockCost)}
-                      </>
-                    )}
-                  </button>
+                  <>
+                    {infoChallenge ? (
+                      <p className="hg-info__goal">
+                        <span>Desafio</span> {infoChallenge.title} ·{" "}
+                        <strong>
+                          {infoChallenge.progress}/{infoChallenge.target}
+                        </strong>{" "}
+                        {infoChallenge.unit}
+                      </p>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="hg-cta"
+                      data-sfx="confirm"
+                      disabled={busy || infoChallenge?.active === true}
+                      onClick={() => {
+                        void markChallenge(infoAircraft);
+                        setInfoAircraft(null);
+                      }}
+                    >
+                      {infoChallenge?.active ? "Desafio ativo" : "Marcar como desafio"}
+                    </button>
+                  </>
                 )}
               </footer>
             </>

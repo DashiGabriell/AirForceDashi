@@ -9,6 +9,7 @@ export * from "./liveops";
 export * from "./mail";
 export * from "./events";
 export * from "./daily";
+export * from "./challenges";
 export * from "./shop";
 export * from "./settings";
 export * from "./admin";

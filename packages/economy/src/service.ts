@@ -26,6 +26,16 @@ import {
   emptyDailyState,
   type PlayerDailyState,
 } from "./daily";
+import {
+  STARTER_CHOICES,
+  applyChallengeMatch,
+  challengeBadgeId,
+  challengeFor,
+  challengeViews,
+  emptyChallengeState,
+  type ChallengeMatchResult,
+  type PlayerChallengeState,
+} from "./challenges";
 import { defaultFlags } from "./flags";
 import { buildRotation, type RotationOffer } from "./shop";
 import {
@@ -212,6 +222,8 @@ export interface ServerMatchOutcome {
   penalty: number;
   /** Credits after the grant (null for an unknown player). */
   balance: number | null;
+  /** Desafio de aeronave que andou nesta partida. */
+  challenge?: ChallengeMatchResult;
 }
 
 /** Resultado de uma partida paga (ou repetida / abandonada). */
@@ -236,6 +248,8 @@ export interface GrantMatchResult {
   unlocks?: { checkpoint: number };
   /** Bônus da primeira vitória do dia, quando esta partida o levou. */
   firstWin?: { credits: number; xp: number };
+  /** Desafio de aeronave que andou nesta partida (ausente = nenhum). */
+  challenge?: ChallengeMatchResult;
 }
 
 export class EconomyService {
@@ -432,6 +446,7 @@ export class EconomyService {
       mail: (({ unread, claimable }) => ({ unread, claimable }))(this.listMail(playerId)),
       unlocks: { checkpoint: this.checkpointUnlocked(playerId) },
       daily: this.getDaily(playerId),
+      challenges: this.getChallenges(playerId),
       events: this.liveEvents().map((e) => ({
         id: e.id,
         name: e.name,
@@ -524,6 +539,7 @@ export class EconomyService {
         xp: r.xp + (r.firstWin?.xp ?? 0),
         penalty: r.penalty,
         balance: r.wallet.credits,
+        ...(r.challenge ? { challenge: r.challenge } : {}),
       };
     });
   }
@@ -629,6 +645,7 @@ export class EconomyService {
       aircraftId,
       won: input.won,
     });
+    const challenge = this.progressChallenge(playerId, input);
     const medalsUnlocked = this.evaluateMedals(playerId, {
       mode: input.mode,
       won: input.won,
@@ -695,6 +712,7 @@ export class EconomyService {
       /** Níveis liberados segundo o servidor (o cliente logado segue este valor). */
       unlocks: { checkpoint: this.checkpointUnlocked(playerId) },
       ...(firstWin ? { firstWin } : {}),
+      ...(challenge ? { challenge } : {}),
     };
   }
 
@@ -822,29 +840,116 @@ export class EconomyService {
     return list.slice(0, limit).map((e, i) => ({ rank: i + 1, ...e }));
   }
 
-  purchaseAircraft(playerId: string, aircraftId: AircraftId) {
+  /**
+   * Caças não se compram mais: cada um abre pelo próprio desafio. Mantido só
+   * para responder clientes antigos com um erro claro.
+   */
+  purchaseAircraft(playerId: string, aircraftId: AircraftId): never {
+    if (!this.store.accounts.has(playerId)) throw new EconomyError("not_found", 404);
+    if (!AIRCRAFT_CATALOG.some((a) => a.id === aircraftId)) {
+      throw new EconomyError("unknown_aircraft", 404);
+    }
     if (this.store.ownsAircraft(playerId, aircraftId)) {
       throw new EconomyError("already_owned", 409);
     }
-    const entry = AIRCRAFT_CATALOG.find((a) => a.id === aircraftId);
-    if (!entry) throw new EconomyError("unknown_aircraft", 404);
-    const cost =
-      aircraftId === "f15" ? this.flags.f15CostCredits : entry.costCredits;
-    if (cost <= 0) {
-      this.store.unlockAircraft(playerId, aircraftId);
-      return { ok: true, cost: 0, wallet: this.store.getWallet(playerId)! };
+    throw new EconomyError("aircraft_by_challenge", 410);
+  }
+
+  // ── Desafios de aeronave ─────────────────────────────────────────
+
+  private challengeStateOf(playerId: string): PlayerChallengeState {
+    let st = this.store.challenges.get(playerId);
+    if (!st) {
+      st = emptyChallengeState();
+      this.store.challenges.set(playerId, st);
     }
-    const refId = `buy_ac_${aircraftId}_${playerId}`;
-    try {
-      this.store.appendTx(playerId, -cost, "aircraft_unlock", refId);
-    } catch {
-      throw new EconomyError("insufficient_credits", 402);
+    return st;
+  }
+
+  private ownedAircraftIds(playerId: string): AircraftId[] {
+    return (this.store.aircraft.get(playerId) ?? []).map((a) => a.aircraftId);
+  }
+
+  /** Todos os caças com desafio, progresso e o desafio em vigor. */
+  getChallenges(playerId: string) {
+    if (!this.store.accounts.has(playerId)) throw new EconomyError("not_found", 404);
+    const st = this.store.challenges.get(playerId) ?? emptyChallengeState();
+    const owned = this.ownedAircraftIds(playerId);
+    return {
+      ...challengeViews(st, owned),
+      /** Ainda dá para trocar o caça inicial (F-22 ↔ F-15). */
+      starterSwappable: this.canSwapStarter(playerId),
+    };
+  }
+
+  /** Marca o desafio que avança nas próximas partidas (progresso de outros fica). */
+  setActiveChallenge(playerId: string, aircraftId: AircraftId) {
+    if (!this.store.accounts.has(playerId)) throw new EconomyError("not_found", 404);
+    if (!challengeFor(aircraftId)) throw new EconomyError("unknown_aircraft", 404);
+    if (this.store.ownsAircraft(playerId, aircraftId)) {
+      throw new EconomyError("already_owned", 409);
     }
+    const st = this.challengeStateOf(playerId);
+    st.active = aircraftId;
+    return { ok: true as const, ...this.getChallenges(playerId) };
+  }
+
+  private canSwapStarter(playerId: string): boolean {
+    const st = this.store.challenges.get(playerId);
+    if (st?.starterLocked) return false;
+    const owned = this.ownedAircraftIds(playerId);
+    if (owned.length !== 1 || !STARTER_CHOICES.includes(owned[0]!)) return false;
+    return (this.store.progression.get(playerId)?.xp ?? 0) === 0;
+  }
+
+  /**
+   * Primeira sessão: troca o caça inicial (F-22 ↔ F-15) antes de voar. O que
+   * ficar de fora vira um desafio curto como os outros.
+   */
+  chooseStarter(playerId: string, aircraftId: AircraftId) {
+    if (!this.store.accounts.has(playerId)) throw new EconomyError("not_found", 404);
+    if (!STARTER_CHOICES.includes(aircraftId)) throw new EconomyError("invalid_starter", 400);
+    if (this.store.ownsAircraft(playerId, aircraftId)) {
+      return { ok: true as const, removed: null, ...this.getChallenges(playerId) };
+    }
+    if (!this.canSwapStarter(playerId)) throw new EconomyError("starter_locked", 409);
+    const removed = this.ownedAircraftIds(playerId)[0]!;
+    this.store.aircraft.set(playerId, []);
     this.store.unlockAircraft(playerId, aircraftId);
+    const pending = this.store.removedAircraft.get(playerId) ?? new Set<AircraftId>();
+    pending.add(removed);
+    pending.delete(aircraftId);
+    this.store.removedAircraft.set(playerId, pending);
+    const masteryRows = (this.store.mastery.get(playerId) ?? []).filter(
+      (m) => m.aircraftId !== removed,
+    );
+    this.store.mastery.set(playerId, masteryRows);
     this.ensureMasteryRow(playerId, aircraftId);
+    const st = this.challengeStateOf(playerId);
+    st.active = null;
+    return { ok: true as const, removed, ...this.getChallenges(playerId) };
+  }
+
+  /** Partida concluída: avança o desafio em vigor e libera o caça ao fechar. */
+  private progressChallenge(playerId: string, input: GrantMatchInput): ChallengeMatchResult | null {
+    const st = this.challengeStateOf(playerId);
+    const { state, result } = applyChallengeMatch(st, this.ownedAircraftIds(playerId), {
+      mode: input.mode,
+      ...(input.kills != null ? { kills: input.kills } : {}),
+      ...(input.abandoned ? { abandoned: true } : {}),
+    });
+    this.store.challenges.set(playerId, state);
+    if (!result?.unlocked) return result;
+    this.store.unlockAircraft(playerId, result.aircraftId);
+    this.ensureMasteryRow(playerId, result.aircraftId);
     this.unlockMedal(playerId, "second_jet");
-    this.store.telemetry.purchases += 1;
-    return { ok: true, cost, wallet: this.store.getWallet(playerId)! };
+    const badge = challengeBadgeId(result.aircraftId);
+    const inv = this.store.inventory.get(playerId) ?? [];
+    if (!inv.some((i) => i.itemId === badge)) {
+      inv.push({ playerId, itemId: badge, equipped: false, acquiredAt: this.now().toISOString() });
+      this.store.inventory.set(playerId, inv);
+    }
+    return result;
   }
 
   listShop() {

@@ -425,6 +425,46 @@ export function createApiApp(
     }
   });
 
+  /** Desafios de aeronave: todos os caças, progresso e o desafio em vigor. */
+  app.get("/hangar/challenges", async (c) => {
+    try {
+      const playerId = await resolvePlayer(c.req.header("Authorization"));
+      return c.json(eco.getChallenges(playerId));
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
+  /** Marca o desafio que avança nas próximas partidas. */
+  app.post("/hangar/challenge", async (c) => {
+    try {
+      const playerId = await resolvePlayer(c.req.header("Authorization"));
+      const body = await c.req.json().catch(() => null);
+      const aircraftId = isAircraftId(body?.aircraftId) ? body.aircraftId : null;
+      if (!aircraftId) return c.json({ error: "invalid_aircraft" }, 400);
+      const result = eco.setActiveChallenge(playerId, aircraftId);
+      await afterWrite(playerId);
+      return c.json(result);
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
+  /** Primeira sessão: troca o caça inicial (F-22 ↔ F-15) antes de voar. */
+  app.post("/hangar/starter", async (c) => {
+    try {
+      const playerId = await resolvePlayer(c.req.header("Authorization"));
+      const body = await c.req.json().catch(() => null);
+      const aircraftId = isAircraftId(body?.aircraftId) ? body.aircraftId : null;
+      if (!aircraftId) return c.json({ error: "invalid_aircraft" }, 400);
+      const result = eco.chooseStarter(playerId, aircraftId);
+      await afterWrite(playerId);
+      return c.json(result);
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
   app.get("/shop/catalog", (c) => c.json({ items: eco.listShop(), flags: eco.flags }));
 
   app.post("/shop/purchase", async (c) => {

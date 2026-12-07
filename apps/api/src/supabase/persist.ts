@@ -15,6 +15,7 @@ import type { MailDef, PlayerMailState } from "@afd/economy";
 import {
   EconomyStore,
   catalogFromRows,
+  sanitizeChallengeState,
   sanitizeDailyState,
   sanitizeMail,
   sanitizeSettings,
@@ -223,6 +224,9 @@ export class SupabaseEconomyPersist {
     const daily = sanitizeDailyState(blob?.daily);
     if (daily) store.daily.set(playerId, daily);
 
+    const challenges = sanitizeChallengeState(blob?.challenges);
+    if (challenges) store.challenges.set(playerId, challenges);
+
     const settings = sanitizeSettings(blob?.settings);
     if (settings) store.settings.set(playerId, settings);
 
@@ -349,6 +353,18 @@ export class SupabaseEconomyPersist {
     });
     if (pErr) throw new Error(`persist_progression: ${pErr.message}`);
 
+    // Troca do caça inicial: apaga o que saiu do hangar antes de gravar o resto.
+    const removed = [...(store.removedAircraft.get(playerId) ?? [])];
+    if (removed.length) {
+      const { error } = await this.db
+        .from("afd_player_aircraft")
+        .delete()
+        .eq("player_id", playerId)
+        .in("aircraft_id", removed);
+      if (error) throw new Error(`persist_aircraft_remove: ${error.message}`);
+      store.removedAircraft.delete(playerId);
+    }
+
     const aircraft = store.aircraft.get(playerId) ?? [];
     if (aircraft.length) {
       const { error } = await this.db.from("afd_player_aircraft").upsert(
@@ -392,6 +408,8 @@ export class SupabaseEconomyPersist {
         : {}),
       // Idem: só depois da migration 20261204170000 (coluna daily).
       ...(store.daily.has(playerId) ? { daily: store.daily.get(playerId) } : {}),
+      // Idem: só depois da migration 20261207120000 (coluna challenges).
+      ...(store.challenges.has(playerId) ? { challenges: store.challenges.get(playerId) } : {}),
       updated_at: new Date().toISOString(),
     });
     if (bErr) throw new Error(`persist_blob: ${bErr.message}`);

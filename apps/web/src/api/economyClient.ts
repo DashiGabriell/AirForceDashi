@@ -12,6 +12,7 @@ import {
   type PlayerSettings,
 } from "@afd/game-core";
 import { Aircraft } from "@afd/shared-types";
+import type { AircraftId, ChallengeMatchResult, ChallengeView } from "@afd/economy";
 
 const TOKEN_KEY = "afd_api_token_v1";
 /**
@@ -47,6 +48,15 @@ export interface ApiSnapshot {
   daily?: DailyView;
   /** Configurações salvas no perfil ({} = nunca salvou). */
   settings?: Record<string, string | number | boolean>;
+  /** Desafios de aeronave (ausente em APIs antigas). */
+  challenges?: ChallengesSnapshot;
+}
+
+/** GET /hangar/challenges e o campo `challenges` do /me. */
+export interface ChallengesSnapshot {
+  active: AircraftId | null;
+  challenges: ChallengeView[];
+  starterSwappable: boolean;
 }
 
 export interface ShopItem {
@@ -359,12 +369,24 @@ export function snapshotToProgress(
     tpUnlocked: prev?.tpUnlocked ?? 1,
     credits: snap.wallet.credits,
     xp: snap.progression.xp,
+    challenges: snap.challenges
+      ? challengesFromSnapshot(snap.challenges)
+      : (prev?.challenges ?? { active: null, progress: {}, starterLocked: false }),
     // O perfil manda; se nunca salvou no servidor, mantém as do aparelho
     // (e o App envia essas para o perfil).
     settings: hasServerSettings(snap)
       ? normalizeSettings(snap.settings as Partial<PlayerSettings>)
       : (prev?.settings ?? { ...DEFAULT_SETTINGS }),
   };
+}
+
+/** Estado local dos desafios a partir da visão do servidor. */
+export function challengesFromSnapshot(view: ChallengesSnapshot): LocalProgress["challenges"] {
+  const progress: Record<string, number> = {};
+  for (const c of view.challenges) {
+    if (!c.owned && c.progress > 0) progress[c.aircraftId] = c.progress;
+  }
+  return { active: view.active, progress, starterLocked: !view.starterSwappable };
 }
 
 export function hasServerSettings(snap: ApiSnapshot): boolean {
@@ -442,16 +464,35 @@ export async function grantMatchReward(
   eventBoost?: { eventIds: string[] } & EventMultipliers;
   /** Bônus da primeira vitória do dia (já incluído em `wallet`). */
   firstWin?: { credits: number; xp: number };
+  /** Desafio de aeronave que andou nesta partida. */
+  challenge?: ChallengeMatchResult;
 }> {
   return req("/rewards/grant", { method: "POST", body: JSON.stringify(body) }, token);
 }
 
-export async function purchaseAircraftApi(
+export async function fetchChallenges(token: string): Promise<ChallengesSnapshot> {
+  return req("/hangar/challenges", {}, token);
+}
+
+/** Marca o desafio que avança nas próximas partidas. */
+export async function setActiveChallengeApi(
   token: string,
   aircraftId: FleetAircraftId,
-): Promise<{ ok: boolean; cost: number; wallet: { credits: number } }> {
+): Promise<ChallengesSnapshot> {
   return req(
-    "/hangar/purchase",
+    "/hangar/challenge",
+    { method: "POST", body: JSON.stringify({ aircraftId }) },
+    token,
+  );
+}
+
+/** Troca o caça inicial (F-22 ↔ F-15) antes da primeira partida. */
+export async function chooseStarterApi(
+  token: string,
+  aircraftId: FleetAircraftId,
+): Promise<ChallengesSnapshot & { removed: FleetAircraftId | null }> {
+  return req(
+    "/hangar/starter",
     { method: "POST", body: JSON.stringify({ aircraftId }) },
     token,
   );

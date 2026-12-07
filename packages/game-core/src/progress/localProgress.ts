@@ -4,6 +4,7 @@ import { jetEmblemById, jetEffectById } from "./cosmetics";
 import {
   F15_UNLOCK_COST,
   FLEET,
+  fleetById,
   fleetEntry,
   normalizeOwnedAircraft,
   normalizeSelectedAircraft,
@@ -48,6 +49,31 @@ export interface LocalProgress {
   credits: number;
   xp: number;
   settings: PlayerSettings;
+  /** Desafios de aeronave (cópia do servidor; offline, a fonte é local). */
+  challenges: LocalChallenges;
+}
+
+/** Mesmo formato de PlayerChallengeState (@afd/economy), sem depender dele. */
+export interface LocalChallenges {
+  active: string | null;
+  progress: Record<string, number>;
+  starterLocked: boolean;
+}
+
+export function normalizeLocalChallenges(raw: unknown): LocalChallenges {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const progress: Record<string, number> = {};
+  if (r.progress && typeof r.progress === "object") {
+    for (const [id, v] of Object.entries(r.progress as Record<string, unknown>)) {
+      const n = Math.floor(Number(v));
+      if (fleetById(id) && Number.isFinite(n) && n > 0) progress[id] = n;
+    }
+  }
+  return {
+    active: typeof r.active === "string" && fleetById(r.active) ? r.active : null,
+    progress,
+    starterLocked: r.starterLocked === true,
+  };
 }
 
 const KEY = "afd_progress_v1";
@@ -69,6 +95,7 @@ export const DEFAULT_PROGRESS: LocalProgress = {
   credits: 500,
   xp: 0,
   settings: { ...DEFAULT_SETTINGS },
+  challenges: { active: null, progress: {}, starterLocked: false },
 };
 
 export function loadProgress(): LocalProgress {
@@ -103,6 +130,7 @@ export function loadProgress(): LocalProgress {
       credits: Math.max(0, Math.floor(parsed.credits ?? DEFAULT_PROGRESS.credits)),
       xp: Math.max(0, Math.floor(parsed.xp ?? 0)),
       settings: normalizeSettings(parsed.settings),
+      challenges: normalizeLocalChallenges(parsed.challenges),
     };
   } catch {
     return structuredClone(DEFAULT_PROGRESS);
@@ -168,42 +196,6 @@ export function applyMissionReward(
   };
   saveProgress(next);
   return next;
-}
-
-export function tryUnlockAircraft(
-  progress: LocalProgress,
-  aircraft: Aircraft,
-): {
-  progress: LocalProgress;
-  ok: boolean;
-  reason?: string;
-} {
-  const entry = fleetEntry(aircraft);
-  if (entry.unlockCost <= 0) {
-    return { progress, ok: false, reason: "starter" };
-  }
-  if (progress.ownedAircraft.includes(aircraft)) {
-    return { progress, ok: false, reason: "already" };
-  }
-  if (progress.credits < entry.unlockCost) {
-    return { progress, ok: false, reason: "funds" };
-  }
-  const next: LocalProgress = {
-    ...progress,
-    credits: progress.credits - entry.unlockCost,
-    ownedAircraft: [...progress.ownedAircraft, aircraft],
-    aircraft,
-  };
-  saveProgress(next);
-  return { progress: next, ok: true };
-}
-
-export function tryUnlockF15(progress: LocalProgress): {
-  progress: LocalProgress;
-  ok: boolean;
-  reason?: string;
-} {
-  return tryUnlockAircraft(progress, Aircraft.F15_EAGLE);
 }
 
 export function updateSettings(

@@ -8,16 +8,16 @@ import {
 import { jetSkinById } from "./skins";
 import {
   DEFAULT_PROGRESS,
-  F15_UNLOCK_COST,
   applyMissionReward,
   currentLoadout,
   setAaWeapon,
   setAgWeapon,
   setAvatar,
   setSkin,
-  tryUnlockF15,
+  normalizeLocalChallenges,
   updateSettings,
 } from "./localProgress";
+import { normalizeOwnedAircraft, normalizeSelectedAircraft } from "./fleet";
 import { internalHeightForQuality, normalizeSettings } from "./settings";
 import {
   isWeaponCompatible,
@@ -82,25 +82,23 @@ describe("progress economy stub", () => {
     expect(p.xp).toBe(25);
   });
 
-  it("unlocks F-15 when funds allow", () => {
-    const rich = {
-      ...DEFAULT_PROGRESS,
-      credits: F15_UNLOCK_COST,
-      ownedAircraft: [Aircraft.F22_RAPTOR],
-    };
-    const { ok, progress } = tryUnlockF15(rich);
-    expect(ok).toBe(true);
-    expect(progress.ownedAircraft).toContain(Aircraft.F15_EAGLE);
-    expect(progress.credits).toBe(0);
+  it("keeps the F-15 starter without forcing the F-22 back", () => {
+    expect(normalizeOwnedAircraft([Aircraft.F15_EAGLE])).toEqual([Aircraft.F15_EAGLE]);
+    expect(normalizeOwnedAircraft([])).toEqual([Aircraft.F22_RAPTOR]);
+    expect(normalizeSelectedAircraft(Aircraft.F22_RAPTOR, [Aircraft.F15_EAGLE])).toBe(
+      Aircraft.F15_EAGLE,
+    );
   });
 
-  it("rejects F-15 unlock without funds", () => {
-    const { ok, reason } = tryUnlockF15({
-      ...DEFAULT_PROGRESS,
-      credits: 100,
+  it("sanitizes local aircraft challenges", () => {
+    expect(
+      normalizeLocalChallenges({ active: "gripen", progress: { f16: 2, bogus: 4, a10: -1 } }),
+    ).toEqual({ active: "gripen", progress: { f16: 2 }, starterLocked: false });
+    expect(normalizeLocalChallenges(null)).toEqual({
+      active: null,
+      progress: {},
+      starterLocked: false,
     });
-    expect(ok).toBe(false);
-    expect(reason).toBe("funds");
   });
 
   it("persists settings patch", () => {

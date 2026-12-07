@@ -13,6 +13,7 @@ import type {
   TelemetryCounters,
   WalletTransaction,
 } from "./schemas";
+import type { PlayerChallengeState } from "./challenges";
 import type { PlayerDailyState } from "./daily";
 import type { MailDef, PlayerMailState } from "./mail";
 import type { PlayerSettingsBlob } from "./settings";
@@ -44,6 +45,10 @@ export class EconomyStore {
   personalMail = new Map<string, MailDef[]>();
   /** playerId → maior nível de CheckPoint liberado (ver checkpointUnlocked). */
   cpUnlocked = new Map<string, number>();
+  /** playerId → desafios de aeronave (challenges.ts) */
+  challenges = new Map<string, PlayerChallengeState>();
+  /** playerId → caças tirados do hangar ainda não apagados no banco (troca do inicial). */
+  removedAircraft = new Map<string, Set<AircraftId>>();
   /** playerId → login diário, primeira vitória e trocas de missão (daily.ts) */
   daily = new Map<string, PlayerDailyState>();
   /** ids de cartas pessoais criadas nesta instância e ainda não gravadas. */

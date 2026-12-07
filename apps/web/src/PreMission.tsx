@@ -27,6 +27,7 @@ import {
 } from "@afd/game-core";
 import { Aircraft, PlayMode } from "@afd/shared-types";
 import type { HubId } from "./HubNav";
+import { hangarChallenges } from "./aircraftChallenges";
 import { MenuTop } from "./MenuTop";
 
 export interface MissionLaunch {
@@ -182,16 +183,17 @@ export function PreMission({
     return `Canhão: ${sortieGun.label} · ${gunAmmoName(sortieGun, ammo)} · ${sortieGunMount.rounds} tiros`;
   })();
 
-  /** Dock compacto: owned + 1 teaser locked (ensaio tinha 2 cards, não a frota inteira). */
+  /** Desafio de aeronave em vigor (o teaser do dock mostra o progresso dele). */
+  const challenges = hangarChallenges(progress);
+
+  /** Dock compacto: owned + o caça do desafio ativo (não a frota inteira). */
   const dockFleet = (() => {
     const owned = FLEET.filter((e) =>
       progress.ownedAircraft.includes(e.aircraft),
     );
-    const teaser =
-      FLEET.find(
-        (e) =>
-          !progress.ownedAircraft.includes(e.aircraft) && e.unlockCost > 0,
-      ) ?? null;
+    const teaser = challenges.active
+      ? (FLEET.find((e) => e.id === challenges.active) ?? null)
+      : null;
     return teaser ? [...owned, teaser] : owned;
   })();
 
@@ -394,7 +396,11 @@ export function PreMission({
                   className={`pdock-jet${active ? " is-on" : ""}${owned ? "" : " is-locked"}`}
                   disabled={!owned}
                   data-sfx={owned ? "select" : "deny"}
-                  title={owned ? entry.tierLabel : `Desbloqueie por ${entry.unlockCost.toLocaleString("pt-BR")} CR`}
+                  title={
+                    owned
+                      ? entry.tierLabel
+                      : `Desafio: ${challenges.byId.get(entry.id)?.title ?? "voe para liberar"}`
+                  }
                   onClick={() =>
                     owned &&
                     onProgress({ ...progress, aircraft: entry.aircraft })
@@ -412,8 +418,8 @@ export function PreMission({
                       ) : (
                         <>
                           <LockGlyph />
-                          <img className="pdock-jet__cr" src="/ui/currency/icon_cr.png" alt="" />
-                          {entry.unlockCost.toLocaleString("pt-BR")}
+                          Desafio {challenges.byId.get(entry.id)?.progress ?? 0}/
+                          {challenges.byId.get(entry.id)?.target ?? 0}
                         </>
                       )}
                     </span>

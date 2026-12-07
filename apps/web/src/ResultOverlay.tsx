@@ -1,9 +1,13 @@
 import type { MissionRewardDto } from "@afd/shared-types";
+import { challengeFor, type ChallengeMatchResult } from "@afd/economy";
+import { aircraftFromId, aircraftLabel } from "@afd/game-core";
 import { HubFx } from "./HubFx";
 import { MenuTop } from "./MenuTop";
 
 interface Props {
   reward: MissionRewardDto;
+  /** Desafio de aeronave que andou nesta partida (null = nenhum). */
+  challenge?: ChallengeMatchResult | null;
   credits?: number;
   dashiCoins?: number;
   /** When set (cleared checkpoint with a following level), shows "Próximo nível". */
@@ -15,8 +19,43 @@ interface Props {
   onModes?: () => void;
 }
 
+/** Linha do desafio: caça, objetivo e o contador antes → depois. */
+function ChallengeLine({ result }: { result: ChallengeMatchResult }) {
+  const plane = aircraftFromId(result.aircraftId);
+  const name = plane != null ? aircraftLabel(plane) : result.aircraftId.toUpperCase();
+  const def = challengeFor(result.aircraftId);
+  const pct = Math.min(100, (result.after / Math.max(1, result.target)) * 100);
+  const from = Math.min(100, (result.before / Math.max(1, result.target)) * 100);
+  return (
+    <article
+      className={`aar-challenge${result.unlocked ? " is-unlocked" : ""}`}
+      aria-label={`Desafio ${name}`}
+    >
+      <p className="aar-challenge__kicker">
+        {result.unlocked ? "Caça liberado" : "Desafio de aeronave"}
+      </p>
+      <div className="aar-challenge__row">
+        <strong className="aar-challenge__name">{name}</strong>
+        <span className="aar-challenge__count">
+          {result.before} → <b>{result.after}</b> / {result.target} {result.unit}
+        </span>
+      </div>
+      <div className="aar-challenge__bar" aria-hidden>
+        <span className="aar-challenge__from" style={{ width: `${from}%` }} />
+        <span className="aar-challenge__fill" style={{ width: `${pct}%` }} />
+      </div>
+      <p className="aar-challenge__note">
+        {result.unlocked
+          ? "Já está no hangar, com o emblema de conquista."
+          : (def?.title ?? "Continue voando")}
+      </p>
+    </article>
+  );
+}
+
 export function ResultOverlay({
   reward,
+  challenge = null,
   credits = 0,
   dashiCoins = 0,
   nextLevel = null,
@@ -60,6 +99,7 @@ export function ResultOverlay({
               +{reward.creditsPreview} CR · +{reward.xpPreview} XP
             </span>
           </div>
+          {challenge ? <ChallengeLine result={challenge} /> : null}
         </section>
 
         <section className="aar-stats" aria-label="Recompensas">

@@ -39,7 +39,9 @@ import {
   type FlightSceneHandle,
   type JetPose,
 } from "@afd/game-render";
+import type { ChallengeMatchResult } from "@afd/economy";
 import { grantMatchReward } from "./api/economyClient";
+import { applyLocalChallenge, withServerChallenge } from "./aircraftChallenges";
 import { gameAudio, hearFromJet } from "./audio/GameAudio";
 import { BriefingCard } from "./BriefingCard";
 import { briefFor } from "./briefing";
@@ -123,6 +125,8 @@ export function Gameplay({
     import("@afd/game-core").DayPhase
   >("morning");
   const [reward, setReward] = useState<MissionRewardDto | null>(null);
+  /** Desafio de aeronave que andou na partida (null = nada andou ainda). */
+  const [challenge, setChallenge] = useState<ChallengeMatchResult | null>(null);
   const endedRef = useRef(false);
   const progressRef = useRef(progress);
   progressRef.current = progress;
@@ -140,6 +144,7 @@ export function Gameplay({
     if (!canvas) return;
     endedRef.current = false;
     setReward(null);
+    setChallenge(null);
 
     gameAudio.bindUnlockGestures();
     gameAudio.applyPlayerSettings(progressRef.current.settings);
@@ -223,14 +228,18 @@ export function Gameplay({
             ...(opts.timeLeftSec != null ? { timeLeftSec: opts.timeLeftSec } : {}),
             ...(opts.kills != null ? { kills: opts.kills } : {}),
           });
-          next = {
-            ...next,
-            credits: res.wallet.credits,
-            // XP da partida + bônus da 1ª vitória do dia (os créditos já vêm no saldo).
-            xp: next.xp + res.xp + (res.firstWin?.xp ?? 0),
-            // Logado, o servidor decide os níveis do CheckPoint.
-            ...(res.unlocks ? { cpUnlocked: res.unlocks.checkpoint } : {}),
-          };
+          next = withServerChallenge(
+            {
+              ...next,
+              credits: res.wallet.credits,
+              // XP da partida + bônus da 1ª vitória do dia (os créditos já vêm no saldo).
+              xp: next.xp + res.xp + (res.firstWin?.xp ?? 0),
+              // Logado, o servidor decide os níveis do CheckPoint.
+              ...(res.unlocks ? { cpUnlocked: res.unlocks.checkpoint } : {}),
+            },
+            res.idempotent ? undefined : res.challenge,
+          );
+          if (res.challenge && !res.idempotent) setChallenge(res.challenge);
           onProgressRef.current(next);
           return;
         } catch {
@@ -243,6 +252,13 @@ export function Gameplay({
         rewardDto.creditsPreview,
         rewardDto.xpPreview,
       );
+      // Offline: a mesma regra de desafio roda no aparelho.
+      const local = applyLocalChallenge(next, {
+        mode: opts.mode,
+        ...(opts.kills != null ? { kills: opts.kills } : {}),
+      });
+      next = local.progress;
+      if (local.result) setChallenge(local.result);
       onProgressRef.current(next);
     };
 
@@ -589,6 +605,7 @@ export function Gameplay({
       {reward ? (
         <ResultOverlay
           reward={reward}
+          challenge={challenge}
           credits={progress.credits}
           nextLevel={
             reward.won &&

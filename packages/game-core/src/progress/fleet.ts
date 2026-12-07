@@ -321,11 +321,17 @@ export function isKnownAircraft(value: unknown): value is Aircraft {
   return typeof value === "number" && KNOWN.has(value);
 }
 
+/**
+ * Lista de caças do jogador sem repetidos. Sempre há um caça inicial: o F-22
+ * ou o F-15 (quem escolheu o F-15 não ganha o F-22 de volta).
+ */
 export function normalizeOwnedAircraft(raw: unknown): Aircraft[] {
   const list = Array.isArray(raw)
-    ? raw.filter(isKnownAircraft)
+    ? [...new Set(raw.filter(isKnownAircraft))]
     : [Aircraft.F22_RAPTOR];
-  if (!list.includes(Aircraft.F22_RAPTOR)) list.unshift(Aircraft.F22_RAPTOR);
+  if (!list.includes(Aircraft.F22_RAPTOR) && !list.includes(Aircraft.F15_EAGLE)) {
+    list.unshift(Aircraft.F22_RAPTOR);
+  }
   return list;
 }
 
@@ -334,5 +340,5 @@ export function normalizeSelectedAircraft(
   owned: Aircraft[],
 ): Aircraft {
   if (isKnownAircraft(selected) && owned.includes(selected)) return selected;
-  return Aircraft.F22_RAPTOR;
+  return owned[0] ?? Aircraft.F22_RAPTOR;
 }

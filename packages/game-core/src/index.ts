@@ -225,8 +225,7 @@ export {
   unlockAttack,
   unlockTargetPractice,
   applyMissionReward,
-  tryUnlockF15,
-  tryUnlockAircraft,
+  normalizeLocalChallenges,
   updateSettings,
   setAvatar,
   setSkin,
@@ -240,6 +239,7 @@ export {
   F15_UNLOCK_COST,
   FLEET,
   fleetEntry,
+  type LocalChallenges,
   type LocalProgress,
 } from "./progress/localProgress";
 export {
