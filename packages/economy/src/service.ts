@@ -944,10 +944,11 @@ export class EconomyService {
     return result;
   }
 
+  /** Cosméticos da loja, sempre em Dashi Coin. */
   listShop() {
     return ITEM_CATALOG.map((item) => ({
       ...item,
-      costCredits: this.flags.prices[item.id] ?? item.costCredits,
+      costDashiCoins: this.flags.prices[item.id] ?? item.costDashiCoins,
     }));
   }
 
@@ -962,12 +963,12 @@ export class EconomyService {
     if (inv.some((i) => i.itemId === itemId)) {
       throw new EconomyError("already_owned", 409);
     }
-    const cost = this.flags.prices[itemId] ?? item.costCredits;
+    const cost = this.flags.prices[itemId] ?? item.costDashiCoins;
     const refId = `buy_item_${itemId}_${playerId}`;
     try {
-      this.store.appendTx(playerId, -cost, "shop_purchase", refId);
+      this.store.appendTx(playerId, 0, "shop_purchase", refId, -cost);
     } catch {
-      throw new EconomyError("insufficient_credits", 402);
+      throw new EconomyError("insufficient_dc", 402);
     }
     inv.push({
       playerId,

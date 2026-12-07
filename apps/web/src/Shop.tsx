@@ -360,7 +360,7 @@ export function Shop({
   const premiumItems: PremiumItem[] = premium ?? [];
   const passOffers: PassOffer[] = passes ?? [];
 
-  const featured = [...shopItems].sort((a, b) => b.costCredits - a.costCredits)[0] ?? null;
+  const featured = [...shopItems].sort((a, b) => b.costDashiCoins - a.costDashiCoins)[0] ?? null;
   const listed = shopItems.filter(
     (i) => i.id !== featured?.id && (filter === "all" || i.kind === filter),
   );
@@ -398,7 +398,7 @@ export function Shop({
         setToast(done(pending.deal.name));
       } else if (pending.kind === "item") {
         const res = await purchaseItemApi(apiToken, pending.item.id);
-        onProgress({ ...progress, credits: res.wallet.credits });
+        onDashiCoins(res.wallet.dashiCoins);
         setToast(done(pending.item.name));
       } else if (pending.kind === "premium") {
         const res = await purchasePremiumApi(apiToken, pending.item.id);
@@ -434,8 +434,8 @@ export function Shop({
               ? pending.deal.name
               : pending.item.name;
       const meter =
-        f.code === "insufficient_credits" && pending.kind === "item"
-          ? { have: progress.credits, need: pending.item.costCredits, unit: "CR" }
+        f.code === "insufficient_dc" && pending.kind === "item"
+          ? { have: dashiCoins, need: pending.item.costDashiCoins, unit: "DC" }
           : f.code === "insufficient_dc" && pending.kind === "premium"
             ? { have: dashiCoins, need: pending.item.costDashiCoins, unit: "DC" }
             : f.code === "insufficient_dc" && pending.kind === "pass"
@@ -454,8 +454,8 @@ export function Shop({
         detail: f.detail,
         meter,
         action:
-          f.code === "insufficient_credits"
-            ? { label: "Ganhar créditos", onClick: () => { setToastState(null); setPending(null); onNavigate("career"); } }
+          f.code === "insufficient_dc"
+            ? { label: "Comprar Dashi Coins", onClick: () => { setToastState(null); setPending(null); setTab("premium"); } }
             : undefined,
       });
     } finally {
@@ -465,7 +465,7 @@ export function Shop({
 
   const TABS: { id: Tab; label: string }[] = [
     { id: "offers", label: "Ofertas do dia" },
-    { id: "credits", label: "Créditos" },
+    { id: "credits", label: "Cosméticos" },
     { id: "premium", label: "Dashi Coins" },
     { id: "pass", label: "Passe" },
   ];
@@ -548,18 +548,18 @@ export function Shop({
             ) : null}
           </div>
 
-          {/* ============================ CRÉDITOS ============================ */}
+          {/* ========================== COSMÉTICOS (DC) ========================== */}
           <div className={`hub-panel${tab === "credits" ? " is-on" : ""}`} hidden={tab !== "credits"}>
             {tab === "credits" && !catalogReady ? catalogGate : tab === "credits" ? (
               <div className="car-main">
                 <SectionHead
-                  kicker="Loja · Créditos"
+                  kicker="Loja · Cosméticos"
                   title="Arsenal visual"
                   aside={
                     <>
                       <span className="shp-wallet">
-                        <Cur c="cr" />
-                        <strong>{fmt(progress.credits)}</strong>
+                        <Cur c="dc" />
+                        <strong>{fmt(dashiCoins)}</strong>
                         <small>disponíveis</small>
                       </span>
                     </>
@@ -580,8 +580,8 @@ export function Shop({
                       </p>
                       <div className="shp-feature__row">
                         <span className="shp-feature__price">
-                          <Cur c="cr" />
-                          {fmt(featured.costCredits)}
+                          <Cur c="dc" />
+                          {fmt(featured.costDashiCoins)}
                         </span>
                         <button
                           type="button"
@@ -633,9 +633,9 @@ export function Shop({
                         name={item.name}
                         kind={item.kind}
                         rarity={item.rarity}
-                        price={item.costCredits}
-                        currency="cr"
-                        balance={progress.credits}
+                        price={item.costDashiCoins}
+                        currency="dc"
+                        balance={dashiCoins}
                         delay={Math.min(i, 10) * 40}
                         onBuy={() => ask({ kind: "item", item })}
                       />
@@ -891,13 +891,13 @@ export function Shop({
                   <div>
                     <dt>Preço</dt>
                     <dd>
-                      <Cur c="cr" /> {fmt(pending.item.costCredits)}
+                      <Cur c="dc" /> {fmt(pending.item.costDashiCoins)}
                     </dd>
                   </div>
                   <div>
                     <dt>Saldo após</dt>
-                    <dd className={progress.credits < pending.item.costCredits ? "is-neg" : ""}>
-                      <Cur c="cr" /> {fmt(progress.credits - pending.item.costCredits)}
+                    <dd className={dashiCoins < pending.item.costDashiCoins ? "is-neg" : ""}>
+                      <Cur c="dc" /> {fmt(dashiCoins - pending.item.costDashiCoins)}
                     </dd>
                   </div>
                 </>

@@ -20,6 +20,7 @@ export const FEATURED_DISCOUNT = 35;
 export const MIN_DISCOUNT = 5;
 export const MAX_DISCOUNT = 80;
 
+/** "cr" só existe em ofertas antigas; a vitrine nova sai sempre em "dc". */
 export type ShopCurrency = "cr" | "dc";
 
 /** Item que pode aparecer na vitrine (cosmético de créditos ou premium). */
@@ -63,16 +64,17 @@ export function premiumItemKind(id: string): string {
   return "skin";
 }
 
-/** Tudo o que pode ir para a vitrine, com o preço cheio (créditos já com os `prices` dos flags). */
+/** Tudo o que pode ir para a vitrine, com o preço cheio em Dashi Coin. */
 export function rotationItems(prices: Record<string, number> = {}): RotationItem[] {
   return [
+    // Economia ideal: tudo em Dashi Coin (`prices` são preços de DC do painel).
     ...ITEM_CATALOG.map((i) => ({
       id: i.id,
       name: i.name,
       kind: i.kind,
       rarity: i.rarity,
-      currency: "cr" as const,
-      basePrice: prices[i.id] ?? i.costCredits,
+      currency: "dc" as const,
+      basePrice: prices[i.id] ?? i.costDashiCoins,
     })),
     ...PREMIUM_CATALOG.map((i) => ({
       id: i.id,

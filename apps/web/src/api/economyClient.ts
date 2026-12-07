@@ -64,7 +64,8 @@ export interface ShopItem {
   name: string;
   kind: string;
   rarity: string;
-  costCredits: number;
+  /** Preço em Dashi Coins: a loja só vende em DC (economia ideal §8). */
+  costDashiCoins: number;
 }
 
 export interface DcPack {
@@ -513,7 +514,7 @@ export async function fetchShop(token?: string | null): Promise<ShopItem[]> {
 export async function purchaseItemApi(
   token: string,
   itemId: string,
-): Promise<{ ok: boolean; cost: number; wallet: { credits: number } }> {
+): Promise<{ ok: boolean; cost: number; wallet: { credits: number; dashiCoins: number } }> {
   return req(
     "/shop/purchase",
     { method: "POST", body: JSON.stringify({ itemId }) },

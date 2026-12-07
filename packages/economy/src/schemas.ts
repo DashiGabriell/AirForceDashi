@@ -76,8 +76,9 @@ export interface ItemCatalogEntry {
   name: string;
   kind: ItemKind;
   rarity: ItemRarity;
+  /** @deprecated preço antigo em créditos (a loja vende só em Dashi Coin). */
   costCredits: number;
-  costDashiCoins?: number;
+  costDashiCoins: number;
   combatEffect: false;
 }
 

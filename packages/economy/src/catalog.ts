@@ -36,20 +36,23 @@ export function isAircraftId(value: unknown): value is AircraftId {
   );
 }
 
-/** 12 Credits cosmetics — Common/Rare only (M5 Fase 4). */
+/**
+ * Cosméticos comuns/raros da loja. Economia ideal (§11): a loja vende só em
+ * Dashi Coin; `costCredits` é o preço antigo, mantido só para histórico.
+ */
 export const ITEM_CATALOG: ItemCatalogEntry[] = [
-  { id: "emb_star", name: "Emblema Estrela", kind: "emblem", rarity: "common", costCredits: 500, combatEffect: false },
-  { id: "emb_lake", name: "Emblema Lago", kind: "emblem", rarity: "common", costCredits: 750, combatEffect: false },
-  { id: "emb_wing", name: "Emblema Asa", kind: "emblem", rarity: "rare", costCredits: 2000, combatEffect: false },
-  { id: "paint_grey", name: "Pintura Cinza", kind: "skin", rarity: "common", costCredits: 1000, combatEffect: false },
-  { id: "paint_dusk", name: "Pintura Entardecer", kind: "skin", rarity: "common", costCredits: 1500, combatEffect: false },
-  { id: "paint_camo", name: "Camuflagem Vale", kind: "skin", rarity: "rare", costCredits: 3500, combatEffect: false },
-  { id: "paint_stripe", name: "Faixa SP", kind: "skin", rarity: "rare", costCredits: 4000, combatEffect: false },
-  { id: "decal_num", name: "Decalque Número", kind: "decal", rarity: "common", costCredits: 600, combatEffect: false },
-  { id: "decal_kill", name: "Decalque Marcas", kind: "decal", rarity: "rare", costCredits: 2500, combatEffect: false },
-  { id: "frame_steel", name: "Moldura Aço", kind: "frame", rarity: "common", costCredits: 1200, combatEffect: false },
-  { id: "frame_red", name: "Moldura Vermelha", kind: "frame", rarity: "rare", costCredits: 2000, combatEffect: false },
-  { id: "pack_starter_look", name: "Pacote Visual Básico", kind: "skin", rarity: "rare", costCredits: 5000, combatEffect: false },
+  { id: "emb_star", name: "Emblema Estrela", kind: "emblem", rarity: "common", costCredits: 500, costDashiCoins: 50, combatEffect: false },
+  { id: "emb_lake", name: "Emblema Lago", kind: "emblem", rarity: "common", costCredits: 750, costDashiCoins: 60, combatEffect: false },
+  { id: "emb_wing", name: "Emblema Asa", kind: "emblem", rarity: "rare", costCredits: 2000, costDashiCoins: 150, combatEffect: false },
+  { id: "paint_grey", name: "Pintura Cinza", kind: "skin", rarity: "common", costCredits: 1000, costDashiCoins: 80, combatEffect: false },
+  { id: "paint_dusk", name: "Pintura Entardecer", kind: "skin", rarity: "common", costCredits: 1500, costDashiCoins: 100, combatEffect: false },
+  { id: "paint_camo", name: "Camuflagem Vale", kind: "skin", rarity: "rare", costCredits: 3500, costDashiCoins: 250, combatEffect: false },
+  { id: "paint_stripe", name: "Faixa SP", kind: "skin", rarity: "rare", costCredits: 4000, costDashiCoins: 280, combatEffect: false },
+  { id: "decal_num", name: "Decalque Número", kind: "decal", rarity: "common", costCredits: 600, costDashiCoins: 50, combatEffect: false },
+  { id: "decal_kill", name: "Decalque Marcas", kind: "decal", rarity: "rare", costCredits: 2500, costDashiCoins: 180, combatEffect: false },
+  { id: "frame_steel", name: "Moldura Aço", kind: "frame", rarity: "common", costCredits: 1200, costDashiCoins: 90, combatEffect: false },
+  { id: "frame_red", name: "Moldura Vermelha", kind: "frame", rarity: "rare", costCredits: 2000, costDashiCoins: 150, combatEffect: false },
+  { id: "pack_starter_look", name: "Pacote Visual Básico", kind: "skin", rarity: "rare", costCredits: 5000, costDashiCoins: 350, combatEffect: false },
 ];
 
 /**

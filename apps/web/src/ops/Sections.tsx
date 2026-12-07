@@ -852,13 +852,16 @@ function OfferEditor({ ctx, row, onClose }: { ctx: Ctx; row: Row | null; onClose
         </Field>
         <Field label="Item" bad={bad("item_id")}>
           <select className="ops-input" value={String(d.item_id)} onChange={(e) => set({ item_id: e.target.value })}>
-            <optgroup label="Créditos">
-              {items.filter((i) => i.currency === "cr").map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.name} · {fmt(i.basePrice)} CR
-                </option>
-              ))}
-            </optgroup>
+            {/* A loja só vende em DC; o grupo de créditos só aparece se sobrar oferta antiga. */}
+            {items.some((i) => i.currency === "cr") ? (
+              <optgroup label="Créditos (legado)">
+                {items.filter((i) => i.currency === "cr").map((i) => (
+                  <option key={i.id} value={i.id}>
+                    {i.name} · {fmt(i.basePrice)} CR
+                  </option>
+                ))}
+              </optgroup>
+            ) : null}
             <optgroup label="Dashi Coins">
               {items.filter((i) => i.currency === "dc").map((i) => (
                 <option key={i.id} value={i.id}>

@@ -343,11 +343,17 @@ describe("EconomyService", () => {
   it("shop sells only non-combat cosmetics", () => {
     const eco = new EconomyService();
     const g = eco.authGuest();
-    eco.store.appendTx(g.playerId, 20000, "test_fund", "fund2");
     expect(ITEM_CATALOG.every((i) => i.combatEffect === false)).toBe(true);
     const item = ITEM_CATALOG[0]!;
+    // Créditos não compram mais nada na loja: só Dashi Coin.
+    eco.store.appendTx(g.playerId, 20000, "test_fund", "fund2");
+    expect(() => eco.purchaseItem(g.playerId, item.id)).toThrow("insufficient_dc");
+    eco.store.appendTx(g.playerId, 0, "test_fund", "fund_dc", 1000);
     const buy = eco.purchaseItem(g.playerId, item.id);
     expect(buy.ok).toBe(true);
+    expect(buy.cost).toBe(item.costDashiCoins);
+    expect(buy.wallet.dashiCoins).toBe(1000 - item.costDashiCoins);
+    expect(eco.listShop().every((i) => i.costDashiCoins > 0)).toBe(true);
     const inv = eco.equipItem(g.playerId, item.id);
     expect(inv.find((i) => i.itemId === item.id)?.equipped).toBe(true);
   });
@@ -361,10 +367,13 @@ describe("EconomyService", () => {
       won: true,
     });
     eco.store.appendTx(g.playerId, 5000, "fund", "f");
+    eco.store.appendTx(g.playerId, -100, "spend", "s");
+    eco.store.appendTx(g.playerId, 0, "fund_dc", "fd", 100);
     eco.purchaseItem(g.playerId, "emb_star");
     const tel = eco.telemetrySummary();
     expect(tel.creditsEarned).toBeGreaterThan(0);
     expect(tel.creditsSpent).toBeGreaterThan(0);
+    expect(tel.purchases).toBeGreaterThan(0);
     expect(tel.avgWallet).toBeGreaterThan(0);
   });
 

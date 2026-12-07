@@ -86,12 +86,16 @@ describe("sanitizeShopOffers", () => {
 describe("purchaseRotationOffer", () => {
   it("charges the showcase price once and marks the item as owned", () => {
     const { eco, playerId } = setup();
-    const offer = eco.listShopRotation(playerId).offers.find((o) => o.currency === "cr")!;
-    eco.store.appendTx(playerId, 100_000, "test", "seed");
-    const before = eco.store.getWallet(playerId)!.credits;
+    const offer = eco.listShopRotation(playerId).offers[0]!;
+    eco.store.appendTx(playerId, 0, "test", "seed", 5_000);
+    const before = eco.store.getWallet(playerId)!;
+    const credits = before.credits;
+    const dc = before.dashiCoins;
     const res = eco.purchaseRotationOffer(playerId, offer.offerId);
     expect(res.price).toBe(offer.price);
-    expect(res.wallet.credits).toBe(before - offer.price);
+    // Loja só em Dashi Coin: o saldo de créditos não muda.
+    expect(res.wallet.dashiCoins).toBe(dc - offer.price);
+    expect(res.wallet.credits).toBe(credits);
     expect(res.offers.find((o) => o.offerId === offer.offerId)!.owned).toBe(true);
     expect(eco.store.inventory.get(playerId)!.some((i) => i.itemId === offer.itemId)).toBe(true);
     expect(() => eco.purchaseRotationOffer(playerId, offer.offerId)).toThrow("already_owned");
@@ -108,6 +112,14 @@ describe("purchaseRotationOffer", () => {
     const res = eco.purchaseRotationOffer(playerId, "s1");
     expect(res.currency).toBe("dc");
     expect(res.wallet.dashiCoins).toBe(500 - res.price);
+  });
+
+  it("never sells in credits: every showcase offer is in Dashi Coins", () => {
+    const { eco, playerId, advance } = setup();
+    for (let d = 0; d < 14; d++) {
+      expect(eco.listShopRotation(playerId).offers.every((o) => o.currency === "dc")).toBe(true);
+      advance(DAY);
+    }
   });
 
   it("refuses an offer that is no longer in the showcase", () => {
