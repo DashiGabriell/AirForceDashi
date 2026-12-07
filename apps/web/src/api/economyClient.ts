@@ -66,6 +66,8 @@ export interface ShopItem {
   rarity: string;
   /** Preço em Dashi Coins: a loja só vende em DC (economia ideal §8). */
   costDashiCoins: number;
+  /** Já está no inventário do jogador (só com token). */
+  owned?: boolean;
 }
 
 export interface DcPack {

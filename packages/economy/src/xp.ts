@@ -66,3 +66,13 @@ export function xpProgress(xp: number): { level: number; rank: string; into: num
   }
   return { level, rank: rankFromLevel(level), into: rem, need };
 }
+
+/**
+ * Fim dos créditos (economia ideal, Fase 5): o saldo antigo vira XP de
+ * carreira na taxa 1 crédito = 1 XP, uma vez por jogador, e quem tinha saldo
+ * ganha o emblema e a medalha "Pioneiro". O XP convertido vai só para a
+ * carreira (não enche o passe da temporada).
+ */
+export const CREDITS_TO_XP_RATE = 1;
+export const PIONEER_ITEM_ID = "emb_pioneer";
+export const PIONEER_MEDAL_ID = "pioneer";

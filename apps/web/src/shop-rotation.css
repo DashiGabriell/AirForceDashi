@@ -78,29 +78,29 @@
   font-size: 1.7rem;
 }
 
-/* Já possuído */
-.shp-deal.is-owned {
+/* Já possuído (vitrine do dia e catálogo) */
+.shp-item.is-owned {
   opacity: 0.55;
 }
 
-.shp-deal.is-owned:hover {
+.shp-item.is-owned:hover {
   transform: none;
   box-shadow: none;
 }
 
-.shp-deal.is-owned .shp-item__buy {
+.shp-item.is-owned .shp-item__buy {
   cursor: default;
 }
 
-.shp-deal.is-owned .shp-item__buy:hover {
+.shp-item.is-owned .shp-item__buy:hover {
   background: rgba(0, 0, 0, 0.3);
 }
 
-.shp-deal.is-owned .shp-item__cta {
+.shp-item.is-owned .shp-item__cta {
   color: var(--c-ok, #7dffa0);
 }
 
-.shp-deal.is-owned .shp-item__cta::after {
+.shp-item.is-owned .shp-item__cta::after {
   content: " ✓";
   color: var(--c-ok, #7dffa0);
 }

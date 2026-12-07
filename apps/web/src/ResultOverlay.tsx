@@ -83,7 +83,6 @@ export function ResultOverlay({
         mode="hub"
         kicker="AFTER ACTION"
         title="Resultado"
-        credits={credits}
         dashiCoins={dashiCoins}
         backLabel="← HUD"
         onBack={onRetry}

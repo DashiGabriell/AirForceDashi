@@ -235,7 +235,6 @@ export function PreMission({
         mode="hub"
         kicker="MULTI"
         title="Pré-partida"
-        credits={credits ?? progress.credits}
         dashiCoins={dashiCoins}
         callsign={progress.callsign}
         rank={rank}

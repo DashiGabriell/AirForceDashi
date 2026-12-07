@@ -180,9 +180,9 @@ export const MEDAL_CATALOG: MedalDef[] = [
     description: "Alcance Mastery nível 5 em qualquer aeronave",
   },
   {
-    id: "credits_5k",
-    name: "Tesouro de Lago",
-    description: "Acumule 5.000 Credits na carteira",
+    id: "pioneer",
+    name: "Pioneiro",
+    description: "Voou antes da nova economia: seus créditos viraram XP",
   },
 ];
 

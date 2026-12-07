@@ -235,7 +235,6 @@ function masteryProgress(xp: number, level: number) {
 }
 
 function rewardIcon(kind: string): string {
-  if (kind === "credits") return "";
   if (kind === "title") return ICO.star;
   return ICO.emblem;
 }
@@ -329,9 +328,7 @@ function MasteryTab({
             >
               <span className="hg-track__lv">{lv}</span>
               <span className="hg-track__gem">
-                {r?.kind === "credits" ? (
-                  <img src="/ui/currency/icon_cr.png" alt="" />
-                ) : r ? (
+                {r ? (
                   <Ico d={rewardIcon(r.kind)} />
                 ) : (
                   <Ico d={ICO.check} />
@@ -666,7 +663,6 @@ export function Hangar({
         mode="hub"
         kicker="ARMORY"
         title="Hangar"
-        credits={progress.credits}
         dashiCoins={dashiCoins}
         {...(backToRoom
           ? { backLabel: "← Sala", onBack: () => onNavigate("lobby") }

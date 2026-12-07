@@ -15,9 +15,43 @@ describe("EconomyService", () => {
   it("creates guest with starter F-22 and wallet", () => {
     const eco = new EconomyService();
     const g = eco.authGuest("TEST-1");
-    expect(g.wallet.credits).toBe(500);
+    expect(g.wallet.credits).toBe(0); // sem crédito: conta nova começa zerada
     const snap = eco.getSnapshot(g.playerId);
     expect(snap.aircraft.some((a) => a.aircraftId === "f22")).toBe(true);
+  });
+
+  it("turns old credits into career XP once, with the Pioneer emblem, medal and a letter", () => {
+    const eco = new EconomyService();
+    const g = eco.authGuest("VET-1");
+    eco.store.wallets.get(g.playerId)!.credits = 11_365; // saldo de antes da economia nova
+    const seasonBefore = eco.getSnapshot(g.playerId).season?.xp ?? 0;
+
+    expect(eco.retireCredits(g.playerId)).toBe(11_365);
+    expect(eco.store.getWallet(g.playerId)!.credits).toBe(0);
+    const prog = eco.store.progression.get(g.playerId)!;
+    expect(prog.xp).toBe(11_365);
+    expect(prog.level).toBeGreaterThan(1);
+    // Só carreira: o passe da temporada não recebe o XP convertido.
+    expect(eco.getSnapshot(g.playerId).season?.xp ?? 0).toBe(seasonBefore);
+    expect(eco.store.inventory.get(g.playerId)!.some((i) => i.itemId === "emb_pioneer")).toBe(true);
+    expect(eco.listMedals(g.playerId).find((m) => m.id === "pioneer")?.unlocked).toBe(true);
+    const mail = eco.listMail(g.playerId).mail.filter((m) => m.title === "Seus créditos viraram XP");
+    expect(mail).toHaveLength(1);
+    expect(mail[0]!.body).toContain("11.365 créditos viraram 11.365 XP");
+    expect(eco.store.txs.some((t) => t.playerId === g.playerId && t.reason === "credits_to_xp" && t.deltaCredits === -11_365)).toBe(true);
+
+    // De novo: nada muda (saldo zerado).
+    expect(eco.retireCredits(g.playerId)).toBe(0);
+    expect(eco.store.progression.get(g.playerId)!.xp).toBe(11_365);
+    expect(eco.listMail(g.playerId).mail.filter((m) => m.title === "Seus créditos viraram XP")).toHaveLength(1);
+  });
+
+  it("does nothing for a new pilot (no credits, no Pioneer)", () => {
+    const eco = new EconomyService();
+    const g = eco.authGuest("NEW-1");
+    expect(eco.retireCredits(g.playerId)).toBe(0);
+    expect(eco.listMedals(g.playerId).find((m) => m.id === "pioneer")?.unlocked).toBe(false);
+    expect(eco.listMail(g.playerId).mail).toHaveLength(0);
   });
 
   it("grants match reward idempotently", () => {

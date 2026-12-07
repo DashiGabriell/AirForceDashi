@@ -274,7 +274,6 @@ export function Profile({
         mode="hub"
         kicker="OPERATOR"
         title="Perfil"
-        credits={progress.credits}
         dashiCoins={dashiCoins}
         onBack={() => onNavigate("menu")}
         onNavigate={onNavigate}
@@ -414,13 +413,6 @@ export function Profile({
                 </div>
 
                 <div className="pf-wallet">
-                  <div className="pf-wallet__row">
-                    <span>Créditos</span>
-                    <strong>
-                      <Cur c="cr" />
-                      {fmt(progress.credits)}
-                    </strong>
-                  </div>
                   <div className="pf-wallet__row pf-wallet__row--dc">
                     <span>Dashi Coins</span>
                     <strong>

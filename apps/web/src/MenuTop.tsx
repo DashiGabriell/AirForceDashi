@@ -15,7 +15,7 @@ interface Props {
   mode: "brand" | "hub";
   kicker?: string;
   title?: string;
-  credits?: number;
+  /** Moeda única (economia ideal): só Dashi Coin no topo. */
   dashiCoins?: number;
   opsReady?: number;
   callsign?: string;
@@ -48,7 +48,6 @@ export function MenuTop({
   mode,
   kicker = "HUB",
   title = "",
-  credits,
   dashiCoins,
   opsReady = 0,
   callsign = "DASHI-1",
@@ -110,24 +109,6 @@ export function MenuTop({
       <div className="menu-top__right">
         {roomChip ? (
           <div className="menu__chip glitch-el">{roomChip}</div>
-        ) : null}
-        {credits != null ? (
-          <div
-            className="menu__chip menu__chip--currency glitch-el"
-            aria-label={`Credits ${fmt(credits)}`}
-          >
-            <span className="menu__chip-icon-wrap" aria-hidden>
-              <img
-                className="menu__chip-icon"
-                src="/ui/currency/icon_cr.png"
-                alt=""
-                width={26}
-                height={26}
-                draggable={false}
-              />
-            </span>
-            <span>{fmt(credits)}</span>
-          </div>
         ) : null}
         {dashiCoins != null ? (
           <div

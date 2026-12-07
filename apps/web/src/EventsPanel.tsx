@@ -21,13 +21,12 @@ const MODE_LABEL: Record<string, string> = {
   tvt: "TvT",
 };
 
-/** "2x XP · 1,5x créditos" — só o que de fato multiplica. */
+/** "2x XP · 1,5x XP de temporada" — só o que de fato multiplica. */
 export function boostLabel(m: EventMultipliers): string {
   const fmt = (v: number) => `${String(Math.round(v * 100) / 100).replace(".", ",")}x`;
   const parts: string[] = [];
   if (m.xp > 1) parts.push(`${fmt(m.xp)} XP`);
   if (m.seasonXp > 1) parts.push(`${fmt(m.seasonXp)} XP de temporada`);
-  if (m.credits > 1) parts.push(`${fmt(m.credits)} créditos`);
   return parts.join(" · ");
 }
 

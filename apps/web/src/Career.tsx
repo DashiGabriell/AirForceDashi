@@ -1022,7 +1022,6 @@ export function Career({
         mode="hub"
         kicker="OPS"
         title="Carreira"
-        credits={progress.credits}
         dashiCoins={dashiCoins}
         onBack={() => onNavigate("menu")}
         onNavigate={onNavigate}

@@ -84,7 +84,7 @@ import type {
   PlayerWallet,
 } from "./schemas";
 import { EconomyStore } from "./store";
-import { xpProgress } from "./xp";
+import { CREDITS_TO_XP_RATE, PIONEER_ITEM_ID, PIONEER_MEDAL_ID, xpProgress } from "./xp";
 
 export interface GrantMatchInput {
   matchId: string;
@@ -944,10 +944,13 @@ export class EconomyService {
   }
 
   /** Cosméticos da loja, sempre em Dashi Coin. */
-  listShop() {
+  /** Catálogo de cosméticos; com jogador, marca o que ele já possui. */
+  listShop(playerId?: string) {
+    const inv = playerId ? (this.store.inventory.get(playerId) ?? []) : [];
     return ITEM_CATALOG.map((item) => ({
       ...item,
       costDashiCoins: this.flags.prices[item.id] ?? item.costDashiCoins,
+      owned: inv.some((i) => i.itemId === item.id),
     }));
   }
 
@@ -1727,6 +1730,35 @@ export class EconomyService {
     this.store.inventory.set(playerId, inv);
   }
 
+  /**
+   * Fim dos créditos (Fase 5): converte o saldo de créditos em XP de carreira
+   * (1 crédito = 1 XP), dá o emblema e a medalha "Pioneiro" e avisa pelo
+   * correio. Idempotente: com saldo 0 não faz nada. Devolve o XP convertido.
+   */
+  retireCredits(playerId: string): number {
+    const wallet = this.store.getWallet(playerId);
+    if (!wallet || wallet.credits <= 0) return 0;
+    const credits = Math.floor(wallet.credits);
+    const xp = credits * CREDITS_TO_XP_RATE;
+    const n = this.store.txs.filter((t) => t.playerId === playerId && t.reason === "credits_to_xp").length;
+    this.store.appendTx(playerId, -credits, "credits_to_xp", `cr2xp_${playerId}_${n + 1}`);
+    this.store.addXp(playerId, xp); // só carreira: o passe não recebe XP convertido
+    this.addInventoryItem(playerId, PIONEER_ITEM_ID);
+    this.unlockMedal(playerId, PIONEER_MEDAL_ID);
+    if (this.store.accounts.has(playerId)) {
+      this.sendMail(playerId, {
+        id: `m_cr2xp_${playerId}_${n + 1}`,
+        kind: "system",
+        title: "Seus créditos viraram XP",
+        body:
+          `A economia mudou: o jogo agora tem uma moeda só, a Dashi Coin, e as partidas pagam XP. ` +
+          `Seus ${credits.toLocaleString("pt-BR")} créditos viraram ${xp.toLocaleString("pt-BR")} XP de carreira ` +
+          `e você ganhou o emblema e a medalha Pioneiro. Obrigado por voar com a gente desde o começo!`,
+      });
+    }
+    return xp;
+  }
+
   /** XP único (economia ideal): soma na carreira e no passe da temporada. */
   private grantXp(playerId: string, amount: number): number {
     const gain = Math.max(0, Math.floor(amount));
@@ -1986,8 +2018,6 @@ export class EconomyService {
     if (ev.won && ev.mode === "checkpoint") tryUnlock("checkpoint_clear");
     if (ev.won && ev.mode === "antidrone") tryUnlock("antidrone_ace");
     if (ev.kills >= 10) tryUnlock("ten_kills");
-    const wallet = this.store.getWallet(playerId);
-    if (wallet && wallet.credits >= 5000) tryUnlock("credits_5k");
     return unlocked;
   }
 

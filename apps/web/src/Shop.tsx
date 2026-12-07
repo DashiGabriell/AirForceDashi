@@ -123,6 +123,7 @@ function ItemCard({
   price,
   currency,
   balance,
+  owned = false,
   delay,
   onBuy,
 }: {
@@ -132,12 +133,13 @@ function ItemCard({
   price: number;
   currency: "cr" | "dc";
   balance: number;
+  owned?: boolean;
   delay: number;
   onBuy: () => void;
 }) {
-  const short = balance < price;
+  const short = !owned && balance < price;
   return (
-    <article className={`shp-item r-${rarity}`} style={{ animationDelay: `${delay}ms` }}>
+    <article className={`shp-item r-${rarity}${owned ? " is-owned" : ""}`} style={{ animationDelay: `${delay}ms` }}>
       <div className="shp-item__art">
         <span className="shp-item__glyph">
           <Ico d={ICO[kind] ?? ICO.emblem!} />
@@ -152,14 +154,19 @@ function ItemCard({
         type="button"
         className={`shp-item__buy${short ? " is-short" : ""}`}
         data-sfx="confirm"
+        disabled={owned}
         onClick={onBuy}
-        aria-label={`Comprar ${name} por ${fmt(price)} ${currency === "cr" ? "créditos" : "Dashi Coins"}`}
+        aria-label={
+          owned
+            ? `${name}: você já possui`
+            : `Comprar ${name} por ${fmt(price)} ${currency === "cr" ? "créditos" : "Dashi Coins"}`
+        }
       >
         <span className="shp-item__price">
           <Cur c={currency} />
           {fmt(price)}
         </span>
-        <span className="shp-item__cta">{short ? `faltam ${fmt(price - balance)}` : "Comprar"}</span>
+        <span className="shp-item__cta">{owned ? "Possuído" : short ? `faltam ${fmt(price - balance)}` : "Comprar"}</span>
       </button>
     </article>
   );
@@ -360,7 +367,9 @@ export function Shop({
   const premiumItems: PremiumItem[] = premium ?? [];
   const passOffers: PassOffer[] = passes ?? [];
 
-  const featured = [...shopItems].sort((a, b) => b.costDashiCoins - a.costDashiCoins)[0] ?? null;
+  // Destaque: o mais caro que o piloto ainda não tem.
+  const featured =
+    [...shopItems].filter((i) => !i.owned).sort((a, b) => b.costDashiCoins - a.costDashiCoins)[0] ?? null;
   const listed = shopItems.filter(
     (i) => i.id !== featured?.id && (filter === "all" || i.kind === filter),
   );
@@ -399,6 +408,8 @@ export function Shop({
       } else if (pending.kind === "item") {
         const res = await purchaseItemApi(apiToken, pending.item.id);
         onDashiCoins(res.wallet.dashiCoins);
+        const boughtId = pending.item.id;
+        setItems((list) => list?.map((i) => (i.id === boughtId ? { ...i, owned: true } : i)) ?? list);
         setToast(done(pending.item.name));
       } else if (pending.kind === "premium") {
         const res = await purchasePremiumApi(apiToken, pending.item.id);
@@ -447,6 +458,10 @@ export function Shop({
                 : undefined;
       // A vitrine virou: mostra a nova.
       if (f.code === "offer_expired" || f.code === "already_owned") setRotationRetry((n) => n + 1);
+      if (f.code === "already_owned" && pending.kind === "item") {
+        const ownedId = pending.item.id;
+        setItems((list) => list?.map((i) => (i.id === ownedId ? { ...i, owned: true } : i)) ?? list);
+      }
       setToast({
         tone: "err",
         kicker: `Compra recusada · ${name}`,
@@ -477,7 +492,6 @@ export function Shop({
         mode="hub"
         kicker="STORE"
         title="Loja"
-        credits={progress.credits}
         dashiCoins={dashiCoins}
         onBack={() => onNavigate("menu")}
         onNavigate={onNavigate}
@@ -636,6 +650,7 @@ export function Shop({
                         price={item.costDashiCoins}
                         currency="dc"
                         balance={dashiCoins}
+                        owned={item.owned === true}
                         delay={Math.min(i, 10) * 40}
                         onBuy={() => ask({ kind: "item", item })}
                       />

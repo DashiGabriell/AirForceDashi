@@ -337,7 +337,6 @@ export function Lobby({
               ? "SALA · —"
               : "SALA · DESCONECTADO"
         }
-        credits={credits}
         backLabel="← Pré"
         onBack={onBack ?? (() => onNavigate("menu"))}
         onNavigate={onNavigate}

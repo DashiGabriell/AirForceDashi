@@ -1388,7 +1388,6 @@ export function Players({ onMail }: { onMail: (p: { playerId: string; callsign: 
                   <th>Piloto</th>
                   <th>Conta</th>
                   <th className="num">Nível</th>
-                  <th className="num">Créditos</th>
                   <th className="num">DC</th>
                   <th>Desde</th>
                   <th />
@@ -1403,7 +1402,6 @@ export function Players({ onMail }: { onMail: (p: { playerId: string; callsign: 
                     </td>
                     <td>{p.registered ? <span className="ops-pill ops-pill--live">Registrada</span> : <span className="ops-pill ops-pill--off">Convidado</span>}</td>
                     <td className="num">{p.level}</td>
-                    <td className="num">{fmt(p.credits)}</td>
                     <td className="num">{fmt(p.dashiCoins)}</td>
                     <td>{fmtDate(p.createdAt)}</td>
                     <td className="actions">

@@ -97,7 +97,7 @@ export class EconomyStore {
     this.tokens.set(token, playerId);
     const wallet: PlayerWallet = {
       playerId,
-      credits: 500,
+      credits: 0, // economia ideal: sem crédito; conta nova começa zerada
       dashiCoins: 0,
       updatedAt: now,
     };

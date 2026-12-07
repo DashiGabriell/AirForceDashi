@@ -1766,11 +1766,11 @@ export const PauseMenu = memo(function PauseMenu({
             <ul className="pz-stakes">
               <li className="pz-stake pz-stake--lose">
                 <b>Você perde</b>
-                <span>A recompensa desta partida — créditos e XP da missão.</span>
+                <span>A recompensa desta partida — o XP da missão.</span>
               </li>
               <li className="pz-stake pz-stake--keep">
                 <b>Fica com você</b>
-                <span>Créditos, XP e itens que já estão no seu perfil.</span>
+                <span>XP, Dashi Coins e itens que já estão no seu perfil.</span>
               </li>
             </ul>
             <footer className="pz-dialog__foot pz-dialog__foot--split">

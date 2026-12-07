@@ -52,7 +52,6 @@ export function MainMenu({
     <>
       <MenuTop
         mode="brand"
-        credits={credits}
         dashiCoins={dashiCoins}
         opsReady={opsReady}
         callsign={callsign}
@@ -221,7 +220,6 @@ function OpsBrief({
   const ready = rows.filter((o) => o.claimable && !o.claimed);
   const done = rows.filter((o) => o.complete || o.claimed).length;
   const allClaimed = rows.length > 0 && rows.every((o) => o.claimed);
-  const readyCr = ready.reduce((s, o) => s + o.rewardCredits, 0);
   const readyXp = ready.reduce((s, o) => s + o.rewardXp, 0);
   const resetAt = rows[0] ? Date.parse(rows[0].resetsAt) : Number.NaN;
   const hasReset = Number.isFinite(resetAt);
@@ -293,7 +291,7 @@ function OpsBrief({
           <span>1ª vitória do dia</span>
           {firstWin.available ? (
             <b>
-              {firstWin.credits > 0 ? `+${firstWin.credits.toLocaleString("pt-BR")} CR · ` : ""}+{firstWin.xp} XP
+              +{firstWin.xp} XP
             </b>
           ) : (
             <b>✓ Recebida</b>
@@ -308,11 +306,6 @@ function OpsBrief({
         </span>
         {ready.length > 0 ? (
           <span className="ops-brief__loot">
-            {readyCr > 0 ? (
-              <>
-                <img src="/ui/currency/icon_cr.png" alt="" />+{readyCr.toLocaleString("pt-BR")}
-              </>
-            ) : null}
             <b>+{readyXp} XP</b>
           </span>
         ) : null}

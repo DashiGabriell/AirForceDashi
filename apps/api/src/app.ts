@@ -102,7 +102,18 @@ export function createApiApp(
       playerId = await persist.hydrateByToken(eco.store, token);
     }
     if (!playerId) throw new EconomyError("unauthorized", 401);
+    await settleCredits(playerId);
     return playerId;
+  }
+
+  /**
+   * Fim dos créditos (Fase 5): o saldo antigo vira XP na primeira vez que o
+   * jogador aparece depois do deploy, e o resultado é gravado na hora.
+   * Feito aqui (e não por SQL) para uma instância com o jogador em memória
+   * nunca regravar o saldo antigo por cima da conversão.
+   */
+  async function settleCredits(playerId: string): Promise<void> {
+    if (eco.retireCredits(playerId) > 0) await afterWrite(playerId);
   }
 
   async function afterWrite(playerId: string): Promise<void> {
@@ -245,6 +256,7 @@ export function createApiApp(
       }
 
       loginFailures.clear(email);
+      await settleCredits(account.playerId);
       return c.json({
         token: account.token,
         playerId: account.playerId,
@@ -399,6 +411,7 @@ export function createApiApp(
           if (!eco.store.accounts.has(p.playerId)) {
             await persist.hydrateByPlayerId(eco.store, p.playerId);
           }
+          if (eco.store.accounts.has(p.playerId)) await settleCredits(p.playerId);
         }
       }
       const players = eco.grantServerMatch(report);
@@ -465,7 +478,16 @@ export function createApiApp(
     }
   });
 
-  app.get("/shop/catalog", (c) => c.json({ items: eco.listShop(), flags: eco.flags }));
+  app.get("/shop/catalog", async (c) => {
+    try {
+      // Sem conta também vê o catálogo (sem marcar o que já tem).
+      const token = bearer(c.req.header("Authorization"));
+      const playerId = token ? await resolvePlayer(c.req.header("Authorization")) : null;
+      return c.json({ items: eco.listShop(playerId ?? undefined), flags: eco.flags });
+    } catch (e) {
+      return err(c, e);
+    }
+  });
 
   app.post("/shop/purchase", async (c) => {
     try {

@@ -13,7 +13,8 @@ export const REASON_LABEL: Record<string, string> = {
   operation_claim: "Missões",
   event_mission: "Missões de evento",
   mail: "Correio",
-  shop_purchase: "Loja (créditos)",
+  shop_purchase: "Loja (cosméticos)",
+  credits_to_xp: "Créditos convertidos em XP",
   shop_rotation: "Ofertas do dia",
   premium_purchase: "Loja premium",
   aircraft_unlock: "Aeronaves",
@@ -171,7 +172,9 @@ export function Overview({ state, onGo }: { state: AdminState; onGo: (page: "aud
     ).length,
     missions: state.rows.mission_pool.filter((m) => m.active !== false).length,
   };
-  const itemName = (id: string) => state.rewardItems.find((i) => i.id === id)?.name ?? id;
+  const itemName = (id: string) =>
+    state.rewardItems.find((i) => i.id === id)?.name ??
+    (id === "emb_pioneer" ? "Emblema Pioneiro" : id.startsWith("seal_") ? `Selo da semana ${id.slice(5)}` : id);
 
   return (
     <>
@@ -209,8 +212,14 @@ export function Overview({ state, onGo }: { state: AdminState; onGo: (page: "aud
             <Kpi label="Jogadores" value={fmt(data.players.total)} hint={<><b>{fmt(data.players.registered)}</b> com conta registrada</>} delay={0} />
             <Kpi label="Ativos 24h" value={fmt(data.players.active24h)} hint={<><b>{fmt(data.players.active7d)}</b> nos últimos 7 dias</>} delay={40} />
             <Kpi label="Novos 24h" value={fmt(data.players.new24h)} hint={<><b>{fmt(data.players.new7d)}</b> nos últimos 7 dias</>} delay={80} />
-            <Kpi label="Créditos em carteiras" value={compact(data.economy.credits)} icon="/ui/currency/icon_cr.png" delay={120} />
-            <Kpi label="Dashi Coins em carteiras" value={compact(data.economy.dashiCoins)} icon="/ui/currency/icon_dc.png" delay={160} />
+            <Kpi label="Dashi Coins em carteiras" value={compact(data.economy.dashiCoins)} icon="/ui/currency/icon_dc.png" delay={120} />
+            <Kpi
+              label="DC gastas no período"
+              value={compact(data.series.reduce((s, d) => s + d.dcSpent, 0))}
+              icon="/ui/currency/icon_dc.png"
+              hint={<>últimos <b>{data.days}</b> dias</>}
+              delay={160}
+            />
             <Kpi
               label="No ar agora"
               value={`${live.events} · ${live.offers}`}
@@ -226,11 +235,11 @@ export function Overview({ state, onGo }: { state: AdminState; onGo: (page: "aud
             <Panel title="Novos jogadores por dia" meta="contas criadas" delay={120}>
               <Columns bars={data.series.map((d) => ({ key: d.day, label: dayLabel(d.day), value: d.newPlayers }))} unit="novos" />
             </Panel>
-            <Panel title="Créditos ganhos por dia" meta="entradas nas carteiras" delay={160}>
-              <Columns bars={data.series.map((d) => ({ key: d.day, label: dayLabel(d.day), value: d.creditsEarned }))} unit="CR" />
+            <Panel title="Dashi Coins gastas por dia" meta="loja, ofertas e passe" delay={160}>
+              <Columns bars={data.series.map((d) => ({ key: d.day, label: dayLabel(d.day), value: d.dcSpent }))} unit="DC" />
             </Panel>
-            <Panel title="Créditos gastos por dia" meta="saídas das carteiras" delay={200}>
-              <Columns bars={data.series.map((d) => ({ key: d.day, label: dayLabel(d.day), value: d.creditsSpent }))} unit="CR" />
+            <Panel title="Movimentações por dia" meta="partidas, missões, compras e prêmios" delay={200}>
+              <Columns bars={data.series.map((d) => ({ key: d.day, label: dayLabel(d.day), value: d.transactions }))} unit="mov." />
             </Panel>
           </div>
 
@@ -245,8 +254,7 @@ export function Overview({ state, onGo }: { state: AdminState; onGo: (page: "aud
                       <tr>
                         <th>Origem</th>
                         <th className="num">Vezes</th>
-                        <th className="num">CR entrou</th>
-                        <th className="num">CR saiu</th>
+                        <th className="num">DC entrou</th>
                         <th className="num">DC saiu</th>
                       </tr>
                     </thead>
@@ -258,8 +266,7 @@ export function Overview({ state, onGo }: { state: AdminState; onGo: (page: "aud
                             <span className="ops-cell-id">{r.reason}</span>
                           </td>
                           <td className="num">{fmt(r.count)}</td>
-                          <td className="num">{r.creditsIn ? fmt(r.creditsIn) : "—"}</td>
-                          <td className="num">{r.creditsOut ? fmt(r.creditsOut) : "—"}</td>
+                          <td className="num">{r.dcIn ? fmt(r.dcIn) : "—"}</td>
                           <td className="num">{r.dcOut ? fmt(r.dcOut) : "—"}</td>
                         </tr>
                       ))}

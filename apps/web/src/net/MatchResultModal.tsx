@@ -251,7 +251,6 @@ export function MatchResultModal({
               <RewardTile kind="penalty" value={paid.penalty} delayMs={900} />
             ) : (
               <>
-                {paid.credits > 0 ? <RewardTile kind="cr" value={paid.credits} delayMs={900} /> : null}
                 <RewardTile kind="xp" value={paid.xp} delayMs={1050} />
               </>
             )

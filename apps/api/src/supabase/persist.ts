@@ -157,7 +157,7 @@ export class SupabaseEconomyPersist {
     const w = walletRes.data;
     store.wallets.set(playerId, {
       playerId,
-      credits: Number(w?.credits ?? 500),
+      credits: Number(w?.credits ?? 0),
       dashiCoins: Number(w?.dashi_coins ?? 0),
       updatedAt: (w?.updated_at as string) ?? now,
     });

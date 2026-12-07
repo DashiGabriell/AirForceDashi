@@ -235,7 +235,7 @@ export function Gameplay({
             {
               ...next,
               credits: res.wallet.credits,
-              // XP da partida + bônus da 1ª vitória do dia (os créditos já vêm no saldo).
+              // XP da partida + bônus da 1ª vitória do dia.
               xp: next.xp + res.xp + (res.firstWin?.xp ?? 0),
               // Logado, o servidor decide os níveis do CheckPoint.
               ...(res.unlocks ? { cpUnlocked: res.unlocks.checkpoint } : {}),

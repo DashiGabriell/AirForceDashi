@@ -126,7 +126,7 @@ export function briefFor(opts: {
               : "Atravesse cada anel pelo centro, na ordem. Siga a seta do HUD.",
           },
           { icon: "clock", text: `Tempo limite: ${secs(limit)}.` },
-          { icon: "star", text: "Quanto mais tempo sobrar, mais estrelas e créditos." },
+          { icon: "star", text: "Quanto mais tempo sobrar, mais estrelas." },
         ],
         keys: [K.pitch, K.roll, K.boost, K.brake, K.roll360],
       };
