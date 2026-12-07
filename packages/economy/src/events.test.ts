@@ -88,8 +88,11 @@ describe("EconomyService events", () => {
     ev = eco.listEvents(playerId).live[0]!;
     expect(ev.missions.every((m) => m.claimable)).toBe(true);
 
+    const creditsBefore = eco.store.getWallet(playerId)!.credits;
     const first = eco.claimEventMission(playerId, "drone_wknd", "evt_kills");
-    expect(first.credited).toBe(200);
+    // Evento paga XP e visual, nunca crédito (mesmo com crédito na linha antiga).
+    expect(first).toMatchObject({ credited: 0, xp: 100 });
+    expect(first.wallet.credits).toBe(creditsBefore);
     expect(first.finalMail).toBeNull();
     expect(() => eco.claimEventMission(playerId, "drone_wknd", "evt_kills")).toThrow(/already_claimed/);
 

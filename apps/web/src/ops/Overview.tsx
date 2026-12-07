@@ -171,7 +171,7 @@ export function Overview({ state, onGo }: { state: AdminState; onGo: (page: "aud
     ).length,
     missions: state.rows.mission_pool.filter((m) => m.active !== false).length,
   };
-  const itemName = (id: string) => state.items.find((i) => i.id === id)?.name ?? id;
+  const itemName = (id: string) => state.rewardItems.find((i) => i.id === id)?.name ?? id;
 
   return (
     <>

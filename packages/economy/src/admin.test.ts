@@ -45,6 +45,30 @@ const mission = {
 };
 
 describe("validators", () => {
+  it("never saves credit rewards: missions and events pay XP and visuals", () => {
+    expect(validateMission(mission)).toMatchObject({ reward_credits: 0, reward_xp: 50 });
+    const { event, missions } = validateEvent({
+      id: "evt_cr",
+      name: "Antigo",
+      starts_at: "2026-12-05T00:00:00Z",
+      ends_at: "2026-12-07T00:00:00Z",
+      credits_mult: 3,
+      xp_mult: 2,
+      missions: [{ id: "evt_cr_1", title: "t", metric: "kills", target: 5, reward_credits: 900, reward_xp: 100 }],
+    });
+    expect(event).toMatchObject({ credits_mult: 1, xp_mult: 2 });
+    expect(missions[0]).toMatchObject({ reward_credits: 0, reward_xp: 100 });
+    expect(() =>
+      validateEvent({
+        id: "evt_cr2",
+        name: "x",
+        starts_at: "2026-12-05T00:00:00Z",
+        ends_at: "2026-12-07T00:00:00Z",
+        final_rewards: [{ kind: "credits", amount: 100 }],
+      }),
+    ).toThrow("invalid:final_rewards");
+  });
+
   it("accepts a clean mission and rejects each bad field by name", () => {
     expect(validateMission(mission)).toMatchObject({ id: "daily_test", modes: null, active: true });
     expect(() => validateMission({ ...mission, id: "Bad Id" })).toThrow("invalid:id");
@@ -68,13 +92,17 @@ describe("validators", () => {
     const ok = validateSeason({
       ...base,
       rewards: [
-        { level: 1, track: "free", kind: "credits", amount: 200, label: "200 CR" },
+        { level: 1, track: "free", kind: "dc", amount: 50, label: "50 DC" },
         { level: 10, track: "premium", kind: "cosmetic", item_id: "skin_aurora", label: "Aurora" },
       ],
     });
     expect(ok.rewards).toHaveLength(2);
     expect(() =>
-      validateSeason({ ...base, rewards: [{ level: 11, track: "free", kind: "credits", amount: 1, label: "x" }] }),
+      validateSeason({ ...base, rewards: [{ level: 11, track: "free", kind: "dc", amount: 1, label: "x" }] }),
+    ).toThrow("invalid:rewards");
+    // O passe não paga mais crédito.
+    expect(() =>
+      validateSeason({ ...base, rewards: [{ level: 1, track: "free", kind: "credits", amount: 200, label: "x" }] }),
     ).toThrow("invalid:rewards");
     expect(() =>
       validateSeason({ ...base, rewards: [{ level: 2, track: "free", kind: "cosmetic", item_id: "nope", label: "x" }] }),
@@ -117,6 +145,8 @@ describe("validators", () => {
     expect(validateShopOffer(offer)).toMatchObject({ featured: false, active: true });
     expect(() => validateShopOffer({ ...offer, discount_pct: 90 })).toThrow("invalid:discount_pct");
     expect(() => validateShopOffer({ ...offer, item_id: "ghost" })).toThrow("invalid:item_id");
+    // O emblema do login é prêmio, não item de loja.
+    expect(() => validateShopOffer({ ...offer, item_id: "emb_login_cycle" })).toThrow("invalid:item_id");
   });
 });
 
@@ -136,11 +166,33 @@ describe("catalogFromRows", () => {
     const { catalog, rejected } = catalogFromRows(rows, NOW);
     expect(rejected).toContain("settings:login_calendar");
     expect(catalog.daily!.calendar).toEqual(DEFAULT_DAILY_CONFIG.calendar);
-    expect(catalog.daily!.firstWin).toEqual({ credits: 300, xp: DEFAULT_DAILY_CONFIG.firstWin.xp });
+    // Crédito guardado na 1ª vitória não paga mais crédito.
+    expect(catalog.daily!.firstWin).toEqual({ credits: 0, xp: DEFAULT_DAILY_CONFIG.firstWin.xp });
+  });
+
+  it("drops a stored login calendar that still pays credits", () => {
+    const rows = rowsFromCatalog();
+    const old = DEFAULT_DAILY_CONFIG.calendar.map(() => [{ kind: "credits", amount: 100 }]);
+    rows.liveops_settings[0] = { ...rows.liveops_settings[0], login_calendar: old };
+    const { catalog, rejected } = catalogFromRows(rows, NOW);
+    expect(rejected).toContain("settings:login_calendar");
+    expect(catalog.daily!.calendar).toEqual(DEFAULT_DAILY_CONFIG.calendar);
   });
 });
 
 describe("AdminService", () => {
+  it("lists the login emblem among reward items but not among shop items", async () => {
+    const { admin } = setup();
+    const st = await admin.state();
+    expect(st.rewardItems.some((i) => i.id === "emb_login_cycle")).toBe(true);
+    expect(st.items.some((i) => i.id === "emb_login_cycle")).toBe(false);
+    // Cada cosmético do calendário padrão existe na lista do seletor.
+    const ids = new Set(st.rewardItems.map((i) => i.id));
+    for (const day of st.defaults.daily.calendar) {
+      for (const r of day) if (r.kind === "cosmetic") expect(ids.has(r.itemId!)).toBe(true);
+    }
+  });
+
   it("refuses non-admins", async () => {
     const { eco, admin } = setup();
     const other = eco.authGuest("PILOT");
@@ -172,21 +224,33 @@ describe("AdminService", () => {
 
   it("changes the login calendar and first-win bonus the players get", async () => {
     const { eco, admin, actor } = setup();
-    const calendar = DEFAULT_DAILY_CONFIG.calendar.map(() => [{ kind: "credits", amount: 777 }]);
+    // O painel não cria mais crédito no login.
+    await expect(
+      admin.saveSettings(actor, {
+        daily_slots: 2,
+        weekly_slots: 3,
+        login_calendar: DEFAULT_DAILY_CONFIG.calendar.map(() => [{ kind: "credits", amount: 777 }]),
+        first_win_xp: 0,
+      }),
+    ).rejects.toThrow("invalid:login_calendar");
+
+    const calendar = DEFAULT_DAILY_CONFIG.calendar.map(() => [{ kind: "xp", amount: 777 }]);
     await admin.saveSettings(actor, {
       daily_slots: 2,
       weekly_slots: 3,
       login_calendar: calendar,
-      first_win_credits: 500,
-      first_win_xp: 0,
+      first_win_credits: 500, // campo antigo: ignorado, vira 0
+      first_win_xp: 250,
     });
     const player = eco.authGuest("P2");
     const daily = eco.getDaily(player.playerId);
-    expect(daily.login.calendar[0]![0]).toMatchObject({ kind: "credits", amount: 777 });
-    expect(daily.firstWin).toMatchObject({ credits: 500, xp: 0 });
+    expect(daily.login.calendar[0]![0]).toMatchObject({ kind: "xp", amount: 777 });
+    expect(daily.firstWin).toMatchObject({ credits: 0, xp: 250 });
     const before = eco.store.getWallet(player.playerId)!.credits;
+    const xpBefore = eco.store.progression.get(player.playerId)?.xp ?? 0;
     eco.claimDailyLogin(player.playerId);
-    expect(eco.store.getWallet(player.playerId)!.credits).toBe(before + 777);
+    expect(eco.store.getWallet(player.playerId)!.credits).toBe(before);
+    expect(eco.store.progression.get(player.playerId)!.xp).toBe(xpBefore + 777);
     expect(eco.liveOps.slots.daily).toBe(2);
   });
 
@@ -213,9 +277,13 @@ describe("AdminService", () => {
       kind: "compensation",
       title: "Desculpe",
       body: "Obrigado pela paciência",
-      rewards: [{ kind: "credits", amount: 500 }],
+      rewards: [{ kind: "dc", amount: 50 }, { kind: "xp", amount: 500 }],
       include_new_players: true,
     });
+    // Carta nova não leva crédito.
+    await expect(
+      admin.sendMail(actor, { kind: "gift", title: "Oi", rewards: [{ kind: "credits", amount: 500 }] }),
+    ).rejects.toThrow("invalid:rewards");
     expect(String(sent.id)).toMatch(/^m_[0-9a-f]{32}$/);
     expect(eco.listMail(p.playerId).mail.some((m) => m.id === sent.id)).toBe(true);
     await admin.setActive(actor, "mail", sent.id, false);

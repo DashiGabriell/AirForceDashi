@@ -471,10 +471,10 @@ export interface RewardDraft {
   label?: string;
 }
 
+/** O que o painel pode dar: XP, DC e visual (crédito saiu na economia ideal). */
 export const REWARD_KINDS: [string, string][] = [
-  ["credits", "Créditos"],
-  ["dc", "Dashi Coins"],
   ["xp", "XP"],
+  ["dc", "Dashi Coins"],
   ["season_xp", "XP temporada"],
   ["cosmetic", "Cosmético"],
 ];
@@ -553,7 +553,7 @@ export function RewardsEditor({
         <button
           type="button"
           className="ops-btn ops-btn--ghost ops-btn--sm ops-rewards__add"
-          onClick={() => onChange([...value, { kind: "credits", amount: 100 }])}
+          onClick={() => onChange([...value, { kind: "xp", amount: 100 }])}
         >
           + Recompensa
         </button>

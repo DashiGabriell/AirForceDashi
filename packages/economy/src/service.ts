@@ -746,6 +746,7 @@ export class EconomyService {
       }
       return {
         ...def,
+        rewardCredits: 0, // missão paga só XP: a tela nunca mostra crédito
         periodKey: key,
         progress: def.isBonus ? (complete ? 1 : 0) : progress,
         target: def.target,
@@ -768,9 +769,7 @@ export class EconomyService {
     if (this.store.grantIds.has(refId)) {
       throw new EconomyError("already_claimed", 409);
     }
-    if (op.rewardCredits) {
-      this.store.appendTx(playerId, op.rewardCredits, `operation_${op.kind}`, refId);
-    }
+    // Missões pagam só XP (economia ideal §7); crédito de linha antiga é ignorado.
     this.grantXp(playerId, op.rewardXp);
     this.store.grantIds.add(refId);
     const rows = this.store.operations.get(playerId) ?? [];
@@ -792,7 +791,7 @@ export class EconomyService {
     if (seal) this.addInventoryItem(playerId, seal);
     return {
       ok: true as const,
-      credited: op.rewardCredits,
+      credited: 0,
       xp: op.rewardXp,
       ...(seal ? { itemId: seal } : {}),
       wallet: this.store.getWallet(playerId)!,
@@ -1309,7 +1308,7 @@ export class EconomyService {
         const progress = live ? (row?.progress ?? 0) : 0;
         const claimed = row?.claimed ?? false;
         const complete = progress >= m.target;
-        return { ...m, progress, complete, claimed, claimable: live && complete && !claimed };
+        return { ...m, rewardCredits: 0, progress, complete, claimed, claimable: live && complete && !claimed };
       });
       const finalMailId = eventFinalMailId(e.id, playerId);
       return {
@@ -1349,9 +1348,7 @@ export class EconomyService {
     if (row.claimed || this.store.grantIds.has(refId)) {
       throw new EconomyError("already_claimed", 409);
     }
-    if (mission.rewardCredits) {
-      this.store.appendTx(playerId, mission.rewardCredits, "event_mission", refId);
-    }
+    // Evento paga XP e visual, nunca crédito (economia ideal: sem moeda de evento).
     if (mission.rewardXp) this.grantXp(playerId, mission.rewardXp);
     this.store.grantIds.add(refId);
     row.claimed = true;
@@ -1375,7 +1372,7 @@ export class EconomyService {
     }
     return {
       ok: true as const,
-      credited: mission.rewardCredits,
+      credited: 0,
       xp: mission.rewardXp,
       finalMail,
       wallet: this.store.getWallet(playerId)!,

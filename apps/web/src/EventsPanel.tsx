@@ -96,10 +96,7 @@ export function EventsPanel({ token, onClose, onWallet, onEvents, onMailSent }: 
       const res = await claimEventMissionApi(token, eventId, missionId);
       apply(res.events);
       onWallet(res.wallet);
-      const got = [
-        res.credited ? `${res.credited} créditos` : null,
-        res.xp ? `${res.xp} XP` : null,
-      ].filter(Boolean);
+      const got = [res.xp ? `${res.xp} XP` : null].filter(Boolean);
       setFlash(
         res.finalMail
           ? `Recebido: ${got.join(" · ")} — prêmio final enviado ao correio!`
@@ -218,7 +215,6 @@ function EventCard({
                   </span>
                   <span className="evp__m-meta">
                     {Math.min(m.progress, m.target)}/{m.target}
-                    {m.rewardCredits ? ` · ${m.rewardCredits} CR` : ""}
                     {m.rewardXp ? ` · ${m.rewardXp} XP` : ""}
                   </span>
                 </div>

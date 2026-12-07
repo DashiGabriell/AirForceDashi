@@ -105,8 +105,8 @@ function MissionEditor({ ctx, row, kind, onClose }: { ctx: Ctx; row: Row | null;
       title: "",
       metric: "matches",
       target: 3,
-      reward_credits: 100,
-      reward_xp: 100,
+      reward_credits: 0,
+      reward_xp: 200,
       weight: 10,
       modes: null,
       is_bonus: false,
@@ -148,10 +148,7 @@ function MissionEditor({ ctx, row, kind, onClose }: { ctx: Ctx; row: Row | null;
         <Field label="Meta" bad={bad("target")}>
           <NumIn value={d.target} min={1} onChange={(v) => set({ target: v })} />
         </Field>
-        <Field label="Créditos" bad={bad("reward_credits")}>
-          <NumIn value={d.reward_credits} min={0} onChange={(v) => set({ reward_credits: v })} />
-        </Field>
-        <Field label="XP" bad={bad("reward_xp")}>
+        <Field label="XP" hint="Missões pagam só XP" bad={bad("reward_xp")}>
           <NumIn value={d.reward_xp} min={0} onChange={(v) => set({ reward_xp: v })} />
         </Field>
         <Field label="Peso no sorteio" hint="Chance relativa; 0 = nunca sorteada" bad={bad("weight")}>
@@ -247,7 +244,7 @@ export function Missions({ ctx }: { ctx: Ctx }) {
                         {METRIC_LABEL[String(m.metric)] ?? String(m.metric)} · {fmt(Number(m.target))}
                       </td>
                       <td className="num">
-                        {fmt(Number(m.reward_credits))} CR · {fmt(Number(m.reward_xp))} XP
+                        {fmt(Number(m.reward_xp))} XP
                       </td>
                       <td className="num">{m.is_bonus ? <span className="ops-pill ops-pill--hot">Bônus</span> : chance === null ? "—" : `~${Math.round(chance)}%`}</td>
                       <td>
@@ -329,7 +326,7 @@ function SeasonEditor({ ctx, row, onClose }: { ctx: Ctx; row: Row | null; onClos
   const setR = (i: number, patch: Partial<PassDraft>) => setRewards((l) => l.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const { saving, error, badField, run } = useSave(ctx, onClose);
   const bad = (f: string) => badField === f;
-  const items = ctx.state.items;
+  const items = ctx.state.rewardItems;
 
   const save = () =>
     run(
@@ -403,7 +400,6 @@ function SeasonEditor({ ctx, row, onClose }: { ctx: Ctx; row: Row | null; onClos
                     setR(i, e.target.value === "cosmetic" ? { kind: "cosmetic", item_id: items[0]?.id ?? "" } : { kind: e.target.value, amount: r.amount ?? 100 })
                   }
                 >
-                  <option value="credits">Créditos</option>
                   <option value="dc">Dashi Coins</option>
                   <option value="cosmetic">Cosmético</option>
                 </select>
@@ -437,7 +433,7 @@ function SeasonEditor({ ctx, row, onClose }: { ctx: Ctx; row: Row | null; onClos
               onClick={() => {
                 const last = rewards[rewards.length - 1];
                 const level = last ? Math.min(Number(d.levels) || 1, Number(last.level || 0) + 1) : 1;
-                setRewards((l) => [...l, { level, track: "free", kind: "credits", amount: 200, label: "200 Credits" }]);
+                setRewards((l) => [...l, { level, track: "free", kind: "dc", amount: 50, label: "50 Dashi Coins" }]);
               }}
             >
               + Recompensa
@@ -610,9 +606,6 @@ function EventEditor({ ctx, row, onClose }: { ctx: Ctx; row: Row | null; onClose
           <DateIn value={d.ends_at} onChange={(v) => set({ ends_at: v })} />
         </Field>
         <div className="ops-form__section">Multiplicadores (1x a 3x)</div>
-        <Field label="Créditos" bad={bad("credits_mult")}>
-          <NumIn value={d.credits_mult} min={1} max={3} step={0.25} onChange={(v) => set({ credits_mult: v })} />
-        </Field>
         <Field label="XP" bad={bad("xp_mult")}>
           <NumIn value={d.xp_mult} min={1} max={3} step={0.25} onChange={(v) => set({ xp_mult: v })} />
         </Field>
@@ -657,22 +650,13 @@ function EventEditor({ ctx, row, onClose }: { ctx: Ctx; row: Row | null; onClose
                     className="ops-input"
                     type="number"
                     min={0}
-                    aria-label="Créditos"
-                    placeholder="Créditos"
-                    value={m.reward_credits}
-                    onChange={(e) => setM(i, { reward_credits: e.target.value === "" ? "" : Number(e.target.value) })}
-                  />
-                  <input
-                    className="ops-input"
-                    type="number"
-                    min={0}
                     aria-label="XP"
                     placeholder="XP"
                     value={m.reward_xp}
                     onChange={(e) => setM(i, { reward_xp: e.target.value === "" ? "" : Number(e.target.value) })}
                   />
                   <span className="ops-field__hint" style={{ alignSelf: "center" }}>
-                    créditos · XP ao resgatar
+                    XP ao resgatar · visual vai no prêmio final
                   </span>
                 </div>
               </div>
@@ -689,8 +673,8 @@ function EventEditor({ ctx, row, onClose }: { ctx: Ctx; row: Row | null; onClose
                       title: "",
                       metric: "kills",
                       target: 20,
-                      reward_credits: 200,
-                      reward_xp: 100,
+                      reward_credits: 0,
+                      reward_xp: 200,
                     },
                   ])
                 }
@@ -705,7 +689,7 @@ function EventEditor({ ctx, row, onClose }: { ctx: Ctx; row: Row | null; onClose
           <TextIn value={d.final_title} maxLength={80} placeholder="Você completou o evento!" onChange={(v) => set({ final_title: v })} />
         </Field>
         <FieldGroup label="Recompensas" hint="Chegam pela caixa de correio ao resgatar todas as missões." bad={bad("final_rewards")}>
-          <RewardsEditor value={finals} onChange={setFinals} items={ctx.state.items} />
+          <RewardsEditor value={finals} onChange={setFinals} items={ctx.state.rewardItems} />
         </FieldGroup>
       </div>
     </Drawer>
@@ -718,7 +702,6 @@ export function Events({ ctx }: { ctx: Ctx }) {
   const missionsOf = (id: unknown) => ctx.state.rows.event_missions.filter((m) => m.event_id === id).length;
   const mult = (e: Row) =>
     [
-      Number(e.credits_mult) > 1 ? `${Number(e.credits_mult)}x CR` : null,
       Number(e.xp_mult) > 1 ? `${Number(e.xp_mult)}x XP` : null,
       Number(e.season_xp_mult) > 1 ? `${Number(e.season_xp_mult)}x Temp.` : null,
     ].filter(Boolean);
@@ -1091,7 +1074,7 @@ function MailComposer({
           <TextIn area value={d.body} maxLength={1000} onChange={(v) => set({ body: v })} />
         </Field>
         <FieldGroup label="Anexos" hint="Até 5. O jogador resgata pela caixa de correio." bad={bad("rewards")}>
-          <RewardsEditor value={rewards} onChange={setRewards} items={ctx.state.items} />
+          <RewardsEditor value={rewards} onChange={setRewards} items={ctx.state.rewardItems} />
         </FieldGroup>
         <Field label="Aparece a partir de" hint="Vazio = agora" bad={bad("starts_at")}>
           <DateIn value={d.starts_at} onChange={(v) => set({ starts_at: v })} />
@@ -1158,7 +1141,7 @@ export function Mail({
                       {Array.isArray(m.rewards) && m.rewards.length
                         ? (m.rewards as Row[]).map((r, i) => (
                             <span key={i} className="ops-tag">
-                              {rewardText(r, ctx.state.items)}
+                              {rewardText(r, ctx.state.rewardItems)}
                             </span>
                           ))
                         : "—"}
@@ -1267,7 +1250,7 @@ export function Daily({ ctx }: { ctx: Ctx }) {
                           value={r.itemId ?? ""}
                           onChange={(e) => setDay(i, rewards.map((x, k) => (k === j ? { ...x, itemId: e.target.value } : x)))}
                         >
-                          {ctx.state.items.map((it) => (
+                          {ctx.state.rewardItems.map((it) => (
                             <option key={it.id} value={it.id}>
                               {it.name}
                             </option>
@@ -1304,23 +1287,22 @@ export function Daily({ ctx }: { ctx: Ctx }) {
                             rewards.map((x, k) =>
                               k === j
                                 ? e.target.value === "cosmetic"
-                                  ? { kind: "cosmetic", itemId: ctx.state.items[0]?.id ?? "" }
+                                  ? { kind: "cosmetic", itemId: ctx.state.rewardItems[0]?.id ?? "" }
                                   : { kind: e.target.value, amount: x.amount ?? 100 }
                                 : x,
                             ),
                           )
                         }
                       >
-                        <option value="credits">Créditos</option>
-                        <option value="dc">Dashi Coins</option>
                         <option value="xp">XP</option>
+                        <option value="dc">Dashi Coins</option>
                         <option value="season_xp">XP temporada</option>
                         <option value="cosmetic">Cosmético</option>
                       </select>
                     </div>
                   ))}
                   {rewards.length < 3 ? (
-                    <button type="button" className="ops-link" onClick={() => setDay(i, [...rewards, { kind: "credits", amount: 100 }])}>
+                    <button type="button" className="ops-link" onClick={() => setDay(i, [...rewards, { kind: "xp", amount: 100 }])}>
                       + item
                     </button>
                   ) : null}
@@ -1332,9 +1314,6 @@ export function Daily({ ctx }: { ctx: Ctx }) {
         <div className="ops-grid ops-grid--2">
           <Panel title="1ª vitória do dia" meta="fora dos multiplicadores">
             <div className="ops-form">
-              <Field label="Créditos" bad={bad("first_win_credits")}>
-                <NumIn value={d.first_win_credits} min={0} max={ctx.state.limits.firstWinCap} onChange={(v) => setD((x) => ({ ...x, first_win_credits: v }))} />
-              </Field>
               <Field label="XP" bad={bad("first_win_xp")}>
                 <NumIn value={d.first_win_xp} min={0} max={ctx.state.limits.firstWinCap} onChange={(v) => setD((x) => ({ ...x, first_win_xp: v }))} />
               </Field>

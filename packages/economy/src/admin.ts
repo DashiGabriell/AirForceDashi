@@ -227,13 +227,16 @@ function metric(v: unknown): OperationMetric {
   return v as OperationMetric;
 }
 
-/** Lista de recompensas (carta, prêmio final de evento, casa do login). */
+/**
+ * Lista de recompensas (carta, prêmio final de evento, casa do login).
+ * Economia ideal (Fase 4): o painel não cria mais crédito; só XP, DC e visual.
+ */
 function rewards(v: unknown, field: string, min: number, max: number): MailReward[] {
   if (!Array.isArray(v) || v.length < min || v.length > max) bad(field);
   const known = knownItemIds();
   return v.map((raw) => {
     const r = sanitizeMailReward(raw);
-    if (!r || (r.kind === "cosmetic" && !known.has(r.itemId!))) bad(field);
+    if (!r || r.kind === "credits" || (r.kind === "cosmetic" && !known.has(r.itemId!))) bad(field);
     return r;
   });
 }
@@ -256,7 +259,8 @@ export function validateMission(input: Row): Row {
     title: text(input.title, "title", 1, 80),
     metric: metric(input.metric),
     target: int(input.target, "target", 1, 100_000),
-    reward_credits: int(input.reward_credits ?? 0, "reward_credits", 0, 100_000),
+    // Missões pagam só XP (economia ideal §7): crédito antigo vira 0 ao salvar.
+    reward_credits: 0,
     reward_xp: int(input.reward_xp ?? 0, "reward_xp", 0, 100_000),
     weight: int(input.weight ?? 10, "weight", 0, 1000),
     modes: modes(input.modes),
@@ -292,7 +296,8 @@ export function validateSeason(input: Row): { season: Row; rewards: Row[] } {
     if (seen.has(key)) bad("rewards");
     seen.add(key);
     const kind = r.kind as PassRewardDef["kind"];
-    if (kind !== "credits" && kind !== "dc" && kind !== "cosmetic") bad("rewards");
+    // Passe novo não paga crédito: grátis = DC nos marcos, o resto é visual.
+    if (kind !== "dc" && kind !== "cosmetic") bad("rewards");
     const itemId = kind === "cosmetic" ? String(r.item_id ?? "").trim() : null;
     if (kind === "cosmetic" && !known.has(itemId!)) bad("rewards");
     const amount =
@@ -318,7 +323,8 @@ export function validateSettings(input: Row): Row {
     daily_slots: int(input.daily_slots, "daily_slots", 1, 8),
     weekly_slots: int(input.weekly_slots, "weekly_slots", 1, 8),
     login_calendar: calendar.map((day) => rewards(day, "login_calendar", 1, 3)),
-    first_win_credits: int(input.first_win_credits, "first_win_credits", 0, FIRST_WIN_CAP),
+    // 1ª vitória paga só XP.
+    first_win_credits: 0,
     first_win_xp: int(input.first_win_xp, "first_win_xp", 0, FIRST_WIN_CAP),
   };
 }
@@ -338,7 +344,8 @@ export function validateEvent(input: Row): { event: Row; missions: Row[] } {
     description: typeof input.description === "string" ? text(input.description, "description", 0, 500) : "",
     starts_at: startsAt,
     ends_at: endsAt,
-    credits_mult: num(input.credits_mult ?? 1, "credits_mult", 1, 3),
+    // Partidas não pagam crédito: o multiplicador de crédito fica sempre 1.
+    credits_mult: 1,
     xp_mult: num(input.xp_mult ?? 1, "xp_mult", 1, 3),
     season_xp_mult: num(input.season_xp_mult ?? 1, "season_xp_mult", 1, 3),
     modes: modes(input.modes),
@@ -359,7 +366,7 @@ export function validateEvent(input: Row): { event: Row; missions: Row[] } {
       title: text(m.title, "missions", 1, 80),
       metric: ADMIN_METRICS.includes(m.metric as OperationMetric) ? m.metric : bad("missions"),
       target: int(m.target, "missions", 1, 100_000),
-      reward_credits: int(m.reward_credits ?? 0, "missions", 0, 100_000),
+      reward_credits: 0,
       reward_xp: int(m.reward_xp ?? 0, "missions", 0, 100_000),
       modes: modes(m.modes, "missions"),
       sort: i + 1,
@@ -373,7 +380,8 @@ export function validateShopOffer(input: Row): Row {
   const endsAt = iso(input.ends_at, "ends_at");
   checkWindow(startsAt, endsAt);
   const itemId = typeof input.item_id === "string" ? input.item_id.trim() : "";
-  if (!knownItemIds().has(itemId)) bad("item_id");
+  // Só item da loja entra na vitrine (o emblema do login não se vende).
+  if (!rotationItems().some((i) => i.id === itemId)) bad("item_id");
   return {
     id: slug(input.id),
     item_id: itemId,
@@ -428,7 +436,8 @@ export function dailyConfigFromSettings(st: Row | null | undefined): {
     const days = (st.login_calendar as unknown[]).map((day) =>
       Array.isArray(day) && day.length ? day.map(sanitizeMailReward) : [null],
     );
-    if (days.length === LOGIN_CYCLE_DAYS && days.every((d) => d.every((r) => r !== null))) {
+    // Calendário antigo com crédito volta ao padrão (login paga XP e visual).
+    if (days.length === LOGIN_CYCLE_DAYS && days.every((d) => d.every((r) => r !== null && r.kind !== "credits"))) {
       calendar = days as MailReward[][];
     } else {
       rejected.push("settings:login_calendar");
@@ -442,7 +451,8 @@ export function dailyConfigFromSettings(st: Row | null | undefined): {
     daily: {
       calendar,
       firstWin: {
-        credits: cap(st.first_win_credits, DEFAULT_DAILY_CONFIG.firstWin.credits),
+        // Linha antiga do banco com crédito na 1ª vitória não paga mais crédito.
+        credits: 0,
         xp: cap(st.first_win_xp, DEFAULT_DAILY_CONFIG.firstWin.xp),
       },
     },
@@ -803,6 +813,8 @@ export interface AdminState {
   /** Linhas que o jogo está ignorando por estarem inválidas (ex.: editadas à mão no banco). */
   rejected: string[];
   items: { id: string; name: string; currency: "cr" | "dc"; basePrice: number; rarity: string }[];
+  /** Cosméticos que o painel pode dar de prêmio: os da loja + o emblema do login. */
+  rewardItems: { id: string; name: string }[];
   aircraft: { id: string; name: string }[];
   modes: MatchMode[];
   metrics: OperationMetric[];
@@ -842,6 +854,10 @@ export class AdminService {
         basePrice: i.basePrice,
         rarity: i.rarity,
       })),
+      rewardItems: [
+        ...rotationItems().map((i) => ({ id: i.id, name: i.name })),
+        { id: LOGIN_CYCLE_ITEM_ID, name: "Emblema Assíduo (login)" },
+      ],
       aircraft: AIRCRAFT_CATALOG.map((a) => ({ id: a.id, name: a.name })),
       modes: ADMIN_MODES,
       metrics: ADMIN_METRICS,
@@ -889,7 +905,7 @@ export class AdminService {
     const row = validateSettings(input);
     await this.store.upsert("liveops_settings", [row]);
     await this.done(actor, "update", "liveops_settings", "1",
-      `Retorno diário: ${row.daily_slots} diárias, ${row.weekly_slots} semanais, 1ª vitória ${row.first_win_credits} CR + ${row.first_win_xp} XP`);
+      `Retorno diário: ${row.daily_slots} diárias, ${row.weekly_slots} semanais, 1ª vitória +${row.first_win_xp} XP`);
     return row;
   }
 

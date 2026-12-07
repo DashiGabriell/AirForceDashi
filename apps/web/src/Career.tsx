@@ -135,10 +135,6 @@ function SectionHead({
   );
 }
 
-function CrIcon() {
-  return <img className="car-cr" src="/ui/currency/icon_cr.png" alt="" />;
-}
-
 /** Rank insignia drawn by tier: chevrons → bars → stars → winged star. */
 export function Insignia({ index, className = "" }: { index: number; className?: string }) {
   const chevron = (y: number) => (
@@ -236,11 +232,6 @@ function OpRow({
         </span>
       </span>
       <span className="car-op__reward">
-        {op.rewardCredits > 0 ? (
-          <span className="car-op__cr">
-            <CrIcon />+{fmt(op.rewardCredits)}
-          </span>
-        ) : null}
         {op.rewardXp > 0 ? <span className="car-op__xp">+{fmt(op.rewardXp)} XP</span> : null}
         {seal ? <span className="car-op__seal">Selo da semana</span> : null}
       </span>

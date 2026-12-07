@@ -1003,7 +1003,7 @@ textarea.ops-input {
 }
 
 .ops-reward--mission-2 {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
   margin: -2px 0 8px 0;
   padding-bottom: 10px;
   border-bottom: 1px dashed rgba(255, 255, 255, 0.08);

@@ -149,7 +149,11 @@ describe("EconomyService + LiveOps", () => {
     for (const _ of [0, 1]) {
       const g = eco.authGuest();
       eco.grantMatchReward(g.playerId, { matchId: `m_${g.playerId}`, mode: "checkpoint", won: true, aircraftId: "f22" });
-      expect(eco.claimOperation(g.playerId, "one").credited).toBe(10);
+      const before = eco.store.getWallet(g.playerId)!.credits;
+      // Missão paga só XP: o crédito de uma linha antiga do banco é ignorado.
+      const r = eco.claimOperation(g.playerId, "one");
+      expect(r).toMatchObject({ credited: 0, xp: 10 });
+      expect(r.wallet.credits).toBe(before);
     }
   });
 
