@@ -777,15 +777,21 @@ function AimOverlay({
   const showCue = !aim.raceMode && view !== Cam.REAR && !gunMode;
   /** Real A/G impact point: range, DLZ bar and steering line. */
   const showWeapon = showCue && aim.valid;
-  /** No impact point (sky, or AR-SOLO off): plain reticle on the nose. */
-  const cue = aim.valid ? aim.aim : aim.bore;
+  /** No impact point (sky, or AR-SOLO off): plain reticle where the weapons point. */
+  const cue = aim.valid ? aim.aim : aim.point;
   const cueCol = aim.valid ? col : aim.ready ? HUD : HUD_BAD;
   const showFpm = aim.fpm.on && view !== Cam.REAR;
   const showBore =
     !aim.raceMode &&
     aim.bore.on &&
     view !== Cam.REAR &&
-    !(showCue && !aim.valid && aim.ready && aim.lock.phase !== "locked") &&
+    !(
+      showCue &&
+      !aim.valid &&
+      aim.ready &&
+      aim.lock.phase !== "locked" &&
+      Math.hypot(aim.point.x - aim.bore.x, aim.point.y - aim.bore.y) < 8
+    ) &&
     Math.hypot(aim.bore.x - aim.fpm.x, aim.bore.y - aim.fpm.y) > 8;
   const showLock =
     !aim.raceMode &&

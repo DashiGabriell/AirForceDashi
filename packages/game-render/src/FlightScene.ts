@@ -33,6 +33,8 @@ import {
   gunAmmoName,
   gunCombatFor,
   gunLeadPoint,
+  aimDirection,
+  aimOffsetFromDir,
   gunTargetMult,
   normalizeGunAmmo,
   JetPredictor,
@@ -178,6 +180,10 @@ export interface AimHudState {
   aim: { x: number; y: number; on: boolean };
   fpm: { x: number; y: number; on: boolean };
   bore: { x: number; y: number; on: boolean };
+  /** Where the weapons point (free aim / mira no mouse); = bore when off. */
+  point: { x: number; y: number; on: boolean };
+  /** Free aim on: the reticle follows the mouse. */
+  mouseAim: boolean;
   /** Single-target lock (Attack / Anti-Drone). */
   lock: {
     phase: "none" | "acquiring" | "locked";
@@ -297,6 +303,8 @@ export interface FlightSceneOptions {
   flareMode?: FlareMode;
   /** A/G impact-point aim (settings). Off = plain boresight reticle. Default on. */
   groundAim?: boolean;
+  /** Weapons follow the mouse cursor (within a cone). Default off. */
+  mouseAim?: boolean;
   /** 0..1 while the approach corridor is made resident. */
   onBootProgress?: (progress: number) => void;
   /** Multiplayer: server-assigned spawn, prediction and remote jets. */
@@ -319,6 +327,8 @@ export interface FlightSceneHandle {
   setFlareMode: (mode: FlareMode) => void;
   /** Live A/G impact-point aim toggle from Config. */
   setGroundAim: (on: boolean) => void;
+  /** Live free-aim (mira no mouse) toggle from Config. */
+  setMouseAim: (on: boolean) => void;
   /** Pause-map nav pin (ground beacon when near). */
   setNavWaypoint: (wp: NavWaypoint | null) => void;
   dispose: () => void;
@@ -344,6 +354,11 @@ export async function createFlightScene(
   let mouseSens = options.mouseSens ?? 1;
   let flareMode: FlareMode = options.flareMode ?? "manual";
   let groundAim = options.groundAim ?? true;
+  let mouseAim = options.mouseAim ?? false;
+  canvas.style.cursor = mouseAim ? "crosshair" : "";
+  /** Free-aim offset this frame, quantized like the wire (0 = nose). */
+  let aimAx = 0;
+  let aimAy = 0;
   const baseInternalH = internalHeightForQuality(quality);
   const adaptive = new AdaptiveScale();
   const renderer = new WebGLRenderer({
@@ -548,6 +563,57 @@ export async function createFlightScene(
     gunAim.x = p.x - b.z.x * GUN_CONVERGENCE;
     gunAim.y = p.y - b.z.y * GUN_CONVERGENCE;
     gunAim.z = p.z - b.z.z * GUN_CONVERGENCE;
+    if (aimAx !== 0 || aimAy !== 0) {
+      // Free aim: same point the server takes (gunMuzzlesWorld with dir).
+      const d = aimDirection(b, aimAx, aimAy);
+      gunAim.x = p.x + d.x * GUN_CONVERGENCE;
+      gunAim.y = p.y + d.y * GUN_CONVERGENCE;
+      gunAim.z = p.z + d.z * GUN_CONVERGENCE;
+    }
+  };
+
+  const rayTmp = new Vector3();
+  const camPosTmp = new Vector3();
+  /**
+   * Mouse cursor → free-aim offset. The ray from the camera through the
+   * cursor is followed to the gun convergence distance past the jet, and the
+   * weapons point from the jet at that spot (so the chase camera's offset
+   * does not skew the aim). Quantized like the wire, so prediction == server.
+   */
+  const updateMouseAim = (input: FlightInput, wantInspect: boolean) => {
+    aimAx = 0;
+    aimAy = 0;
+    if (
+      !mouseAim ||
+      wantInspect ||
+      session.paused ||
+      session.lookBackHold ||
+      viewCamera(session) === Cam.REAR ||
+      !Number.isFinite(input.cursorX) ||
+      !Number.isFinite(input.cursorY)
+    ) {
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) return;
+    const nx = ((input.cursorX - rect.left) / rect.width) * 2 - 1;
+    const ny = -(((input.cursorY - rect.top) / rect.height) * 2 - 1);
+    const cam = flightCam.camera;
+    cam.updateMatrixWorld();
+    cam.getWorldPosition(camPosTmp);
+    rayTmp.set(nx, ny, 0.5).unproject(cam).sub(camPosTmp).normalize();
+    const p = jet.position;
+    const reach =
+      Math.hypot(camPosTmp.x - p.x, camPosTmp.y - p.y, camPosTmp.z - p.z) + GUN_CONVERGENCE;
+    const dx = camPosTmp.x + rayTmp.x * reach - p.x;
+    const dy = camPosTmp.y + rayTmp.y * reach - p.y;
+    const dz = camPosTmp.z + rayTmp.z * reach - p.z;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 1e-3) return;
+    const o = aimOffsetFromDir(jet.basis, { x: dx / len, y: dy / len, z: dz / len });
+    const q = quantizeInput({ seq: 0, bank: 0, pitch: 0, buttons: 0, ax: o.ax, ay: o.ay });
+    aimAx = q.ax ?? 0;
+    aimAy = q.ay ?? 0;
   };
 
   const aimFx = createAimMarker();
@@ -1176,6 +1242,7 @@ export async function createFlightScene(
       }
     }
     if (!input.fireHeld) triggerLatch = false;
+    updateMouseAim(input, wantInspect);
     const gunCold = !!missionOver || netHold || session.paused;
     const gunTrigger =
       gun.hasGun && selectedWeapon === "gun" && input.fireHeld && !triggerLatch && !gunCold;
@@ -1224,6 +1291,8 @@ export async function createFlightScene(
           bank: input.bank,
           pitch: input.pitch,
           buttons,
+          ax: aimAx,
+          ay: aimAy,
         });
         // Shells leave from the pose of this step's start, like the server.
         if (gun.hasGun) {
@@ -1293,20 +1362,35 @@ export async function createFlightScene(
       1100,
     );
     const raceMode = session.playMode === PlayMode.CHECKPOINT;
-    aim = sampleAim(aimOrigin, nose, world.sampleFloor, {
+    /** Where the weapons point: the nose, or off it with free aim. */
+    const aimDir = aimDirection(jet.basis, aimAx, aimAy);
+    aim = sampleAim(aimOrigin, aimDir, world.sampleFloor, {
       velocity: jet.velocity,
       missilesReady: netView?.self ? netView.self.missiles : missiles.ready,
       buildings: cityBoxesEarly,
       waterLevel: WATER_LEVEL,
     });
+    // sampleAim's "bore" is along aimDir: keep it as the free-aim point and put
+    // the bore cross back on the real nose.
+    const freeX = aim.boreX;
+    const freeY = aim.boreY;
+    const freeZ = aim.boreZ;
+    if (aimAx !== 0 || aimAy !== 0) {
+      aim = {
+        ...aim,
+        boreX: aimOrigin.x + nose.x * 600,
+        boreY: aimOrigin.y + nose.y * 600,
+        boreZ: aimOrigin.z + nose.z * 600,
+      };
+    }
     const aimReach = aim.range > 1 ? aim.range : DLZ_RAERO + 400;
     const meshAim = world.constructions.segment(
       aimOrigin.x,
       aimOrigin.y,
       aimOrigin.z,
-      aimOrigin.x + nose.x * aimReach,
-      aimOrigin.y + nose.y * aimReach,
-      aimOrigin.z + nose.z * aimReach,
+      aimOrigin.x + aimDir.x * aimReach,
+      aimOrigin.y + aimDir.y * aimReach,
+      aimOrigin.z + aimDir.z * aimReach,
     );
     if (meshAim && meshAim.dist < aim.range) {
       aim = {
@@ -1320,12 +1404,12 @@ export async function createFlightScene(
       };
     }
     if (!groundAim) {
-      // AR-SOLO off: plain boresight reticle, missiles fly down the nose.
+      // AR-SOLO off: plain reticle, missiles fly where the weapons point.
       aim = {
         ...aim,
-        x: aim.boreX,
-        y: aim.boreY,
-        z: aim.boreZ,
+        x: freeX,
+        y: freeY,
+        z: freeZ,
         range: 0,
         valid: false,
         inDlz: false,
@@ -1406,7 +1490,7 @@ export async function createFlightScene(
         lockState = { phase: "none", progress: 0, targetId: null, kind: null, range: 0, x: 0, y: 0, z: 0 };
       }
     } else if (lockMission) {
-      lockState = targetLock.tick(dt, aimOrigin, nose, lockCandidates);
+      lockState = targetLock.tick(dt, aimOrigin, aimDir, lockCandidates);
     } else if (lockState.phase !== "none") {
       targetLock.clear();
       lockState = targetLock.state;
@@ -1440,6 +1524,8 @@ export async function createFlightScene(
       aim: projectWorld(aim.x, aim.y, aim.z),
       fpm: projectWorld(aim.fpmX, aim.fpmY, aim.fpmZ),
       bore: projectWorld(aim.boreX, aim.boreY, aim.boreZ),
+      point: projectWorld(freeX, freeY, freeZ),
+      mouseAim,
       lock: {
         phase: lockState.phase,
         progress: lockState.progress,
@@ -1449,7 +1535,7 @@ export async function createFlightScene(
       },
     };
 
-    // Gun reticle: lead pipper on the target nearest the nose (≤ 20°, ≤ 1.5 km),
+    // Gun reticle: lead pipper on the target nearest the aim line (≤ 20°, ≤ 1.5 km),
     // else the convergence point on the boresight.
     gunReticle = null;
     const gp = gun.profile;
@@ -1462,7 +1548,7 @@ export async function createFlightScene(
         const dz = z - jet.position.z;
         const d = Math.hypot(dx, dy, dz);
         if (d < 30 || d > 1500) return;
-        const cos = (dx * nose.x + dy * nose.y + dz * nose.z) / d;
+        const cos = (dx * aimDir.x + dy * aimDir.y + dz * aimDir.z) / d;
         if (cos < COS_GUN_CONE || (best && cos <= best.cos)) return;
         best = { x, y, z, vx, vy, vz, d, cos };
       };
@@ -1501,9 +1587,9 @@ export async function createFlightScene(
       } else {
         gunReticle = {
           ...projectWorld(
-            jet.position.x + nose.x * GUN_CONVERGENCE,
-            jet.position.y + nose.y * GUN_CONVERGENCE,
-            jet.position.z + nose.z * GUN_CONVERGENCE,
+            jet.position.x + aimDir.x * GUN_CONVERGENCE,
+            jet.position.y + aimDir.y * GUN_CONVERGENCE,
+            jet.position.z + aimDir.z * GUN_CONVERGENCE,
           ),
           lead: false,
           inRange: true,
@@ -1535,7 +1621,7 @@ export async function createFlightScene(
                 y: aim.y - aimOrigin.y,
                 z: aim.z - aimOrigin.z,
               }
-            : nose;
+            : aimDir;
         const bay = nozzleWorld(0, -0.2, 2.5);
         const fired = missiles.tryFire(
           { x: bay.x, y: bay.y, z: bay.z },
@@ -2171,6 +2257,15 @@ export async function createFlightScene(
     groundAim = on;
   };
 
+  const setMouseAim = (on: boolean) => {
+    mouseAim = on;
+    canvas.style.cursor = on ? "crosshair" : "";
+    if (!on) {
+      aimAx = 0;
+      aimAy = 0;
+    }
+  };
+
   const setNavWaypoint = (wp: NavWaypoint | null) => {
     navBeacon.setTarget(wp);
   };
@@ -2218,6 +2313,7 @@ export async function createFlightScene(
     setMouseSens,
     setFlareMode,
     setGroundAim,
+    setMouseAim,
     setNavWaypoint,
     dispose,
     renderer,

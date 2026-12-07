@@ -143,6 +143,7 @@ export {
   type GunTargetKind,
 } from "./combat/GunSystem";
 export * from "./combat/gunMounts";
+export * from "./combat/aimOffset";
 export {
   GUNS,
   AIRCRAFT_GUN,

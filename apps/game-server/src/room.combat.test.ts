@@ -335,3 +335,63 @@ describe("Room combat", () => {
     expect(ja.flags & JetFlag.GUN).toBe(0);
   });
 });
+
+describe("Room free aim (mira no mouse)", () => {
+  const deg = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => {
+    const la = Math.hypot(a.x, a.y, a.z);
+    const lb = Math.hypot(b.x, b.y, b.z);
+    return (Math.acos(Math.min(1, (a.x * b.x + a.y * b.y + a.z * b.z) / (la * lb))) * 180) / Math.PI;
+  };
+
+  /** a fires one missile with this aim offset; angle (deg) between it and a's nose. */
+  const shotAngle = (ax: number, ay: number) => {
+    const { room, a, tick } = duel();
+    tick();
+    const n = room.jetOf("a")!.basis.nose();
+    room.pushInputs("a", [{ seq: 1000, bank: 0, pitch: 0, buttons: Btn.FIRE, ax, ay }]);
+    room.pushInputs("b", [{ seq: 1000, bank: 0, pitch: 0, buttons: 0 }]);
+    room.step();
+    const m = lastSnap(a).missiles.find((x) => x.owner === "a")!;
+    expect(m).toBeDefined();
+    return deg({ x: m.vx, y: m.vy, z: m.vz }, n);
+  };
+
+  it("an unaimed missile leaves along the nose", () => {
+    expect(shotAngle(0, 0)).toBeLessThan(1);
+  });
+
+  it("the missile leaves toward the aim offset, at most the cone", () => {
+    expect(shotAngle(1, 0)).toBeGreaterThan(13);
+    expect(shotAngle(1, 0)).toBeLessThan(17);
+    // A tampered client asking for far more stays at the cone's edge.
+    expect(shotAngle(50, -50)).toBeLessThan(17);
+  });
+
+  it("the cannon hits a jet off the nose only when aimed at it", () => {
+    const run = (ax: number) => {
+      const { room } = duel();
+      let seq = 0;
+      for (let i = 0; i < 3 * SIM_HZ; i++) {
+        const me = room.jetOf("a")!;
+        const b = me.basis;
+        // 12 degrees right of the nose, 500 m out.
+        const t = (12 * Math.PI) / 180;
+        const dx = -b.z.x * Math.cos(t) + b.x.x * Math.sin(t);
+        const dy = -b.z.y * Math.cos(t) + b.x.y * Math.sin(t);
+        const dz = -b.z.z * Math.cos(t) + b.x.z * Math.sin(t);
+        room.jetOf("b")!.position.set(
+          me.position.x + dx * 500,
+          me.position.y + dy * 500,
+          me.position.z + dz * 500,
+        );
+        seq++;
+        room.pushInputs("a", [{ seq, bank: 0, pitch: 0, buttons: Btn.GUN, ax, ay: 0 }]);
+        room.pushInputs("b", [{ seq, bank: 0, pitch: 0, buttons: 0 }]);
+        room.step();
+      }
+      return room.combatOf("b")!.health;
+    };
+    expect(run(0)).toBe(1);
+    expect(run(12 / 15)).toBeLessThan(1);
+  });
+});

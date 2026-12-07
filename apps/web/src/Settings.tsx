@@ -412,6 +412,21 @@ export function Settings({
                 <Row icon={ICO.invert} label="Inverter eixo Y" desc="Olhar com o mouse">
                   <Switch label="Inverter eixo Y" on={s.invertY} onToggle={() => patch({ invertY: !s.invertY })} />
                 </Row>
+                <Row
+                  icon={ICO.mouse}
+                  label="Mira no mouse"
+                  desc={
+                    s.mouseAim
+                      ? "Armas apontam para o cursor (até 15° do nariz)"
+                      : "Armas apontam para o nariz do jato"
+                  }
+                >
+                  <Switch
+                    label="Mira no mouse"
+                    on={s.mouseAim}
+                    onToggle={() => patch({ mouseAim: !s.mouseAim })}
+                  />
+                </Row>
               </Group>
 
               <section className="cx-group cx-keys" style={{ animationDelay: "80ms" }}>

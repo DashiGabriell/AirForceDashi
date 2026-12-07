@@ -1681,6 +1681,21 @@ export const PauseMenu = memo(function PauseMenu({
                   onPick={(id) => patch({ groundAim: id === "on" })}
                 />
               </div>
+              <div className="pz-cfg__row">
+                <span className="pz-cfg__label">
+                  Mira no mouse
+                  <span className="pz-cfg__hint">Armas apontam para o cursor</span>
+                </span>
+                <Seg<"on" | "off">
+                  value={settings.mouseAim ? "on" : "off"}
+                  label="Mira no mouse"
+                  options={[
+                    ["on", "Ligada"],
+                    ["off", "Desligada"],
+                  ]}
+                  onPick={(id) => patch({ mouseAim: id === "on" })}
+                />
+              </div>
 
               <p className="pz-cfg__group">Gráficos</p>
               <div className="pz-cfg__row">

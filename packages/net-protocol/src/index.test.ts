@@ -9,6 +9,7 @@ import {
   encodeClient,
   encodeServer,
   makeRoomCode,
+  quantizeInput,
   ROOM_CODE_LENGTH,
   SIM_HZ,
   type JetSnapshot,
@@ -153,6 +154,33 @@ describe("net-protocol", () => {
     expect(cheat).toEqual({ t: "input", frames: [{ seq: 1, bank: 1, pitch: -1, buttons: 0 }] });
   });
 
+  it("carries the free-aim offset only when it is off the nose, clamped", () => {
+    const raw = encodeClient({
+      t: "input",
+      frames: [
+        { seq: 1, bank: 0, pitch: 0, buttons: 0, ax: 0.5, ay: -0.25 },
+        { seq: 2, bank: 0, pitch: 0, buttons: 0, ax: 0, ay: 0 },
+      ],
+    });
+    expect(JSON.parse(raw).f).toEqual([
+      [1, 0, 0, 0, 0.5, -0.25],
+      [2, 0, 0, 0],
+    ]);
+    expect(decodeClient(raw)).toEqual({
+      t: "input",
+      frames: [
+        { seq: 1, bank: 0, pitch: 0, buttons: 0, ax: 0.5, ay: -0.25 },
+        { seq: 2, bank: 0, pitch: 0, buttons: 0 },
+      ],
+    });
+    const cheat = decodeClient(JSON.stringify({ t: "input", f: [[1, 0, 0, 0, 9, -9]] }));
+    expect(cheat).toEqual({ t: "input", frames: [{ seq: 1, bank: 0, pitch: 0, buttons: 0, ax: 1, ay: -1 }] });
+    expect(decodeClient(JSON.stringify({ t: "input", f: [[1, 0, 0, 0, 0.5]] }))).toBeNull();
+    expect(quantizeInput({ seq: 1, bank: 0, pitch: 0, buttons: 0, ax: 0.123456, ay: 0 })).toEqual({
+      seq: 1, bank: 0, pitch: 0, buttons: 0, ax: 0.1235, ay: 0,
+    });
+  });
+
   it("rejects malformed client frames", () => {
     expect(decodeClient("not json")).toBeNull();
     expect(decodeClient(JSON.stringify({ t: "nope" }))).toBeNull();
@@ -210,7 +238,7 @@ describe("net-protocol", () => {
     expect(noAmmo).toMatchObject({ gunAmmoId: "" });
     const hit = { t: "hit" as const, target: "p2", dmg: 0.25 };
     expect(decodeServer(encodeServer(hit))).toEqual(hit);
-    expect(PROTOCOL_VERSION).toBe(4);
+    expect(PROTOCOL_VERSION).toBe(5);
   });
 
   it("makes readable room codes", () => {

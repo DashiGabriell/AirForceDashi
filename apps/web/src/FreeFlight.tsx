@@ -163,6 +163,7 @@ export function FreeFlight({
         mouseSens: s0.mouseSens,
         flareMode: s0.flareMode,
         groundAim: s0.groundAim,
+        mouseAim: s0.mouseAim,
         skinId,
         aaWeaponId,
         agWeaponId,
@@ -303,6 +304,10 @@ export function FreeFlight({
   useEffect(() => {
     sceneRef.current?.setGroundAim(settings.groundAim);
   }, [settings.groundAim]);
+
+  useEffect(() => {
+    sceneRef.current?.setMouseAim(settings.mouseAim);
+  }, [settings.mouseAim]);
 
   useEffect(() => {
     sceneRef.current?.setNavWaypoint(navWaypoint);

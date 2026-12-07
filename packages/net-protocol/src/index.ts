@@ -9,7 +9,7 @@
  */
 
 /** Bump on any breaking change; server refuses mismatched clients. */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 /** Fixed simulation rate shared by client prediction and the server loop. */
 export const SIM_HZ = 30;
@@ -49,6 +49,12 @@ export interface InputFrame {
   bank: number;
   pitch: number;
   buttons: number;
+  /**
+   * Free aim ("mira no mouse"): weapons offset from the nose, -1..1 of the
+   * aim cone to the right (`ax`) and up (`ay`). Absent / 0 = along the nose.
+   */
+  ax?: number;
+  ay?: number;
 }
 
 // ── Players / jets ───────────────────────────────────────────────────────
@@ -439,29 +445,47 @@ function unpackMissile(a: unknown): MissileSnapshot | null {
  */
 export function quantizeInput(f: InputFrame): InputFrame {
   const q = (v: number) => r4(Math.max(-1, Math.min(1, v)));
-  return { seq: Math.trunc(f.seq), bank: q(f.bank), pitch: q(f.pitch), buttons: f.buttons & 0xff };
+  const out: InputFrame = {
+    seq: Math.trunc(f.seq),
+    bank: q(f.bank),
+    pitch: q(f.pitch),
+    buttons: f.buttons & 0xff,
+  };
+  const ax = q(f.ax ?? 0);
+  const ay = q(f.ay ?? 0);
+  if (ax !== 0 || ay !== 0) {
+    out.ax = ax;
+    out.ay = ay;
+  }
+  return out;
 }
 
-type PackedInput = [number, number, number, number];
+/** [seq, bank, pitch, buttons], plus [ax, ay] when the weapons aim off the nose. */
+type PackedInput = number[];
 
-const packInput = (f: InputFrame): PackedInput => [
-  f.seq,
-  r4(f.bank),
-  r4(f.pitch),
-  f.buttons,
-];
+const packInput = (f: InputFrame): PackedInput => {
+  const ax = r4(f.ax ?? 0);
+  const ay = r4(f.ay ?? 0);
+  const base = [f.seq, r4(f.bank), r4(f.pitch), f.buttons];
+  return ax !== 0 || ay !== 0 ? [...base, ax, ay] : base;
+};
 
 function unpackInput(a: unknown): InputFrame | null {
-  if (!Array.isArray(a) || a.length !== 4) return null;
+  if (!Array.isArray(a) || (a.length !== 4 && a.length !== 6)) return null;
   if (!a.every((v) => typeof v === "number" && Number.isFinite(v))) return null;
-  const [seq, bank, pitch, buttons] = a as PackedInput;
+  const [seq = 0, bank = 0, pitch = 0, buttons = 0, ax = 0, ay = 0] = a as number[];
   const clamp1 = (v: number) => Math.max(-1, Math.min(1, v));
-  return {
+  const f: InputFrame = {
     seq: Math.trunc(seq),
     bank: clamp1(bank),
     pitch: clamp1(pitch),
     buttons: buttons & 0xff,
   };
+  if (ax !== 0 || ay !== 0) {
+    f.ax = clamp1(ax);
+    f.ay = clamp1(ay);
+  }
+  return f;
 }
 
 export function encodeClient(msg: ClientMessage): string {

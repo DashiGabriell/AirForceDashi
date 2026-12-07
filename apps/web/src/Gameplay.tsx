@@ -262,6 +262,7 @@ export function Gameplay({
         mouseSens: progressRef.current.settings.mouseSens,
         flareMode: progressRef.current.settings.flareMode,
         groundAim: progressRef.current.settings.groundAim,
+        mouseAim: progressRef.current.settings.mouseAim,
         skinId: progressRef.current.skinId,
         aaWeaponId: equipped.aaWeaponId || "aim-9-sidewinder",
         agWeaponId: equipped.agWeaponId || "jdam",
@@ -574,6 +575,9 @@ export function Gameplay({
             }
             if (partial.groundAim != null) {
               sceneRef.current?.setGroundAim(next.settings.groundAim);
+            }
+            if (partial.mouseAim != null) {
+              sceneRef.current?.setMouseAim(next.settings.mouseAim);
             }
           }}
           navWaypoint={navWaypoint}

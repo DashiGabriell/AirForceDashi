@@ -11,6 +11,7 @@ import {
   JetSimulation,
   TargetLockTracker,
   Vec3,
+  aimDirection,
   basisToQuat,
   defaultLoadoutFor,
   gunMuzzlesWorld,
@@ -113,6 +114,9 @@ interface Combat {
   baseSpeed: number;
   /** Pulses seen in this tick's input frames. */
   wantFire: boolean;
+  /** Free-aim offset of the frame that pulled the missile trigger. */
+  fireAx: number;
+  fireAy: number;
   wantFlare: boolean;
   /** Internal gun: real magazine per life, no rearm (D4). */
   gun: GunSystem;
@@ -827,6 +831,8 @@ export class Room {
       spawn,
       baseSpeed: perf.handling.baseSpeed,
       wantFire: false,
+      fireAx: 0,
+      fireAy: 0,
       wantFlare: false,
       gun: new GunSystem(perf.gunCombat),
       gunSteps: [],
@@ -931,9 +937,13 @@ export class Room {
     let stepped = false;
     while (s.budget >= 1 && s.inputs.length) {
       const f = s.inputs.shift()!;
-      if (c) this.noteGunStep(s, c, (f.buttons & Btn.GUN) !== 0);
+      if (c) this.noteGunStep(s, c, (f.buttons & Btn.GUN) !== 0, f);
       this.stepJet(s.jet, f);
-      if (c && f.buttons & Btn.FIRE) c.wantFire = true;
+      if (c && f.buttons & Btn.FIRE) {
+        c.wantFire = true;
+        c.fireAx = f.ax ?? 0;
+        c.fireAy = f.ay ?? 0;
+      }
       if (c && f.buttons & Btn.FLARE) c.wantFlare = true;
       s.last = f;
       s.ack = f.seq;
@@ -945,7 +955,7 @@ export class Room {
       return;
     }
     if (++s.starved > STARVE_TICKS) {
-      if (c) this.noteGunStep(s, c, false);
+      if (c) this.noteGunStep(s, c, false, s.last);
       this.stepJet(s.jet, { ...s.last, buttons: s.last.buttons & ~STALE_DROP });
       s.budget = Math.max(0, s.budget - 1);
     }
@@ -1054,7 +1064,10 @@ export class Room {
     return !!s.jet && !!s.combat && s.combat.alive && s.combat.protectLeft <= 0;
   }
 
-  /** Radar lock along the nose. Allies, the dead and the spawn-protected are invisible. */
+  /**
+   * Radar lock along where the weapons point (the nose, or the free-aim
+   * offset of the last input). Allies, the dead and the spawn-protected are invisible.
+   */
   private stepLock(s: Slot): void {
     const c = s.combat;
     if (!s.jet || !c) return;
@@ -1068,7 +1081,8 @@ export class Room {
       const p = o.jet!.position;
       candidates.push({ id: o.peer.id, kind: "aa", x: p.x, y: p.y, z: p.z });
     }
-    c.lock.tick(SIM_DT, s.jet.position, s.jet.basis.nose(), candidates);
+    const look = aimDirection(s.jet.basis, s.last.ax ?? 0, s.last.ay ?? 0);
+    c.lock.tick(SIM_DT, s.jet.position, look, candidates);
   }
 
   /** FIRE pulse: guided on the locked player when the lock is complete, else dumb fire. */
@@ -1091,21 +1105,24 @@ export class Room {
         s.peer.aaWeaponId,
         c.arsenal.profile,
         s.jet.position,
-        s.jet.basis.nose(),
+        aimDirection(s.jet.basis, c.fireAx, c.fireAy),
         s.jet.speed,
       ),
     );
   }
 
   /** Records the pose a step starts from, for the gun (same as FlightScene). */
-  private noteGunStep(s: Slot, c: Combat, held: boolean): void {
+  private noteGunStep(s: Slot, c: Combat, held: boolean, f: InputFrame): void {
     if (!s.jet || !c.gun.hasGun) return;
     const jet = s.jet;
+    const ax = f.ax ?? 0;
+    const ay = f.ay ?? 0;
     const { muzzles, aim } = gunMuzzlesWorld(
       s.peer.aircraft as Aircraft,
       jet.position,
       jet.basis,
       GUN_CONVERGENCE,
+      ax !== 0 || ay !== 0 ? aimDirection(jet.basis, ax, ay) : undefined,
     );
     c.gunSteps.push({
       held,

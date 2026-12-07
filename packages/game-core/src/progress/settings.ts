@@ -17,6 +17,8 @@ export interface PlayerSettings {
   flareMode: FlareMode;
   /** Mira AR-SOLO (ponto de impacto no terreno). Desligada = mira normal no nariz. */
   groundAim: boolean;
+  /** Mira no mouse: armas apontam para o cursor (dentro de um cone à frente). */
+  mouseAim: boolean;
   /** Inverte o eixo Y do mouse look. */
   invertY: boolean;
   shadows: ShadowQuality;
@@ -61,6 +63,7 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
   mouseSens: 1,
   flareMode: "manual",
   groundAim: true,
+  mouseAim: false,
   invertY: false,
   shadows: "medium",
   antiAliasing: "fxaa",
@@ -106,6 +109,7 @@ export function normalizeSettings(partial?: Partial<PlayerSettings> | null): Pla
     mouseSens: Math.min(2, Math.max(0.35, num(p.mouseSens, d.mouseSens))),
     flareMode: normalizeFlareMode((p.flareMode as FlareMode | undefined) ?? d.flareMode),
     groundAim: bool(p.groundAim, d.groundAim),
+    mouseAim: bool(p.mouseAim, d.mouseAim),
     invertY: bool(p.invertY, d.invertY),
     shadows: pick(p.shadows, SHADOWS, d.shadows),
     antiAliasing: pick(p.antiAliasing, AA_MODES, d.antiAliasing),

@@ -25,6 +25,9 @@ export interface FlightInput {
   mouseDx: number;
   mouseDy: number;
   wheel: number;
+  /** Mouse cursor in client (CSS) px; NaN until the mouse moves (touch: always). */
+  cursorX: number;
+  cursorY: number;
 }
 
 export function emptyInput(): FlightInput {
@@ -45,6 +48,8 @@ export function emptyInput(): FlightInput {
     mouseDx: 0,
     mouseDy: 0,
     wheel: 0,
+    cursorX: Number.NaN,
+    cursorY: Number.NaN,
   };
 }
 
@@ -66,6 +71,8 @@ export class KeyboardFlightInput {
   private mouseDx = 0;
   private mouseDy = 0;
   private wheel = 0;
+  private cursorX = Number.NaN;
+  private cursorY = Number.NaN;
   private abMouse = false;
   private fireMouse = false;
   /** Wheel travel waiting to become a weapon switch (one per notch). */
@@ -139,6 +146,8 @@ export class KeyboardFlightInput {
     const onMouseMove = (e: MouseEvent) => {
       this.mouseDx += e.movementX;
       this.mouseDy += e.movementY;
+      this.cursorX = e.clientX;
+      this.cursorY = e.clientY;
     };
     const onWheel = (e: WheelEvent) => {
       // Holding Q (inspect camera): the wheel zooms, as before.
@@ -199,6 +208,8 @@ export class KeyboardFlightInput {
       mouseDx: this.mouseDx,
       mouseDy: this.mouseDy,
       wheel: this.wheel,
+      cursorX: this.cursorX,
+      cursorY: this.cursorY,
     };
 
     this.edges.fire = false;

@@ -66,12 +66,14 @@ interface BasisLike {
  * World muzzles of `aircraft` for a jet at `pos` with `basis`, plus the
  * convergence point `range` metres down the boresight (nose = −basis.z).
  * Client and match server both use this, so shots leave from the same place.
+ * `dir` (unit, free aim) moves the convergence point off the boresight.
  */
 export function gunMuzzlesWorld(
   aircraft: Aircraft,
   pos: { x: number; y: number; z: number },
   basis: BasisLike,
   range: number,
+  dir?: { x: number; y: number; z: number },
 ): { muzzles: { x: number; y: number; z: number }[]; aim: { x: number; y: number; z: number } } {
   const mounts = GUN_MOUNTS[aircraft] ?? [];
   const b = basis;
@@ -82,6 +84,8 @@ export function gunMuzzlesWorld(
   }));
   return {
     muzzles,
-    aim: { x: pos.x - b.z.x * range, y: pos.y - b.z.y * range, z: pos.z - b.z.z * range },
+    aim: dir
+      ? { x: pos.x + dir.x * range, y: pos.y + dir.y * range, z: pos.z + dir.z * range }
+      : { x: pos.x - b.z.x * range, y: pos.y - b.z.y * range, z: pos.z - b.z.z * range },
   };
 }
