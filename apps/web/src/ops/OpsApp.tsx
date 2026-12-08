@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useRef, useState } from "react";
 import { opsApi, opsErrorText, type AdminState } from "./api";
 import { Overview } from "./Overview";
+import { Skins } from "./Skins";
 import { Audit, Daily, Events, Mail, Missions, Players, Seasons, Shop, type Ctx } from "./Sections";
 import { Icon } from "./ui";
 import { ApiError } from "../api/economyClient";
 
-type Page = "overview" | "missions" | "seasons" | "events" | "shop" | "mail" | "daily" | "players" | "audit";
+type Page = "overview" | "missions" | "seasons" | "events" | "shop" | "skins" | "mail" | "daily" | "players" | "audit";
 
 const ICO: Record<Page, string> = {
   overview: "M3 13h4v8H3zm7-6h4v14h-4zm7-4h4v18h-4z",
@@ -13,6 +14,7 @@ const ICO: Record<Page, string> = {
   seasons: "M5 3h14v4l-4 4 4 4v6H5v-6l4-4-4-4zm2 2v1.2L11 10.2 15 6.2V5zm4 8.8-4 4V19h10v-1.2z",
   events: "M12 2 9.2 8.6 2 9.3l5.5 4.7L5.8 21 12 17.3 18.2 21l-1.7-7 5.5-4.7-7.2-.7z",
   shop: "M4 7h16l-1.5 12.5a2 2 0 0 1-2 1.5h-9a2 2 0 0 1-2-1.5zm4 0a4 4 0 0 1 8 0h-2a2 2 0 0 0-4 0z",
+  skins: "M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16.5A4.5 4.5 0 0 0 21 10.7C21 6.4 17 3 12 3zM6.5 12a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z",
   mail: "M3 5h18v14H3zm2 2v.5l7 4.5 7-4.5V7zm0 2.9V17h14V9.9l-7 4.5z",
   daily: "M4 6.5h16v13H4zM4 10.5h16M8.5 4v4M15.5 4v4",
   players: "M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm-8 9c0-4 3.6-7 8-7s8 3 8 7z",
@@ -34,6 +36,7 @@ const NAV: { group: string; items: [Page, string][] }[] = [
     group: "Jogadores",
     items: [
       ["shop", "Loja rotativa"],
+      ["skins", "Skins"],
       ["mail", "Correio"],
       ["players", "Jogadores"],
     ],
@@ -147,6 +150,7 @@ export function OpsApp() {
     missions: rows.mission_pool.filter((m) => m.active !== false).length,
     events: rows.events.filter((e) => e.active !== false && Date.parse(String(e.ends_at)) > Date.now()).length,
     shop: rows.shop_offers.filter((o) => o.active !== false && Date.parse(String(o.ends_at)) > Date.now()).length,
+    skins: (rows.skins ?? []).filter((o) => o.active !== false).length,
   };
 
   return (
@@ -204,6 +208,7 @@ export function OpsApp() {
         {page === "seasons" ? <Seasons ctx={ctx} /> : null}
         {page === "events" ? <Events ctx={ctx} /> : null}
         {page === "shop" ? <Shop ctx={ctx} /> : null}
+        {page === "skins" ? <Skins ctx={ctx} /> : null}
         {page === "mail" ? <Mail ctx={ctx} composeTo={mailTo} onComposed={() => setMailTo(null)} /> : null}
         {page === "daily" ? <Daily ctx={ctx} /> : null}
         {page === "players" ? (

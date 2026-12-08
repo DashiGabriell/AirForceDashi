@@ -34,9 +34,17 @@ import {
   type MailReward,
 } from "./mail";
 import type { PassRewardDef } from "./monetization";
-import type { MatchMode, OperationMetric } from "./schemas";
+import type { ItemRarity, MatchMode, OperationMetric } from "./schemas";
 import { EconomyError } from "./service";
 import { MAX_DISCOUNT, MIN_DISCOUNT, ROTATION_SLOTS, rotationItems, sanitizeShopOffers } from "./shop";
+import {
+  SKIN_AIRCRAFT_MAX,
+  SKIN_ID_RE,
+  SKIN_MAX_PRICE,
+  SKIN_RARITIES,
+  isWebp,
+  skinsFromRows,
+} from "./skins";
 import type { EconomyStore } from "./store";
 
 // ── Tabelas e linhas ────────────────────────────────────────────────
@@ -49,7 +57,8 @@ export type AdminTable =
   | "events"
   | "event_missions"
   | "mail"
-  | "shop_offers";
+  | "shop_offers"
+  | "skins";
 
 export const ADMIN_TABLES: AdminTable[] = [
   "seasons",
@@ -60,14 +69,15 @@ export const ADMIN_TABLES: AdminTable[] = [
   "event_missions",
   "mail",
   "shop_offers",
+  "skins",
 ];
 
 export type Row = Record<string, unknown>;
 export type AdminRows = Record<AdminTable, Row[]>;
 
 /** Tabelas com coluna `active` (desligar sem apagar). */
-export type ToggleEntity = "mission_pool" | "events" | "mail" | "shop_offers";
-export const TOGGLE_ENTITIES: ToggleEntity[] = ["mission_pool", "events", "mail", "shop_offers"];
+export type ToggleEntity = "mission_pool" | "events" | "mail" | "shop_offers" | "skins";
+export const TOGGLE_ENTITIES: ToggleEntity[] = ["mission_pool", "events", "mail", "shop_offers", "skins"];
 
 export const ADMIN_MODES: MatchMode[] = [
   "checkpoint",
@@ -201,6 +211,8 @@ export interface AdminStore {
   audit(entry: AuditEntry): Promise<void>;
   auditLog(limit: number): Promise<AuditEntry[]>;
   overview(days: number, now: Date): Promise<AdminOverview>;
+  /** Grava um arquivo público (textura de skin) e devolve a URL. */
+  putFile(name: string, bytes: Uint8Array, contentType: string): Promise<string>;
 }
 
 // ── Validação ───────────────────────────────────────────────────────
@@ -509,7 +521,8 @@ export function catalogFromRows(
   rows: Pick<
     AdminRows,
     "seasons" | "season_rewards" | "mission_pool" | "liveops_settings" | "events" | "event_missions" | "shop_offers"
-  >,
+  > &
+    Partial<Pick<AdminRows, "skins">>,
   now = new Date(),
 ): { catalog: LiveOpsCatalog; rejected: string[] } {
   const t = now.getTime();
@@ -572,6 +585,7 @@ export function catalogFromRows(
   );
   const st = rows.liveops_settings.find((r) => Number(r.id) === 1);
   const daily = dailyConfigFromSettings(st);
+  const skins = skinsFromRows(rows.skins ?? []);
 
   const result = sanitizeCatalog({
     seasons,
@@ -580,10 +594,11 @@ export function catalogFromRows(
     events: events.events,
     shopOffers: shop.offers,
     ...(daily.daily ? { daily: daily.daily } : {}),
+    skins: skins.skins,
   });
   return {
     catalog: result.catalog,
-    rejected: [...result.rejected, ...events.rejected, ...shop.rejected, ...daily.rejected],
+    rejected: [...result.rejected, ...events.rejected, ...shop.rejected, ...daily.rejected, ...skins.rejected],
   };
 }
 
@@ -663,6 +678,7 @@ export function rowsFromCatalog(catalog: LiveOpsCatalog = DEFAULT_LIVEOPS_CATALO
     event_missions: [],
     mail: [],
     shop_offers: [],
+    skins: [],
   };
 }
 
@@ -831,6 +847,14 @@ export class MemoryAdminStore implements AdminStore {
   async overview(days: number, now: Date) {
     return overviewFromStore(this.store, days, now);
   }
+
+  /** Arquivos públicos em memória (dev): servidos pela API em /skin-files/<nome>. */
+  readonly files = new Map<string, { bytes: Uint8Array; contentType: string }>();
+
+  async putFile(name: string, bytes: Uint8Array, contentType: string) {
+    this.files.set(name, { bytes, contentType });
+    return `/skin-files/${encodeURIComponent(name)}`;
+  }
 }
 
 const PK: Record<AdminTable, string[]> = {
@@ -842,6 +866,7 @@ const PK: Record<AdminTable, string[]> = {
   event_missions: ["id"],
   mail: ["id"],
   shop_offers: ["id"],
+  skins: ["id"],
 };
 
 function samePk(table: AdminTable, a: Row, b: Row): boolean {
@@ -984,6 +1009,35 @@ export class AdminService {
     return row;
   }
 
+  /**
+   * Publica ou edita uma skin de textura. Arquivos (WebP) são opcionais na
+   * edição; na criação, textura e miniatura são obrigatórias.
+   */
+  async saveSkin(
+    actor: AdminActor,
+    input: Row,
+    files: { texture?: Uint8Array | null; thumb?: Uint8Array | null } = {},
+  ): Promise<Row> {
+    const rows = await this.store.rows();
+    const prev = rows.skins.find((s) => s.id === input.id);
+    const row = validateSkin(input, prev);
+    const stamp = this.now().getTime().toString(36);
+    if (files.texture) {
+      if (!isWebp(files.texture)) bad("texture");
+      row.texture_url = await this.store.putFile(`${row.id}-${stamp}.webp`, files.texture, "image/webp");
+    }
+    if (files.thumb) {
+      if (!isWebp(files.thumb)) bad("thumb");
+      row.thumb_url = await this.store.putFile(`${row.id}-${stamp}_thumb.webp`, files.thumb, "image/webp");
+    }
+    if (!row.texture_url) bad("texture");
+    if (!row.thumb_url) bad("thumb");
+    await this.store.upsert("skins", [row]);
+    await this.done(actor, prev ? "update" : "create", "skins", String(row.id),
+      `Skin "${row.name}" ${prev ? "editada" : "publicada"} (${row.cost_dc} DC, ${row.rarity})`);
+    return row;
+  }
+
   async sendMail(actor: AdminActor, input: Row): Promise<Row> {
     const id = `m_${randomHex(16)}`;
     const row = validateMail(input, this.now(), id);
@@ -1057,7 +1111,39 @@ const ENTITY_LABEL: Record<ToggleEntity, string> = {
   events: "Evento",
   mail: "Carta",
   shop_offers: "Oferta",
+  skins: "Skin",
 };
+
+/**
+ * Valida o que o painel mandou. A aeronave não muda depois de publicada (a
+ * textura só serve no modelo dela). As URLs vêm do upload, não do cliente.
+ */
+function validateSkin(input: Row, prev: Row | undefined): Row {
+  const id = String(input.id ?? "");
+  // Nunca reaproveita id de cosmético do código (ex.: skin_midnight premium).
+  if (!SKIN_ID_RE.test(id) || rotationItems().some((i) => i.id === id)) bad("id");
+  const aircraft = prev ? Number(prev.aircraft) : Number(input.aircraft);
+  if (!Number.isInteger(aircraft) || aircraft < 0 || aircraft > SKIN_AIRCRAFT_MAX) bad("aircraft");
+  if (prev && input.aircraft !== undefined && Number(input.aircraft) !== aircraft) bad("aircraft");
+  const name = typeof input.name === "string" ? input.name.trim() : "";
+  if (name.length < 2 || name.length > 40) bad("name");
+  if (!SKIN_RARITIES.includes(input.rarity as ItemRarity)) bad("rarity");
+  const cost = Number(input.cost_dc);
+  if (!Number.isInteger(cost) || cost < 0 || cost > SKIN_MAX_PRICE) bad("cost_dc");
+  if (input.active !== undefined && typeof input.active !== "boolean") bad("active");
+  const project = input.project_id == null ? (prev?.project_id ?? null) : String(input.project_id).slice(0, 80);
+  return {
+    id,
+    aircraft,
+    name,
+    rarity: input.rarity,
+    cost_dc: cost,
+    texture_url: prev?.texture_url ?? null,
+    thumb_url: prev?.thumb_url ?? null,
+    project_id: project,
+    active: input.active ?? prev?.active ?? true,
+  };
+}
 
 function itemName(id: string): string {
   return rotationItems().find((i) => i.id === id)?.name ?? id;

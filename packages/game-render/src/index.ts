@@ -50,7 +50,13 @@ export {
   U2_MODEL_URL,
   YF23_MODEL_URL,
 } from "./jet/JetModel";
-export { createJetPreview, type JetPreviewHandle } from "./jet/JetPreview";
+export {
+  PREVIEW_ZOOM_MAX,
+  PREVIEW_ZOOM_MIN,
+  createJetPreview,
+  type JetPreviewHandle,
+  type JetPreviewOptions,
+} from "./jet/JetPreview";
 export {
   createJetHangarPreview,
   type JetHangarPreviewHandle,

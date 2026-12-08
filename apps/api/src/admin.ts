@@ -163,6 +163,34 @@ export function registerAdminRoutes(
     "/admin/mail",
     handle(async (c) => saved(await admin.sendMail(await actor(c), await body(c)))),
   );
+  // Skins de textura (aba Skins do painel). Arquivos chegam em base64 (WebP).
+  app.post(
+    "/admin/skins",
+    handle(async (c) => {
+      const a = await actor(c);
+      const b = await body(c);
+      const row = b.row;
+      if (!row || typeof row !== "object" || Array.isArray(row)) throw new EconomyError("invalid_body", 400);
+      return saved(
+        await admin.saveSkin(a, row as Record<string, unknown>, {
+          texture: decodeFile(b.texture, "texture"),
+          thumb: decodeFile(b.thumb, "thumb"),
+        }),
+      );
+    }),
+  );
+
+  // Arquivos das skins na API em memória (dev); em produção vêm do Storage.
+  app.get("/skin-files/:name", (c) => {
+    const store = admin.store;
+    const file = store instanceof MemoryAdminStore ? store.files.get(c.req.param("name")) : undefined;
+    if (!file) return c.json({ error: "not_found" }, 404);
+    return c.body(file.bytes as unknown as ArrayBuffer, 200, {
+      "Content-Type": file.contentType,
+      "Cache-Control": "public, max-age=31536000, immutable",
+    });
+  });
+
   app.post(
     "/admin/toggle",
     handle(async (c) => {
@@ -171,4 +199,14 @@ export function registerAdminRoutes(
       return saved(await admin.setActive(a, b.entity, b.id, b.active));
     }),
   );
+}
+
+/** Base64 (ou data URL) → bytes; ausente = sem arquivo novo. */
+function decodeFile(v: unknown, field: string): Uint8Array | null {
+  if (v == null || v === "") return null;
+  if (typeof v !== "string") throw new EconomyError(`invalid:${field}`, 400);
+  const b64 = v.replace(/^data:[^;,]+;base64,/, "");
+  // ~6 MB de arquivo cabem em ~8.2 MB de base64.
+  if (b64.length > 8_400_000 || !/^[A-Za-z0-9+/=\s]+$/.test(b64)) throw new EconomyError(`invalid:${field}`, 400);
+  return new Uint8Array(Buffer.from(b64, "base64"));
 }

@@ -23,6 +23,8 @@ import {
   setGunAmmo,
   setEmblem,
   setSkin,
+  jetSkinById,
+  onJetSkinsChanged,
   textureSkinsFor,
   weaponById,
   weaponsForAircraft,
@@ -46,6 +48,7 @@ import {
   challengesFromSnapshot,
   chooseStarterApi,
   fetchMastery,
+  fetchShop,
   loadErrorMessage,
   setActiveChallengeApi,
   type MasteryRow,
@@ -116,14 +119,18 @@ const SKIN_CHIPS = [
   { id: "night", label: "Night Ops", swatch: "linear-gradient(135deg,#2b2f36,#0c0d10)" },
 ];
 
-/** Tintas para qualquer aeronave + as skins de textura feitas para esta. */
-function skinChipsFor(aircraft: Aircraft) {
+/**
+ * Tintas para qualquer aeronave + as skins de textura feitas para esta. As de
+ * textura vêm da loja: sem a posse (`owned`), aparecem trancadas.
+ */
+function skinChipsFor(aircraft: Aircraft, owned: ReadonlySet<string>) {
   return [
-    ...SKIN_CHIPS,
+    ...SKIN_CHIPS.map((c) => ({ ...c, locked: false })),
     ...textureSkinsFor(aircraft).map((skin) => ({
       id: skin.id,
       label: skin.label,
       swatch: skin.thumb ? `center / cover no-repeat url("${skin.thumb}")` : "#59606a",
+      locked: !owned.has(skin.id),
     })),
   ];
 }
@@ -446,6 +453,41 @@ export function Hangar({
   useEffect(() => {
     if (tab !== "fleet") setInfoAircraft(null);
   }, [tab]);
+
+  /** Cosméticos que o jogador tem (skins de textura só com posse). null = carregando. */
+  const [ownedItems, setOwnedItems] = useState<ReadonlySet<string> | null>(null);
+  const [, setSkinsRev] = useState(0);
+  useEffect(() => onJetSkinsChanged(() => setSkinsRev((n) => n + 1)), []);
+  useEffect(() => {
+    if (!apiToken) {
+      setOwnedItems(new Set());
+      return;
+    }
+    let cancelled = false;
+    fetchShop(apiToken)
+      .then((items) => {
+        if (!cancelled) setOwnedItems(new Set(items.filter((i) => i.owned).map((i) => i.id)));
+      })
+      .catch(() => {
+        // Sem resposta: não tranca nada que já esteja em uso.
+        if (!cancelled) setOwnedItems(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiToken]);
+  const ownedSkins = useMemo(
+    () => ownedItems ?? new Set(progress.skinId ? [progress.skinId] : []),
+    [ownedItems, progress.skinId],
+  );
+
+  // Skin de textura em uso sem posse (conta trocada, saiu da conta): volta à de fábrica.
+  useEffect(() => {
+    if (!ownedItems) return;
+    if (jetSkinById(progress.skinId)?.texture && !ownedItems.has(progress.skinId)) {
+      onProgress(setSkin(progress, "factory"));
+    }
+  }, [ownedItems, progress, onProgress]);
 
   useEffect(() => {
     if (!err) return;
@@ -1110,25 +1152,31 @@ export function Hangar({
                   icon={ICO.skin}
                   label="Pintura"
                   current={
-                    skinChipsFor(progress.aircraft).find((s) => s.id === progress.skinId)?.label ??
+                    skinChipsFor(progress.aircraft, ownedSkins).find((s) => s.id === progress.skinId)?.label ??
                     "Default"
                   }
                   delay={210}
                 >
                   <div className="hg-opts">
-                    {skinChipsFor(progress.aircraft).map((skin) => (
+                    {skinChipsFor(progress.aircraft, ownedSkins).map((skin) => (
                       <button
                         key={skin.id}
                         type="button"
-                        className={`hg-opt hg-opt--swatch${progress.skinId === skin.id ? " is-on" : ""}`}
-                        data-sfx="toggle"
+                        className={`hg-opt hg-opt--swatch${progress.skinId === skin.id ? " is-on" : ""}${skin.locked ? " is-locked" : ""}`}
+                        data-sfx={skin.locked ? "select" : "toggle"}
+                        title={skin.locked ? "Disponível na Loja" : undefined}
                         onClick={() => {
+                          if (skin.locked) {
+                            onNavigate("shop");
+                            return;
+                          }
                           showAircraftPreview();
                           onProgress(setSkin(progress, skin.id));
                         }}
                       >
                         <span className="hg-opt__swatch" style={{ background: skin.swatch }} />
                         <span className="hg-opt__name">{skin.label}</span>
+                        {skin.locked ? <span className="hg-opt__lock">Na loja</span> : null}
                       </button>
                     ))}
                   </div>

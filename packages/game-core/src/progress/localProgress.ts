@@ -9,7 +9,7 @@ import {
   normalizeOwnedAircraft,
   normalizeSelectedAircraft,
 } from "./fleet";
-import { jetSkinById } from "./skins";
+import { normalizeSkinId } from "./skins";
 import {
   DEFAULT_SETTINGS,
   normalizeSettings,
@@ -113,7 +113,7 @@ export function loadProgress(): LocalProgress {
       avatarId: clampAvatarId(
         typeof parsed.avatarId === "number" ? parsed.avatarId : 0,
       ),
-      skinId: jetSkinById(typeof parsed.skinId === "string" ? parsed.skinId : "factory").id,
+      skinId: normalizeSkinId(parsed.skinId),
       emblemId: jetEmblemById(
         typeof parsed.emblemId === "string" ? parsed.emblemId : "wing",
       ).id,
@@ -217,7 +217,7 @@ export function setAvatar(progress: LocalProgress, avatarId: number): LocalProgr
 }
 
 export function setSkin(progress: LocalProgress, skinId: string): LocalProgress {
-  const next = { ...progress, skinId: jetSkinById(skinId).id };
+  const next = { ...progress, skinId: normalizeSkinId(skinId) };
   saveProgress(next);
   return next;
 }

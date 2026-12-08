@@ -575,10 +575,12 @@ export class SupabaseEconomyPersist {
 
     // Eventos (20261204160000) e vitrine (20261204180000): sem as tabelas, ficam vazios.
     const since = new Date(Date.now() - 86_400_000).toISOString();
-    const [eventsRes, eventMissionsRes, offersRes] = await Promise.all([
+    const [eventsRes, eventMissionsRes, offersRes, skinsRes] = await Promise.all([
       this.db.from("afd_events").select("*").eq("active", true).gte("ends_at", since),
       this.db.from("afd_event_missions").select("*"),
       this.db.from("afd_shop_offers").select("*").eq("active", true).gte("ends_at", new Date().toISOString()),
+      // Skins publicadas (20261208200000): sem a tabela, nenhuma.
+      this.db.from("afd_skins").select("*").eq("active", true),
     ]);
     const eventsOk = !isMissingTable(eventsRes.error) && !isMissingTable(eventMissionsRes.error);
     if (eventsOk) {
@@ -587,6 +589,8 @@ export class SupabaseEconomyPersist {
     }
     const offersOk = !isMissingTable(offersRes.error);
     if (offersOk && offersRes.error) throw new Error(`load_shop_offers: ${offersRes.error.message}`);
+    const skinsOk = !isMissingTable(skinsRes.error);
+    if (skinsOk && skinsRes.error) throw new Error(`load_skins: ${skinsRes.error.message}`);
 
     // Mesmo caminho do painel (packages/economy/src/admin.ts): banco e painel nunca discordam.
     return catalogFromRows({
@@ -597,6 +601,7 @@ export class SupabaseEconomyPersist {
       events: eventsOk ? (eventsRes.data ?? []) : [],
       event_missions: eventsOk ? (eventMissionsRes.data ?? []) : [],
       shop_offers: offersOk ? (offersRes.data ?? []) : [],
+      skins: skinsOk ? (skinsRes.data ?? []) : [],
     });
   }
 

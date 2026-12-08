@@ -81,6 +81,7 @@ import {
 import type {
   AircraftId,
   EconomyFlags,
+  ItemCatalogEntry,
   LeaderboardEntry,
   MatchMode,
   PlayerAccount,
@@ -88,6 +89,7 @@ import type {
   PlayerOperationProgress,
   PlayerWallet,
 } from "./schemas";
+import { skinShopItem, type PublishedSkinDef } from "./skins";
 import { EconomyStore } from "./store";
 import { CREDITS_TO_XP_RATE, PIONEER_ITEM_ID, PIONEER_MEDAL_ID, rankFromLevel, xpProgress } from "./xp";
 
@@ -1137,11 +1139,21 @@ export class EconomyService {
     return result;
   }
 
+  /** Skins de textura publicadas no painel (vazio sem LiveOps carregado). */
+  publishedSkins(): PublishedSkinDef[] {
+    return this.liveOps.skins ?? [];
+  }
+
+  /** Cosméticos à venda: catálogo do código + skins publicadas. */
+  itemCatalog(): (ItemCatalogEntry & { aircraft?: number; thumb?: string; texture?: string })[] {
+    return [...ITEM_CATALOG, ...this.publishedSkins().map(skinShopItem)];
+  }
+
   /** Cosméticos da loja, sempre em Dashi Coin. */
   /** Catálogo de cosméticos; com jogador, marca o que ele já possui. */
   listShop(playerId?: string) {
     const inv = playerId ? (this.store.inventory.get(playerId) ?? []) : [];
-    return ITEM_CATALOG.map((item) => ({
+    return this.itemCatalog().map((item) => ({
       ...item,
       costDashiCoins: this.flags.prices[item.id] ?? item.costDashiCoins,
       owned: inv.some((i) => i.itemId === item.id),
@@ -1150,7 +1162,7 @@ export class EconomyService {
 
   purchaseItem(playerId: string, itemId: string) {
     if (!this.flags.shopEnabled) throw new EconomyError("shop_disabled", 403);
-    const item = ITEM_CATALOG.find((i) => i.id === itemId);
+    const item = this.itemCatalog().find((i) => i.id === itemId);
     if (!item) throw new EconomyError("unknown_item", 404);
     if (item.combatEffect !== false) {
       throw new EconomyError("combat_item_forbidden", 400);
@@ -1249,14 +1261,16 @@ export class EconomyService {
     const inv = this.store.inventory.get(playerId) ?? [];
     const row = inv.find((i) => i.itemId === itemId);
     if (!row) throw new EconomyError("not_owned", 404);
-    const cat = ITEM_CATALOG.find((i) => i.id === itemId);
+    const all = this.itemCatalog();
+    const cat = all.find((i) => i.id === itemId);
     for (const i of inv) {
       if (!cat) {
         i.equipped = false;
         continue;
       }
-      const c = ITEM_CATALOG.find((x) => x.id === i.itemId);
-      if (c && c.kind === cat.kind) i.equipped = false;
+      const c = all.find((x) => x.id === i.itemId);
+      // Skin de textura é por aeronave: só troca a equipada da mesma aeronave.
+      if (c && c.kind === cat.kind && c.aircraft === cat.aircraft) i.equipped = false;
     }
     row.equipped = true;
     return inv;

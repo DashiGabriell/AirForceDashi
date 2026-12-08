@@ -318,7 +318,12 @@ export {
   jetSkinById,
   jetSkinFor,
   jetSkinSwatch,
+  normalizeSkinId,
+  onJetSkinsChanged,
+  PUBLISHED_SKIN_RE,
+  removeJetSkins,
   textureSkinsFor,
+  upsertJetSkins,
   type JetSkin,
   type JetSkinId,
 } from "./progress/skins";

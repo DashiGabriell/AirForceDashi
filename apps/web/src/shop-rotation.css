@@ -110,3 +110,139 @@
     grid-column: auto;
   }
 }
+
+/* ── Prévia 3D de skin na loja ── */
+.shp-item__view {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  font: 700 9px/1 var(--font-mono, monospace);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #fff;
+  background: rgba(8, 9, 12, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  transition: background 0.15s, border-color 0.15s, transform 0.15s;
+}
+.shp-item__view svg { width: 13px; height: 13px; }
+.shp-item__view:hover {
+  background: var(--c-red, #d11e24);
+  border-color: var(--c-red-hot, #f22e29);
+  transform: translateY(-1px);
+}
+
+.shp-feature__view {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  cursor: pointer;
+}
+.shp-feature__view svg { width: 14px; height: 14px; }
+
+.shp-viewer { width: min(1040px, calc(100vw - 32px)); }
+.shp-viewer__stage {
+  position: relative;
+  margin: 0 24px;
+  aspect-ratio: 16 / 9;
+  max-height: calc(100vh - 260px);
+  background:
+    radial-gradient(110% 80% at 50% 35%, rgba(209, 30, 36, 0.16), transparent 60%),
+    radial-gradient(60% 45% at 50% 100%, rgba(255, 255, 255, 0.07), transparent 70%),
+    linear-gradient(180deg, #181a20, #0b0c0f);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  clip-path: polygon(0 0, calc(100% - 20px) 0, 100% 20px, 100% 100%, 20px 100%, 0 calc(100% - 20px));
+  overflow: hidden;
+}
+.shp-viewer__stage::after {
+  content: "";
+  position: absolute;
+  inset: 58% -10% -10%;
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.05) 0 1px, transparent 1px 56px),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.05) 0 1px, transparent 1px 56px);
+  transform: perspective(520px) rotateX(62deg);
+  mask-image: linear-gradient(180deg, transparent, #000 40%, transparent);
+  pointer-events: none;
+}
+.shp-viewer__canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+.shp-viewer__canvas:active { cursor: grabbing; }
+.shp-viewer__hint {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  left: 16px;
+  margin: 0;
+  font: 600 9px/1 var(--font-mono, monospace);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+  pointer-events: none;
+}
+.shp-viewer__zoom {
+  position: absolute;
+  z-index: 2;
+  right: 28px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: rgba(8, 9, 12, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(4px);
+}
+.shp-viewer__zoom button {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  font: 700 15px/1 var(--font-mono, monospace);
+  color: #fff;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.shp-viewer__zoom button:hover:not(:disabled) { background: var(--c-red, #d11e24); border-color: var(--c-red-hot, #f22e29); }
+.shp-viewer__zoom button:disabled { opacity: 0.35; cursor: default; }
+.shp-viewer__zoom input[type="range"] { width: 130px; accent-color: var(--c-red-hot, #f22e29); }
+.shp-viewer__pct {
+  min-width: 42px;
+  font: 700 11px/1 var(--font-mono, monospace);
+  color: var(--car-gold, #f5c24b);
+  text-align: right;
+}
+.shp-viewer__zoom .shp-viewer__reset {
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.shp-viewer__foot { display: flex; align-items: center; gap: 16px; padding: 16px 24px 20px; }
+.shp-viewer__note {
+  margin: 0 auto 0 0;
+  font: 600 9px/1.4 var(--font-mono, monospace);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--c-grey, #8c8c93);
+}
+@media (max-width: 640px) {
+  .shp-viewer__stage { margin: 0 12px; aspect-ratio: 4 / 5; }
+  .shp-viewer__zoom { left: 12px; right: 12px; bottom: 10px; justify-content: space-between; }
+  .shp-viewer__zoom input[type="range"] { flex: 1; width: auto; }
+  .shp-viewer__foot { flex-wrap: wrap; }
+}

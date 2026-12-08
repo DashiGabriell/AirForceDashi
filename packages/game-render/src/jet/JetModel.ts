@@ -1,4 +1,4 @@
-import { jetSkinById, jetSkinFor } from "@afd/game-core";
+import { jetSkinById, jetSkinFor, onJetSkinsChanged } from "@afd/game-core";
 import { Aircraft } from "@afd/shared-types";
 import {
   Box3,
@@ -321,6 +321,10 @@ export function attachFlightJet(
   let skin = skinId;
   fillProcedural(root, aircraft);
   applyJetSkin(root, skin, aircraft);
+  // Skins publicadas chegam do servidor depois: reaplica quando o registro muda.
+  const offSkins = onJetSkinsChanged(() => {
+    if (!cancelled) applyJetSkin(root, skin, aircraft);
+  });
 
   loadAircraftGlb(aircraft)
     .then((gltf) => {
@@ -348,6 +352,7 @@ export function attachFlightJet(
     },
     dispose() {
       cancelled = true;
+      offSkins();
       disposeContents(root);
     },
   };

@@ -43,6 +43,8 @@ export default defineConfig({
       "/daily": "http://localhost:8787",
       "/lobby": "http://localhost:8787",
       "/admin": "http://localhost:8787",
+      "/skins": "http://localhost:8787",
+      "/skin-files": "http://localhost:8787",
     },
   },
   build: {

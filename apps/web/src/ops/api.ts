@@ -17,6 +17,9 @@ export type { AdminOverview, AdminPlayerRow, AdminState, AuditEntry, Row, Toggle
 
 const API_BASE = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? "/api" : "");
 
+/** URL de algo servido pela API (arquivo de skin em dev: /skin-files/...). Absolutas passam direto. */
+export const apiUrl = (path: string) => (/^https?:\/\//.test(path) ? path : `${API_BASE}${path}`);
+
 async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const token = loadApiToken();
   if (!token) throw new ApiError("unauthorized", 401);
@@ -60,6 +63,9 @@ export const opsApi = {
   saveEvent: (row: Row) => call<SavedResult>("/admin/events", { method: "PUT", body: row }),
   saveShopOffer: (row: Row) => call<SavedResult>("/admin/shop-offers", { method: "PUT", body: row }),
   sendMail: (row: Row) => call<SavedResult>("/admin/mail", { method: "POST", body: row }),
+  /** Skin de textura: arquivos (WebP em data URL) só na criação ou ao trocar a pintura. */
+  saveSkin: (row: Row, files: { texture?: string; thumb?: string } = {}) =>
+    call<SavedResult>("/admin/skins", { method: "POST", body: { row, ...files } }),
   toggle: (entity: ToggleEntity, id: string, active: boolean) =>
     call<SavedResult>("/admin/toggle", { method: "POST", body: { entity, id, active } }),
 };
@@ -100,6 +106,11 @@ const FIELD_LABEL: Record<string, string> = {
   player_id: "Jogador (id não encontrado)",
   body: "Mensagem",
   row: "Dados (o banco recusou a linha)",
+  aircraft: "Aeronave",
+  rarity: "Raridade",
+  cost_dc: "Preço (DC)",
+  texture: "Textura (WebP)",
+  thumb: "Miniatura (WebP)",
 };
 
 /** Campo inválido (para destacar no formulário) ou null. */

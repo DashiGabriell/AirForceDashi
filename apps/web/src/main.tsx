@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { loadPublishedSkins } from "./api/publishedSkins";
 import "./styles.css";
 import "./reestilo-ds.css";
 import "./reestilo-telas.css";
@@ -15,6 +16,9 @@ const root = document.getElementById("root");
 if (!root) {
   throw new Error("#root missing");
 }
+
+// Skins de textura publicadas no painel (loja): registra antes do hangar abrir.
+loadPublishedSkins();
 
 createRoot(root).render(
   <StrictMode>

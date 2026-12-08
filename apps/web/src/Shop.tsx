@@ -1,5 +1,12 @@
-import { useEffect, useState, type ReactNode } from "react";
-import type { LocalProgress } from "@afd/game-core";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { FLEET, upsertJetSkins, type LocalProgress } from "@afd/game-core";
+import {
+  PREVIEW_ZOOM_MAX,
+  PREVIEW_ZOOM_MIN,
+  createJetPreview,
+  type JetPreviewHandle,
+} from "@afd/game-render";
+import type { Aircraft } from "@afd/shared-types";
 import { SEASON_LEVELS } from "@afd/economy";
 import {
   fetchPremiumShop,
@@ -25,6 +32,7 @@ import type { HubId } from "./HubNav";
 import { MenuTop } from "./MenuTop";
 import { Notice, NOTICE_MS, type NoticeData } from "./Notice";
 import { friendlyError } from "./api/errorText";
+import { skinAssetUrl } from "./api/publishedSkins";
 import "./shop-rotation.css";
 
 type Tab = "offers" | "credits" | "premium" | "pass";
@@ -126,6 +134,9 @@ function ItemCard({
   owned = false,
   delay,
   onBuy,
+  thumb,
+  aircraft,
+  onView,
 }: {
   name: string;
   kind: string;
@@ -136,18 +147,38 @@ function ItemCard({
   owned?: boolean;
   delay: number;
   onBuy: () => void;
+  /** Skin de textura: miniatura da aeronave pintada. */
+  thumb?: string | undefined;
+  /** Skin de textura: só vale nesta aeronave. */
+  aircraft?: number | undefined;
+  /** Abre a prévia 3D (skins de textura). */
+  onView?: (() => void) | undefined;
 }) {
   const short = !owned && balance < price;
+  const forAircraft = aircraft == null ? null : (FLEET.find((e) => e.aircraft === aircraft)?.shortLabel ?? null);
   return (
     <article className={`shp-item r-${rarity}${owned ? " is-owned" : ""}`} style={{ animationDelay: `${delay}ms` }}>
-      <div className="shp-item__art">
-        <span className="shp-item__glyph">
-          <Ico d={ICO[kind] ?? ICO.emblem!} />
-        </span>
+      <div className={`shp-item__art${thumb ? " has-thumb" : ""}`}>
+        {thumb ? (
+          <img className="shp-item__thumb" src={skinAssetUrl(thumb)} alt="" loading="lazy" />
+        ) : (
+          <span className="shp-item__glyph">
+            <Ico d={ICO[kind] ?? ICO.emblem!} />
+          </span>
+        )}
         <span className="shp-item__rarity">{RARITY_LABEL[rarity] ?? rarity}</span>
+        {onView ? (
+          <button type="button" className="shp-item__view" data-sfx="select" onClick={onView} aria-label={`Ver ${name} em 3D`}>
+            <Ico d={VIEW_3D_ICO} />
+            Ver em 3D
+          </button>
+        ) : null}
       </div>
       <div className="shp-item__body">
-        <span className="shp-item__kind">{KIND_LABEL[kind] ?? kind}</span>
+        <span className="shp-item__kind">
+          {KIND_LABEL[kind] ?? kind}
+          {forAircraft ? ` · ${forAircraft}` : ""}
+        </span>
         <h3 className="shp-item__name">{name}</h3>
       </div>
       <button
@@ -169,6 +200,130 @@ function ItemCard({
         <span className="shp-item__cta">{owned ? "Possuído" : short ? `faltam ${fmt(price - balance)}` : "Comprar"}</span>
       </button>
     </article>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Prévia 3D de uma skin                                               */
+/* ------------------------------------------------------------------ */
+
+const VIEW_3D_ICO = "M12 2 3 7v10l9 5 9-5V7zm0 2.3L18.7 8 12 11.7 5.3 8zM5 9.7l6 3.3v6.6l-6-3.3zm8 9.9V13l6-3.3v6.6z";
+
+/** Skin de textura com aeronave: dá para ver em 3D. */
+const viewable = (i: ShopItem): boolean => i.kind === "skin" && i.aircraft != null && !!(i.texture || i.thumb);
+
+function SkinViewer({
+  item,
+  balance,
+  onClose,
+  onBuy,
+}: {
+  item: ShopItem;
+  balance: number;
+  onClose: () => void;
+  onBuy: () => void;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const handle = useRef<JetPreviewHandle | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const aircraft = item.aircraft as Aircraft;
+  const plane = FLEET.find((e) => e.aircraft === aircraft);
+  const owned = item.owned === true;
+  const short = !owned && balance < item.costDashiCoins;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    // Registra a textura (caso o jogo ainda não tenha baixado a lista de skins).
+    if (item.texture) {
+      upsertJetSkins([
+        {
+          id: item.id,
+          label: item.name,
+          tint: 0xffffff,
+          aircraft,
+          texture: skinAssetUrl(item.texture),
+          ...(item.thumb ? { thumb: skinAssetUrl(item.thumb) } : {}),
+        },
+      ]);
+    }
+    handle.current = createJetPreview(canvas, aircraft, item.id, { inspect: true, onZoom: setZoom });
+    return () => {
+      handle.current?.dispose();
+      handle.current = null;
+    };
+  }, [item.id, item.name, item.texture, item.thumb, aircraft]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+      else if (e.key === "+" || e.key === "=") handle.current?.setZoom(handle.current.getZoom() * 1.2);
+      else if (e.key === "-") handle.current?.setZoom(handle.current.getZoom() / 1.2);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const zoomTo = (z: number) => handle.current?.setZoom(z);
+
+  return (
+    <div className="modal hg-modal">
+      <div className="modal__backdrop" onClick={onClose} aria-hidden />
+      <div className="hg-dialog shp-viewer" role="dialog" aria-modal="true" aria-labelledby="shp-viewer-title">
+        <header className="hg-dialog__head">
+          <div>
+            <p className="car-head__kicker">
+              {RARITY_LABEL[item.rarity] ?? item.rarity} · Pintura{plane ? ` · ${plane.label}` : ""}
+            </p>
+            <h3 id="shp-viewer-title" className="hg-dialog__title">
+              {item.name}
+            </h3>
+          </div>
+          <button type="button" className="hg-x" data-sfx="select" aria-label="Fechar" onClick={onClose}>
+            ✕
+          </button>
+        </header>
+
+        <div className="shp-viewer__stage">
+          <canvas ref={canvasRef} className="shp-viewer__canvas" aria-label={`Prévia 3D de ${item.name}`} />
+          <p className="shp-viewer__hint">Arraste para girar · role ou pince para aproximar</p>
+          <div className="shp-viewer__zoom" role="group" aria-label="Zoom">
+            <button type="button" aria-label="Afastar" onClick={() => zoomTo(zoom / 1.25)} disabled={zoom <= PREVIEW_ZOOM_MIN + 0.001}>
+              −
+            </button>
+            <input
+              type="range"
+              min={PREVIEW_ZOOM_MIN}
+              max={PREVIEW_ZOOM_MAX}
+              step={0.01}
+              value={zoom}
+              aria-label="Zoom"
+              onChange={(e) => zoomTo(Number(e.target.value))}
+            />
+            <button type="button" aria-label="Aproximar" onClick={() => zoomTo(zoom * 1.25)} disabled={zoom >= PREVIEW_ZOOM_MAX - 0.001}>
+              +
+            </button>
+            <span className="shp-viewer__pct">{Math.round(zoom * 100)}%</span>
+            <button type="button" className="shp-viewer__reset" onClick={() => zoomTo(1)}>
+              Ajustar
+            </button>
+          </div>
+        </div>
+
+        <footer className="hg-info__foot shp-viewer__foot">
+          <p className="shp-viewer__note">
+            Exclusiva {plane ? `do ${plane.shortLabel}` : "desta aeronave"} · sem efeito em combate
+          </p>
+          <span className="shp-feature__price">
+            <Cur c="dc" />
+            {fmt(item.costDashiCoins)}
+          </span>
+          <button type="button" className="hg-cta" data-sfx="confirm" disabled={owned} onClick={onBuy}>
+            {owned ? "Possuído" : short ? `Faltam ${fmt(item.costDashiCoins - balance)}` : "Comprar"}
+          </button>
+        </footer>
+      </div>
+    </div>
   );
 }
 
@@ -272,6 +427,8 @@ export function Shop({
   const now = useNow(1000);
   const [filter, setFilter] = useState<KindFilter>("all");
   const [items, setItems] = useState<ShopItem[] | null>(null);
+  /** Skin aberta na prévia 3D. */
+  const [viewing, setViewing] = useState<ShopItem | null>(null);
   const [packs, setPacks] = useState<DcPack[] | null>(null);
   const [premium, setPremium] = useState<PremiumItem[] | null>(null);
   const [passes, setPasses] = useState<PassOffer[] | null>(null);
@@ -370,8 +527,9 @@ export function Shop({
   // Destaque: o mais caro que o piloto ainda não tem.
   const featured =
     [...shopItems].filter((i) => !i.owned).sort((a, b) => b.costDashiCoins - a.costDashiCoins)[0] ?? null;
-  const listed = shopItems.filter(
-    (i) => i.id !== featured?.id && (filter === "all" || i.kind === filter),
+  // Em "Todos" o destaque não se repete na grade; num filtro, ele aparece junto da categoria.
+  const listed = shopItems.filter((i) =>
+    filter === "all" ? i.id !== featured?.id : i.kind === filter,
   );
 
   const regularPacks = dcPacks.filter((p) => !p.oneTime);
@@ -582,15 +740,20 @@ export function Shop({
 
                 {featured ? (
                   <article className="shp-feature">
-                    <div className="shp-feature__art" aria-hidden />
+                    <div className={`shp-feature__art${featured.thumb ? " has-thumb" : ""}`} aria-hidden>
+                      {featured.thumb ? <img src={skinAssetUrl(featured.thumb)} alt="" /> : null}
+                    </div>
                     <div className="shp-feature__body">
                       <p className="shp-feature__kicker">
                         <span className="shp-flag">Destaque</span>
                         {RARITY_LABEL[featured.rarity] ?? featured.rarity} · {KIND_LABEL[featured.kind] ?? featured.kind}
+                        {featured.aircraft != null
+                          ? ` · ${FLEET.find((e) => e.aircraft === featured.aircraft)?.shortLabel ?? ""}`
+                          : ""}
                       </p>
                       <h3 className="shp-feature__name">{featured.name}</h3>
                       <p className="shp-feature__copy">
-                        Visual completo para sua aeronave. Sem efeito em combate: o que conta lá em cima é a sua pilotagem.
+                        {featured.aircraft != null ? "Pintura exclusiva desta aeronave. " : ""}Visual completo para sua aeronave. Sem efeito em combate: o que conta lá em cima é a sua pilotagem.
                       </p>
                       <div className="shp-feature__row">
                         <span className="shp-feature__price">
@@ -605,6 +768,12 @@ export function Shop({
                         >
                           Comprar
                         </button>
+                        {viewable(featured) ? (
+                          <button type="button" className="hg-ghost shp-feature__view" data-sfx="select" onClick={() => setViewing(featured)}>
+                            <Ico d={VIEW_3D_ICO} />
+                            Ver em 3D
+                          </button>
+                        ) : null}
                       </div>
                     </div>
                   </article>
@@ -653,6 +822,9 @@ export function Shop({
                         owned={item.owned === true}
                         delay={Math.min(i, 10) * 40}
                         onBuy={() => ask({ kind: "item", item })}
+                        thumb={item.thumb}
+                        aircraft={item.aircraft}
+                        onView={viewable(item) ? () => setViewing(item) : undefined}
                       />
                     ))}
                   </div>
@@ -849,6 +1021,19 @@ export function Shop({
       </main>
 
       {toast ? <Notice key={toast.id} data={toast} onClose={() => setToastState(null)} /> : null}
+
+      {viewing ? (
+        <SkinViewer
+          item={items?.find((i) => i.id === viewing.id) ?? viewing}
+          balance={dashiCoins}
+          onClose={() => setViewing(null)}
+          onBuy={() => {
+            const item = items?.find((i) => i.id === viewing.id) ?? viewing;
+            setViewing(null);
+            ask({ kind: "item", item });
+          }}
+        />
+      ) : null}
 
       {/* ============================ CONFIRMAÇÃO ============================ */}
       <div className="modal hg-modal" hidden={!pending}>

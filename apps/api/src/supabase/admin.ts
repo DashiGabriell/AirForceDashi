@@ -134,6 +134,14 @@ export class SupabaseAdminStore implements AdminStore {
     }));
   }
 
+  /** Bucket público afd-skins (20261208200000_afd_skins.sql). Nomes são versionados: nunca sobrescreve. */
+  async putFile(name: string, bytes: Uint8Array, contentType: string): Promise<string> {
+    const bucket = this.db.storage.from("afd-skins");
+    const { error } = await bucket.upload(name, bytes, { contentType, upsert: true, cacheControl: "31536000" });
+    if (error) throw new Error(`skin_upload: ${error.message}`);
+    return bucket.getPublicUrl(name).data.publicUrl;
+  }
+
   async overview(days: number): Promise<AdminOverview> {
     const { data, error } = await this.db.rpc("afd_admin_overview", { p_days: days });
     if (error) throw new Error(`admin_overview: ${error.message}`);

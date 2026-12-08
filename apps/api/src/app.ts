@@ -565,6 +565,13 @@ export function createApiApp(
     }),
   });
 
+  // Skins de textura publicadas no painel: o jogo baixa ao abrir.
+  app.get("/skins", async (c) => {
+    await ensureBoot().catch(() => undefined);
+    c.header("Cache-Control", "public, max-age=60");
+    return c.json({ skins: eco.publishedSkins() });
+  });
+
   app.get("/flags", (c) => c.json(eco.flags));
 
   app.get("/telemetry/summary", async (c) => {

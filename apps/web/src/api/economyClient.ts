@@ -68,6 +68,10 @@ export interface ShopItem {
   costDashiCoins: number;
   /** Já está no inventário do jogador (só com token). */
   owned?: boolean;
+  /** Skin de textura publicada: aeronave (enum) e miniatura. */
+  aircraft?: number;
+  thumb?: string;
+  texture?: string;
 }
 
 export interface DcPack {
