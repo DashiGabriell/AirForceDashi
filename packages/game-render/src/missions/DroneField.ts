@@ -21,6 +21,8 @@ export class DroneField {
     color: new Color(0xff3b30),
     sizeAttenuation: false,
     depthWrite: false,
+    // Névoa apagaria o marcador justo onde ele serve: longe.
+    fog: false,
   });
 
   sync(drones: DroneState[]): void {

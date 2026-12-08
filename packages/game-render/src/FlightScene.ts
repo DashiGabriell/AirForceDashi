@@ -12,7 +12,8 @@ import {
   TargetLockTracker,
   TargetPracticeCourse,
   CHECKPOINT_START,
-  pacificRoute,
+  checkpointRoute,
+  resolveCheckpointRoute,
   MapId,
   edgeWarningIntensity,
   mapRuntime,
@@ -72,7 +73,7 @@ import {
 import {
   METRO_CHECKPOINT_TIME_LIMIT,
   type QualityProfile,
-  PACIFIC_ROUTES,
+  CHECKPOINT_ROUTES,
 } from "@afd/shared-types";
 import {
   Btn,
@@ -404,10 +405,13 @@ export async function createFlightScene(
           ? new SaoPauloWorld(scene, quality)
           : new WorldSystem(scene, runtime.terrain);
   const metroWorld = world instanceof MetropolitanWorld ? world : null;
-  /** CheckPoint on an authored Pacific route (own spawn, fixed gates, own board). */
+  /** CheckPoint on an authored route, Pacific or São Paulo (own spawn, fixed gates, own board). */
   const cpRoute =
-    session.playMode === PlayMode.CHECKPOINT && mapId === MapId.PACIFIC && session.checkpointRoute
-      ? pacificRoute(session.checkpointRoute)
+    session.playMode === PlayMode.CHECKPOINT
+      ? (() => {
+          const id = resolveCheckpointRoute(mapId, session.checkpointRoute);
+          return id ? checkpointRoute(id) : null;
+        })()
       : null;
   options.onBootProgress?.(0.1);
   const navBeacon = new NavBeacon();
@@ -441,7 +445,7 @@ export async function createFlightScene(
     spawnX = cpRoute.spawn.x;
     spawnZ = cpRoute.spawn.z;
     heading = cpRoute.spawn.heading;
-    groundY = sampleHeight(spawnX, spawnZ, runtime.terrain);
+    groundY = flatWorld ? WATER_LEVEL : sampleHeight(spawnX, spawnZ, runtime.terrain);
     spawnY = cpRoute.spawn.y;
   }
 
@@ -908,7 +912,7 @@ export async function createFlightScene(
       metroWorld.setCheckpointActive(true);
       checkpoint.startFixed(metroWorld.checkpointGates(), METRO_CHECKPOINT_TIME_LIMIT);
     } else if (cpRoute) {
-      checkpoint.startFixed(cpRoute.gates, PACIFIC_ROUTES[cpRoute.id].timeLimit);
+      checkpoint.startFixed(cpRoute.gates, CHECKPOINT_ROUTES[cpRoute.id].timeLimit);
     } else {
       checkpoint.start(
         session.missionLevel,
@@ -946,6 +950,7 @@ export async function createFlightScene(
       session.missionLevel,
       { x: spawnX, y: spawnY, z: spawnZ },
       heading,
+      world.sampleFloor,
     );
     practiceField.sync(practice.state.targets);
   }

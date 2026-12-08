@@ -167,6 +167,29 @@ describe("EconomyService", () => {
       );
     });
 
+    it("ranks each São Paulo route on its own board", () => {
+      const eco = new EconomyService();
+      const g = registered(eco, "SPROUTE");
+      const ok = eco.grantMatchReward(g.playerId, {
+        matchId: "sp-route-ok",
+        mode: "checkpoint",
+        mapId: "sp-marginais",
+        won: true,
+        timeLeftSec: 20,
+      });
+      expect(ok.ranked).toBe(true);
+      expect(eco.getLeaderboard("checkpoint:sp-marginais")[0]?.score).toBe(checkpointScore(20));
+      expect(eco.checkpointUnlocked(g.playerId)).toBe(1);
+      const cheat = eco.grantMatchReward(g.playerId, {
+        matchId: "sp-route-cheat",
+        mode: "checkpoint",
+        mapId: "sp-jaragua",
+        won: true,
+        timeLeftSec: checkpointBounds({ kind: "route", route: "sp-jaragua" }).maxTimeLeft + 5,
+      });
+      expect(cheat.rankRejected).toBe("implausible_time");
+    });
+
     it("keeps a faster-than-possible clear off the ranking and pays no time bonus", () => {
       const eco = new EconomyService();
       const g = eco.authGuest();

@@ -3,8 +3,22 @@ import { TargetPracticeCourse } from "./TargetPracticeCourse";
 import {
   TP_AUTHORED_COUNT,
   TP_LEVEL_COUNT,
+  targetFieldSpacing,
   targetPracticeDef,
 } from "./targetPracticeLevels";
+
+function minGap(lv: number): number {
+  const ts = targetPracticeDef(lv).targets;
+  let m = Infinity;
+  for (let i = 0; i < ts.length; i++) {
+    for (let j = i + 1; j < ts.length; j++) {
+      const a = ts[i]!;
+      const b = ts[j]!;
+      m = Math.min(m, Math.hypot(a.forward - b.forward, a.right - b.right, a.up - b.up));
+    }
+  }
+  return m;
+}
 
 describe("targetPracticeLevels", () => {
   it("authors the first five levels with lock policies", () => {
@@ -21,7 +35,48 @@ describe("targetPracticeLevels", () => {
   });
 });
 
+describe("target field spacing", () => {
+  it("starts every level well away from the jet", () => {
+    for (let lv = 1; lv <= TP_LEVEL_COUNT; lv++) {
+      for (const t of targetPracticeDef(lv).targets) {
+        expect(Math.hypot(t.forward, t.right, t.up)).toBeGreaterThanOrEqual(1000);
+      }
+    }
+  });
+
+  it("keeps targets apart, more so on higher levels", () => {
+    for (let lv = 1; lv <= TP_LEVEL_COUNT; lv++) {
+      expect(minGap(lv)).toBeGreaterThanOrEqual(200);
+    }
+    const s1 = targetFieldSpacing(1);
+    const s30 = targetFieldSpacing(30);
+    expect(s30.firstDist).toBeGreaterThan(s1.firstDist);
+    expect(s30.step).toBeGreaterThan(s1.step);
+    expect(s30.lateral).toBeGreaterThan(s1.lateral);
+    expect(s30.minSep).toBeGreaterThan(s1.minSep);
+  });
+
+  it("is the same field every time a level is played", () => {
+    expect(targetPracticeDef(17)).toEqual(targetPracticeDef(17));
+  });
+
+  it("gives timed levels enough clock to fly the whole field", () => {
+    for (let lv = 4; lv <= TP_LEVEL_COUNT; lv++) {
+      const d = targetPracticeDef(lv);
+      const far = Math.max(...d.targets.map((t) => t.forward));
+      // A 250 m/s, só a ida até o último alvo cabe com folga no relógio.
+      expect(d.timeLimit).toBeGreaterThan(far / 250 + 15);
+    }
+  });
+});
+
 describe("TargetPracticeCourse", () => {
+  it("lifts targets above the terrain", () => {
+    const course = new TargetPracticeCourse();
+    course.start(20, { x: 0, y: 400, z: 0 }, 0, () => 900);
+    for (const t of course.state.targets) expect(t.y).toBeGreaterThanOrEqual(960);
+  });
+
   it("wins when all static targets are hit under free policy", () => {
     const course = new TargetPracticeCourse();
     course.start(1, { x: 0, y: 400, z: 0 }, 0);

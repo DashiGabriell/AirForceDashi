@@ -4,6 +4,9 @@ import {
   type TargetPracticeDef,
 } from "./targetPracticeLevels";
 
+/** Folga mínima entre um alvo e o relevo abaixo dele (m). */
+const TARGET_TERRAIN_CLEAR = 60;
+
 export interface PracticeTargetState {
   id: number;
   alive: boolean;
@@ -60,13 +63,17 @@ export class TargetPracticeCourse {
   private finished = false;
   private origin = { x: 0, y: 0, z: 0 };
   private heading = 0;
+  private floor: ((x: number, z: number) => number) | null = null;
   private nextId = 1;
 
+  /** `floor`: chão do mundo; alvo nenhum nasce dentro do relevo. */
   start(
     level: number,
     origin: { x: number; y: number; z: number },
     heading: number,
+    floor: ((x: number, z: number) => number) | null = null,
   ): void {
+    this.floor = floor;
     this.def = targetPracticeDef(level);
     this.finished = false;
     this.origin = { ...origin };
@@ -81,7 +88,8 @@ export class TargetPracticeCourse {
     const targets: PracticeTargetState[] = this.def.targets.map((s) => {
       const x = origin.x + fwdX * s.forward + rightX * s.right;
       const z = origin.z + fwdZ * s.forward + rightZ * s.right;
-      const y = origin.y + s.up;
+      let y = origin.y + s.up;
+      if (floor) y = Math.max(y, floor(x, z) + TARGET_TERRAIN_CLEAR + s.radius);
       return {
         id: this.nextId++,
         alive: true,
@@ -113,7 +121,7 @@ export class TargetPracticeCourse {
   }
 
   restart(): void {
-    this.start(this.state.level, this.origin, this.heading);
+    this.start(this.state.level, this.origin, this.heading, this.floor);
   }
 
   tick(dt: number): void {

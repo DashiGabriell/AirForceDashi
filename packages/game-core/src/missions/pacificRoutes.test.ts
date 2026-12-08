@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  PACIFIC_ROUTES,
-  PACIFIC_ROUTE_IDS,
+  CHECKPOINT_ROUTES,
+  checkpointRoutesOn,
+  type PacificRouteId,
   checkpointBoardKey,
   checkpointBounds,
   gateSlackPath,
@@ -14,10 +15,10 @@ import { CheckpointCourse } from "./CheckpointCourse";
 import { PACIFIC_ROUTE_GATE_RADIUS, legClearance, pacificRoute, routeRun } from "./pacificRoutes";
 
 describe("Pacific CheckPoint routes", () => {
-  for (const id of PACIFIC_ROUTE_IDS) {
+  for (const id of checkpointRoutesOn("pacific") as PacificRouteId[]) {
     describe(id, () => {
       const route = pacificRoute(id);
-      const def = PACIFIC_ROUTES[id];
+      const def = CHECKPOINT_ROUTES[id];
 
       it("has the gate count the server knows", () => {
         expect(route.gates.length).toBe(def.gates);

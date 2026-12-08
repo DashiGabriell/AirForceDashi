@@ -316,7 +316,9 @@ export { medalPublicPath } from "./progress/medals";
 export {
   JET_SKINS,
   jetSkinById,
+  jetSkinFor,
   jetSkinSwatch,
+  textureSkinsFor,
   type JetSkin,
   type JetSkinId,
 } from "./progress/skins";
@@ -427,6 +429,15 @@ export {
   routeRun,
   type PacificRoute,
 } from "./missions/pacificRoutes";
+export {
+  SP_ROUTE_CLEARANCE,
+  SP_ROUTE_CORRIDOR,
+  SP_ROUTE_GATE_RADIUS,
+  checkpointRoute,
+  checkpointRoutesOnly,
+  resolveCheckpointRoute,
+  saoPauloRoute,
+} from "./missions/saoPauloRoutes";
 export { villageHouses } from "./world/village";
 export type {
   MapAirbase,

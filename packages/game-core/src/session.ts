@@ -1,4 +1,4 @@
-import { Aircraft, Cam, PlayMode, type PacificRouteId } from "@afd/shared-types";
+import { Aircraft, Cam, PlayMode, type CheckpointRouteId } from "@afd/shared-types";
 import { MapId, type MapId as MapIdValue } from "./world/maps";
 
 export interface GameSession {
@@ -12,7 +12,7 @@ export interface GameSession {
   playerName: string;
   missionLevel: number;
   /** CheckPoint on an authored Pacific route instead of a numbered level. */
-  checkpointRoute?: PacificRouteId | null;
+  checkpointRoute?: CheckpointRouteId | null;
 }
 
 export function createSession(partial?: Partial<GameSession>): GameSession {

@@ -5,7 +5,7 @@ import {
   checkpointBoardKey,
   checkpointBounds,
   checkpointScore,
-  isPacificRouteId,
+  isCheckpointRouteId,
   parseCheckpointBoardKey,
   type CheckpointCourseRef,
 } from "@afd/shared-types";
@@ -191,7 +191,7 @@ export function checkCheckpointRun(input: {
 }): CheckpointRunCheck {
   let course: CheckpointCourseRef | null = null;
   if (input.mapId === "metropolitan") course = { kind: "metropolitan" };
-  else if (input.mapId != null && isPacificRouteId(input.mapId)) {
+  else if (input.mapId != null && isCheckpointRouteId(input.mapId)) {
     course = { kind: "route", route: input.mapId };
   } else if (
     input.mapId == null &&

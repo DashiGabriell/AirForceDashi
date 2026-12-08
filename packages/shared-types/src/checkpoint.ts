@@ -19,9 +19,16 @@ export const METRO_CHECKPOINT_MIN_PATH_M = 43_000;
 
 /** Authored Pacific CheckPoint routes, each with its own ranking. */
 export type PacificRouteId = "pacific-crater" | "pacific-slopes" | "pacific-islands";
+/** Authored São Paulo CheckPoint routes (gates over the real city). */
+export type SaoPauloRouteId = "sp-marginais" | "sp-paulista" | "sp-jaragua";
+/** Any authored CheckPoint route; each ranks on its own board. */
+export type CheckpointRouteId = PacificRouteId | SaoPauloRouteId;
+/** Map that hosts a route (game-core MapId values). */
+export type CheckpointRouteMap = "pacific" | "sao-paulo";
 
-export interface PacificRouteDef {
-  id: PacificRouteId;
+export interface CheckpointRouteDef {
+  id: CheckpointRouteId;
+  map: CheckpointRouteMap;
   /** Display name (pt-BR). */
   name: string;
   /** One line for the menus. */
@@ -35,9 +42,10 @@ export interface PacificRouteDef {
   minPathM: number;
 }
 
-export const PACIFIC_ROUTES: Readonly<Record<PacificRouteId, PacificRouteDef>> = {
+export const CHECKPOINT_ROUTES: Readonly<Record<CheckpointRouteId, CheckpointRouteDef>> = {
   "pacific-crater": {
     id: "pacific-crater",
+    map: "pacific",
     name: "Cratera",
     line: "Uma volta no fosso do Pico da Cratera e saída por cima do cume.",
     gates: 13,
@@ -46,6 +54,7 @@ export const PACIFIC_ROUTES: Readonly<Record<PacificRouteId, PacificRouteDef>> =
   },
   "pacific-slopes": {
     id: "pacific-slopes",
+    map: "pacific",
     name: "Encostas",
     line: "Zigue-zague baixo pelas encostas e vales do maciço.",
     gates: 12,
@@ -54,18 +63,51 @@ export const PACIFIC_ROUTES: Readonly<Record<PacificRouteId, PacificRouteDef>> =
   },
   "pacific-islands": {
     id: "pacific-islands",
+    map: "pacific",
     name: "Entre Ilhas",
     line: "Rasante sobre o mar, entre a ilha principal e a da vila.",
     gates: 12,
     timeLimit: 85,
     minPathM: 12_800,
   },
+  "sp-marginais": {
+    id: "sp-marginais",
+    map: "sao-paulo",
+    name: "Marginais",
+    line: "Rasante sobre o Pinheiros e o Tietê, da Estaiada até o Centro.",
+    gates: 13,
+    timeLimit: 150,
+    minPathM: 23_200,
+  },
+  "sp-paulista": {
+    id: "sp-paulista",
+    map: "sao-paulo",
+    name: "Paulista",
+    line: "Do Ibirapuera pela Avenida Paulista, rente aos prédios do Centro.",
+    gates: 10,
+    timeLimit: 110,
+    minPathM: 15_200,
+  },
+  "sp-jaragua": {
+    id: "sp-jaragua",
+    map: "sao-paulo",
+    name: "Pico do Jaraguá",
+    line: "Uma volta em torno do pico mais alto da cidade e saída por cima do cume.",
+    gates: 13,
+    timeLimit: 80,
+    minPathM: 8_600,
+  },
 };
 
-export const PACIFIC_ROUTE_IDS = Object.keys(PACIFIC_ROUTES) as PacificRouteId[];
+export const CHECKPOINT_ROUTE_IDS = Object.keys(CHECKPOINT_ROUTES) as CheckpointRouteId[];
 
-export function isPacificRouteId(id: string): id is PacificRouteId {
-  return Object.prototype.hasOwnProperty.call(PACIFIC_ROUTES, id);
+export function isCheckpointRouteId(id: string): id is CheckpointRouteId {
+  return Object.prototype.hasOwnProperty.call(CHECKPOINT_ROUTES, id);
+}
+
+/** Routes hosted by one map, in menu order. */
+export function checkpointRoutesOn(map: string): CheckpointRouteId[] {
+  return CHECKPOINT_ROUTE_IDS.filter((id) => CHECKPOINT_ROUTES[id].map === map);
 }
 
 /**
@@ -132,11 +174,11 @@ export function checkpointDef(level: number): CheckpointDef {
   };
 }
 
-/** One ranked CheckPoint course: a procedural level, the Metropolitan route or a Pacific route. */
+/** One ranked CheckPoint course: a procedural level, the Metropolitan route or an authored route. */
 export type CheckpointCourseRef =
   | { kind: "level"; level: number }
   | { kind: "metropolitan" }
-  | { kind: "route"; route: PacificRouteId };
+  | { kind: "route"; route: CheckpointRouteId };
 
 /** Leaderboard key of a course: `checkpoint:lv7`, `checkpoint:metropolitan`, `checkpoint:pacific-crater`. */
 export function checkpointBoardKey(course: CheckpointCourseRef): string {
@@ -149,7 +191,7 @@ export function parseCheckpointBoardKey(key: string): CheckpointCourseRef | null
   if (key === "checkpoint:metropolitan") return { kind: "metropolitan" };
   if (key.startsWith("checkpoint:")) {
     const id = key.slice("checkpoint:".length);
-    if (isPacificRouteId(id)) return { kind: "route", route: id };
+    if (isCheckpointRouteId(id)) return { kind: "route", route: id };
   }
   const m = /^checkpoint:lv(\d{1,2})$/.exec(key);
   if (!m) return null;
@@ -189,7 +231,7 @@ export function checkpointBounds(course: CheckpointCourseRef): CheckpointBounds 
     timeLimit = METRO_CHECKPOINT_TIME_LIMIT;
     minPath = METRO_CHECKPOINT_MIN_PATH_M;
   } else if (course.kind === "route") {
-    const r = PACIFIC_ROUTES[course.route];
+    const r = CHECKPOINT_ROUTES[course.route];
     timeLimit = r.timeLimit;
     minPath = r.minPathM;
   } else {

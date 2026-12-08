@@ -24,8 +24,10 @@ import {
   targetPracticeDef,
   type LocalProgress,
   type MapId as MapIdValue,
+  checkpointRoutesOnly,
+  resolveCheckpointRoute,
 } from "@afd/game-core";
-import { Aircraft, PACIFIC_ROUTES, PACIFIC_ROUTE_IDS, PlayMode, type PacificRouteId } from "@afd/shared-types";
+import { Aircraft, CHECKPOINT_ROUTES, PlayMode, checkpointRoutesOn, type CheckpointRouteId } from "@afd/shared-types";
 import type { HubId } from "./HubNav";
 import { hangarChallenges } from "./aircraftChallenges";
 import { MenuTop } from "./MenuTop";
@@ -37,7 +39,7 @@ export interface MissionLaunch {
   callsign: string;
   mapId: MapIdValue;
   /** CheckPoint: percurso autoral do Pacific no lugar do nível numerado. */
-  route?: PacificRouteId;
+  route?: CheckpointRouteId;
 }
 
 type ModeId = "cp" | "ad" | "aa" | "atk" | "tvt" | "free";
@@ -47,7 +49,7 @@ const MAP_CARD: Partial<Record<MapIdValue, { img: string; title: string; line: s
   [MapId.PACIFIC]: { img: "/ui/maps/pacific.jpg", title: "Pacific Islands", line: "Ilhas, costa e base aérea", tag: "Missões", pos: "center 45%" },
   [MapId.ARENA]: { img: "/ui/maps/arena.jpg", title: "Arena", line: "Céu aberto sobre o mar", tag: "Combate", pos: "center 48%" },
   [MapId.METROPOLITAN]: { img: "/ui/maps/metropolitan.jpg", title: "Metropolitan", line: "Metrópole e circuito de portais", tag: "Em obras", pos: "center 58%" },
-  [MapId.SAO_PAULO]: { img: "/ui/maps/sao-paulo.jpg", title: "São Paulo", line: "A cidade real em escala 1:1", tag: "Voo livre", pos: "center 34%" },
+  [MapId.SAO_PAULO]: { img: "/ui/maps/sao-paulo.jpg", title: "São Paulo", line: "A cidade real em escala 1:1", tag: "Voo livre · CheckPoint", pos: "center 34%" },
 };
 
 interface Props {
@@ -146,10 +148,11 @@ export function PreMission({
   const [mode, setMode] = useState<ModeId>(initialMode);
   const [level, setLevel] = useState(1);
   const [mapId, setMapId] = useState<MapIdValue>(MapId.PACIFIC);
-  const [routePick, setRoutePick] = useState<PacificRouteId | null>(null);
-  /** Percursos só existem no CheckPoint do Pacific. */
-  const route = mode === "cp" && mapId === MapId.PACIFIC ? routePick : null;
-  const routeDef = route ? PACIFIC_ROUTES[route] : null;
+  const [routePick, setRoutePick] = useState<CheckpointRouteId | null>(null);
+  /** Percursos do mapa escolhido (São Paulo só tem percursos; no Pacific, nulo = níveis). */
+  const route = mode === "cp" ? resolveCheckpointRoute(mapId, routePick) : null;
+  const mapRoutes = mode === "cp" ? checkpointRoutesOn(mapId) : [];
+  const routeDef = route ? CHECKPOINT_ROUTES[route] : null;
 
   const unlocked =
     mode === "cp"
@@ -368,7 +371,7 @@ export function PreMission({
                     aria-selected={on}
                     disabled={!allowed}
                     data-sfx={allowed ? "select" : "deny"}
-                    title={allowed ? m.blurb : m.id === MapId.SAO_PAULO ? "São Paulo é só voo livre" : "Ataque usa o terreno do Pacífico"}
+                    title={allowed ? m.blurb : m.id === MapId.SAO_PAULO ? "São Paulo tem voo livre e CheckPoint" : "Ataque usa o terreno do Pacífico"}
                     onClick={() => allowed && setMapId(m.id)}
                   >
                     {MAP_CARD[m.id] ? (
@@ -381,7 +384,7 @@ export function PreMission({
                       />
                     ) : null}
                     <span className="map-pick__tag">
-                      {allowed ? (MAP_CARD[m.id]?.tag ?? "") : m.id === MapId.SAO_PAULO ? "Só voo livre" : "Indisponível"}
+                      {allowed ? (MAP_CARD[m.id]?.tag ?? "") : m.id === MapId.SAO_PAULO ? "Voo livre · CheckPoint" : "Indisponível"}
                     </span>
                     <span className="map-pick__name">{MAP_CARD[m.id]?.title ?? m.name}</span>
                     <span className="map-pick__blurb">{MAP_CARD[m.id]?.line ?? m.blurb}</span>
@@ -390,13 +393,13 @@ export function PreMission({
               })}
             </div>
 
-            {mode === "cp" && mapId === MapId.PACIFIC ? (
+            {mapRoutes.length ? (
               <>
                 <p className="map-pick__label">Percurso</p>
                 <div className="map-pick map-pick--route" role="listbox" aria-label="Percurso">
-                  {([null, ...PACIFIC_ROUTE_IDS] as const).map((id) => {
+                  {[...(checkpointRoutesOnly(mapId) ? [] : [null]), ...mapRoutes].map((id) => {
                     const on = route === id;
-                    const r = id ? PACIFIC_ROUTES[id] : null;
+                    const r = id ? CHECKPOINT_ROUTES[id] : null;
                     return (
                       <button
                         key={id ?? "levels"}

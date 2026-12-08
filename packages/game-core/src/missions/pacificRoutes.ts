@@ -1,4 +1,4 @@
-import { PACIFIC_ROUTES, type PacificRouteId } from "@afd/shared-types";
+import { CHECKPOINT_ROUTES, type CheckpointRouteId, type PacificRouteId } from "@afd/shared-types";
 import { WATER_LEVEL } from "../constants";
 import { sampleHeight } from "../world/heightfield";
 import { PACIFIC_MAP } from "../world/pacificMap";
@@ -107,7 +107,7 @@ function ground(x: number, z: number): number {
 }
 
 export interface PacificRoute {
-  id: PacificRouteId;
+  id: CheckpointRouteId;
   gates: GatePoint[];
   /** Where the jet starts: 1.6 km before the first gate, nose on it. */
   spawn: { x: number; y: number; z: number; heading: number };
@@ -136,8 +136,22 @@ export function pacificRoute(id: PacificRouteId): PacificRoute {
       if (!moved) break;
     }
   }
+  const route = routeFromPoints(id, pts, PACIFIC_ROUTE_GATE_RADIUS, (x, z) => ground(x, z) + 250);
+  cache.set(id, route);
+  return route;
+}
+
+/**
+ * Gates facing along the path (previous gate → next gate) and a spawn 1.6 km
+ * before the first one, nose on it, no lower than the first gate nor `minSpawnY`.
+ */
+export function routeFromPoints(
+  id: CheckpointRouteId,
+  pts: ReadonlyArray<{ x: number; y: number; z: number }>,
+  radius: number,
+  minSpawnY: (x: number, z: number) => number,
+): PacificRoute {
   const gates: GatePoint[] = pts.map((p, i) => {
-    // Gate faces along the path: from the previous gate to the next one.
     const a = pts[Math.max(0, i - 1)]!;
     const b = pts[Math.min(pts.length - 1, i + 1)]!;
     let nx = b.x - a.x;
@@ -147,7 +161,7 @@ export function pacificRoute(id: PacificRouteId): PacificRoute {
     nx /= len;
     ny /= len;
     nz /= len;
-    return { x: p.x, y: p.y, z: p.z, nx, ny, nz, radius: PACIFIC_ROUTE_GATE_RADIUS };
+    return { x: p.x, y: p.y, z: p.z, nx, ny, nz, radius };
   });
   const g0 = gates[0]!;
   const hx = g0.nx;
@@ -155,19 +169,17 @@ export function pacificRoute(id: PacificRouteId): PacificRoute {
   const hl = Math.hypot(hx, hz) || 1;
   const sx = g0.x - (hx / hl) * 1600;
   const sz = g0.z - (hz / hl) * 1600;
-  const route: PacificRoute = {
+  return {
     id,
     gates,
     spawn: {
       x: sx,
       z: sz,
-      y: Math.max(g0.y, ground(sx, sz) + 250),
+      y: Math.max(g0.y, minSpawnY(sx, sz)),
       // Forward for heading h is (-sin h, -cos h).
       heading: Math.atan2(-hx, -hz),
     },
   };
-  cache.set(id, route);
-  return route;
 }
 
 /** Straight-line run from the first gate to the last, metres. */
@@ -181,4 +193,4 @@ export function routeRun(gates: readonly GatePoint[]): number {
   return run;
 }
 
-export { PACIFIC_ROUTES };
+export { CHECKPOINT_ROUTES };

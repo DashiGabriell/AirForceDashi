@@ -1,7 +1,7 @@
 /** Target Practice — aim trainer (static first, movers later). */
 
 export const TP_LEVEL_COUNT = 30;
-/** Fully authored levels shipped in this pass. */
+/** Níveis de aprendizado com regras escritas à mão (o layout é gerado). */
 export const TP_AUTHORED_COUNT = 5;
 
 export type LockPolicy = "free" | "lock_required" | "lock_forbidden";
@@ -61,112 +61,137 @@ const NAMES = [
   "CHECKMATE",
 ];
 
-function t(
-  forward: number,
-  right: number,
-  up: number,
-  radius: number,
-  speed = 0,
-): PracticeTargetSpawn {
-  return { forward, right, up, radius, speed };
+/** Velocidade de referência para o relógio (m/s, cruzeiro com curvas). */
+const CLOCK_SPEED = 140;
+
+/** Regras de cada nível; as posições saem de `layoutTargets`. */
+interface LevelRules {
+  count: number;
+  radius: number;
+  lockPolicy: LockPolicy;
+  /** false = sem relógio (níveis de aprendizado). */
+  timed: boolean;
 }
 
-const AUTHORED: TargetPracticeDef[] = [
-  {
-    level: 1,
-    name: NAMES[0]!,
-    lockPolicy: "free",
-    timeLimit: 0,
-    targets: [
-      t(380, -70, 40, 20),
-      t(420, 0, 55, 20),
-      t(380, 70, 40, 20),
-    ],
-  },
-  {
-    level: 2,
-    name: NAMES[1]!,
-    lockPolicy: "lock_required",
-    timeLimit: 0,
-    targets: [
-      t(400, -90, 30, 16),
-      t(440, -30, 50, 16),
-      t(440, 30, 50, 16),
-      t(400, 90, 30, 16),
-    ],
-  },
-  {
-    level: 3,
-    name: NAMES[2]!,
-    lockPolicy: "lock_forbidden",
-    timeLimit: 0,
-    targets: [
-      t(520, -80, 20, 15),
-      t(560, -25, 45, 15),
-      t(560, 25, 45, 15),
-      t(520, 80, 20, 15),
-    ],
-  },
-  {
-    level: 4,
-    name: NAMES[3]!,
-    lockPolicy: "free",
-    timeLimit: 90,
-    targets: [
-      t(360, -110, 25, 14),
-      t(420, -40, 60, 14),
-      t(480, 0, 35, 14),
-      t(420, 40, 60, 14),
-      t(360, 110, 25, 14),
-    ],
-  },
-  {
-    level: 5,
-    name: NAMES[4]!,
-    lockPolicy: "lock_required",
-    timeLimit: 100,
-    targets: [
-      t(450, -100, 20, 11),
-      t(500, -45, 55, 11),
-      t(540, 0, 35, 11),
-      t(500, 45, 55, 11),
-      t(450, 100, 20, 11),
-    ],
-  },
+const AUTHORED_RULES: LevelRules[] = [
+  { count: 3, radius: 20, lockPolicy: "free", timed: false },
+  { count: 4, radius: 16, lockPolicy: "lock_required", timed: false },
+  { count: 4, radius: 15, lockPolicy: "lock_forbidden", timed: false },
+  { count: 5, radius: 14, lockPolicy: "free", timed: true },
+  { count: 5, radius: 11, lockPolicy: "lock_required", timed: true },
 ];
 
-function procedural(level: number): TargetPracticeDef {
-  const lv = Math.min(TP_LEVEL_COUNT, Math.max(6, Math.floor(level)));
+function rulesFor(lv: number): LevelRules {
+  if (lv <= TP_AUTHORED_COUNT) return AUTHORED_RULES[lv - 1]!;
   const tNorm = (lv - 6) / Math.max(1, TP_LEVEL_COUNT - 6);
-  const count = Math.min(12, 5 + Math.floor(tNorm * 7));
-  const radius = Math.max(8, 14 - tNorm * 5);
-  const baseFwd = 420 + tNorm * 180;
   const policies: LockPolicy[] = ["free", "lock_required", "lock_forbidden"];
-  const lockPolicy = policies[(lv - 1) % policies.length]!;
-  const targets: PracticeTargetSpawn[] = [];
-  for (let i = 0; i < count; i++) {
-    const side = (i - (count - 1) * 0.5) * (55 + tNorm * 20);
-    const fwd = baseFwd + (i % 3) * 40;
-    const up = 20 + (i % 4) * 18;
-    targets.push(t(fwd, side, up, radius, 0));
+  return {
+    count: Math.min(12, 5 + Math.floor(tNorm * 7)),
+    radius: Math.max(8, 14 - tNorm * 5),
+    lockPolicy: policies[(lv - 1) % policies.length]!,
+    timed: true,
+  };
+}
+
+/** Espaçamento do campo de alvos em cada nível (1 → 30). */
+export interface TargetFieldSpacing {
+  /** Distância do jato ao primeiro alvo (m). */
+  firstDist: number;
+  /** Avanço médio entre um alvo e o seguinte (m). */
+  step: number;
+  /** Desvio lateral máximo do eixo inicial (m). */
+  lateral: number;
+  /** Variação de altitude (± m). */
+  alt: number;
+  /** Distância mínima entre dois alvos quaisquer (m). */
+  minSep: number;
+}
+
+export function targetFieldSpacing(level: number): TargetFieldSpacing {
+  const lv = Math.min(TP_LEVEL_COUNT, Math.max(1, Math.floor(level)));
+  const k = (lv - 1) / (TP_LEVEL_COUNT - 1);
+  return {
+    firstDist: lerp(1100, 1700, k),
+    step: lerp(300, 620, k),
+    lateral: lerp(160, 1100, k),
+    alt: lerp(30, 220, k),
+    minSep: lerp(220, 480, k),
+  };
+}
+
+/** PRNG determinístico (mulberry32): o mesmo nível tem sempre o mesmo campo. */
+function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let r = Math.imul(a ^ (a >>> 15), 1 | a);
+    r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Campo de alvos espalhado à frente: o primeiro bem longe do jato, os demais
+ * avançando em zigue-zague, cada vez mais abertos e separados com o nível.
+ */
+function layoutTargets(lv: number, rules: LevelRules): PracticeTargetSpawn[] {
+  const sp = targetFieldSpacing(lv);
+  const rand = rng(0x7a11 + lv * 7919);
+  const out: PracticeTargetSpawn[] = [];
+  let side = rand() < 0.5 ? -1 : 1;
+  for (let i = 0; i < rules.count; i++) {
+    let best: PracticeTargetSpawn | null = null;
+    // Algumas tentativas até respeitar a distância mínima dos outros alvos.
+    for (let tries = 0; tries < 24; tries++) {
+      const forward =
+        i === 0 ? sp.firstDist : sp.firstDist + i * sp.step * (0.75 + rand() * 0.5);
+      // Primeiro alvo perto do eixo; os demais alternam de lado.
+      const spread = i === 0 ? 0.15 : 0.35 + rand() * 0.65;
+      const right = side * spread * sp.lateral;
+      const up = (rand() * 2 - 1) * sp.alt;
+      const cand: PracticeTargetSpawn = { forward, right, up, radius: rules.radius, speed: 0 };
+      best = cand;
+      const ok = out.every(
+        (o) => Math.hypot(o.forward - forward, o.right - right, o.up - up) >= sp.minSep,
+      );
+      if (ok) break;
+    }
+    out.push(best!);
+    side = -side;
   }
+  return out;
+}
+
+/** Relógio pelo percurso: ir de alvo em alvo na ordem, com folga por alvo. */
+function clockFor(targets: PracticeTargetSpawn[]): number {
+  let path = 0;
+  let px = 0;
+  let pz = 0;
+  for (const t of targets) {
+    path += Math.hypot(t.forward - pz, t.right - px);
+    px = t.right;
+    pz = t.forward;
+  }
+  return Math.round((path / CLOCK_SPEED + targets.length * 6 + 25) / 5) * 5;
+}
+
+function lerp(a: number, b: number, k: number): number {
+  return a + (b - a) * k;
+}
+
+function buildLevel(lv: number): TargetPracticeDef {
+  const rules = rulesFor(lv);
+  const targets = layoutTargets(lv, rules);
   return {
     level: lv,
     name: NAMES[lv - 1] ?? `RANGE ${lv}`,
-    lockPolicy,
-    timeLimit: Math.round(80 + tNorm * 40),
+    lockPolicy: rules.lockPolicy,
+    timeLimit: rules.timed ? clockFor(targets) : 0,
     targets,
   };
 }
 
 export function targetPracticeDef(level: number): TargetPracticeDef {
   const lv = Math.min(TP_LEVEL_COUNT, Math.max(1, Math.floor(level)));
-  if (lv <= TP_AUTHORED_COUNT) {
-    return structuredClone(AUTHORED[lv - 1]!);
-  }
-  return procedural(lv);
-}
-
-function structuredClone<T>(v: T): T {
-  return JSON.parse(JSON.stringify(v)) as T;
+  return buildLevel(lv);
 }

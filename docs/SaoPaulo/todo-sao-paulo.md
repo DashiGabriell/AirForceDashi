@@ -1,10 +1,10 @@
-# To-do: São Paulo como mapa de voo (v2.8)
+# To-do: São Paulo como mapa de voo (v2.9)
 
-Mapa jogável da cidade real, só cenário, só voo livre. Sem economia, sem missões, sem multiplayer.
+Mapa jogável da cidade real: voo livre e, desde a v2.9, CheckPoint em três percursos autorais. Sem as demais missões, sem multiplayer.
 
 Este arquivo é o contrato. Constantes, eixos, filtros, fontes de dados e arquivos estão fechados aqui. Quem implementar não inventa número: se um número daqui se mostrar errado, corrige-se **primeiro este documento**, depois o código.
 
-A v2.8 substitui as versões anteriores. O que mudou e por quê está no fim, em "Histórico de mudanças".
+A v2.9 substitui as versões anteriores. O que mudou e por quê está no fim, em "Histórico de mudanças".
 
 **Escala e eixos:** 1 unidade = 1 metro. +X é leste, +Z é sul, +Y é para cima. Heading `Math.PI` aponta para +Z (sul). São os mesmos eixos do Metropolitan.
 
@@ -1012,6 +1012,12 @@ Medido em 2026-12-08 (Fase S e A7/A8).
 ---
 
 ## Histórico de mudanças
+
+### v2.9 (2026-12-08): CheckPoint em São Paulo
+
+- O mapa aceita CheckPoint, só em percursos autorais (os 30 níveis procedurais atravessariam prédios): Marginais (13 portais, 150 s), Paulista (10, 110 s) e Pico do Jaraguá (13, 80 s), cada um com ranking próprio em `checkpoint:<percurso>`.
+- Portais em `packages/game-core/src/missions/saoPauloRoutes.ts` com altura absoluta gravada: o spawn e o limite do servidor precisam deles antes de os dados do mapa chegarem. Alturas levantadas sobre os dados reais (chão nos passos 1/2/4, água, telhados a 45 m da linha); o teste com os dados exige ≥ 50 m de folga em cada trecho e confere o mastro da Estaiada.
+- O registro de percursos virou genérico (`CHECKPOINT_ROUTES`, campo `map`, `checkpointRoutesOn`). Se o terreno ou os prédios forem regenerados, rodar `saoPauloRoutes.test.ts`: se a folga cair, refazer as alturas.
 
 ### v2.8 (2026-12-08): água não invade mais as marginais
 

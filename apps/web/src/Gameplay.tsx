@@ -23,11 +23,12 @@ import {
   type RwrLevel,
   type TargetPracticeState,
   updateSettings,
+  resolveCheckpointRoute,
 } from "@afd/game-core";
 import {
   Aircraft,
   Cam,
-  PACIFIC_ROUTES,
+  CHECKPOINT_ROUTES,
   PlayMode,
   type MissionRewardDto,
   type PerfSnapshot,
@@ -141,18 +142,17 @@ export function Gameplay({
   const metroCheckpoint =
     sessionSeed.mapId === MapId.METROPOLITAN &&
     sessionSeed.playMode === PlayMode.CHECKPOINT;
-  /** Percurso autoral do Pacific: ranking próprio, não destrava níveis. */
+  /** Percurso autoral (Pacific ou São Paulo): ranking próprio, não destrava níveis. */
   const cpRoute =
-    sessionSeed.playMode === PlayMode.CHECKPOINT &&
-    (sessionSeed.mapId ?? MapId.PACIFIC) === MapId.PACIFIC
-      ? (sessionSeed.checkpointRoute ?? null)
+    sessionSeed.playMode === PlayMode.CHECKPOINT
+      ? resolveCheckpointRoute(sessionSeed.mapId ?? MapId.PACIFIC, sessionSeed.checkpointRoute)
       : null;
   /** Corrida fora da sequência de níveis (Metropolitan ou percurso). */
   const fixedCourse = metroCheckpoint || cpRoute != null;
   const courseLabel = metroCheckpoint
     ? "METROPOLITAN"
     : cpRoute
-      ? PACIFIC_ROUTES[cpRoute].name.toUpperCase()
+      ? CHECKPOINT_ROUTES[cpRoute].name.toUpperCase()
       : null;
 
   useEffect(() => {

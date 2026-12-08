@@ -23,6 +23,7 @@ import {
   setGunAmmo,
   setEmblem,
   setSkin,
+  textureSkinsFor,
   weaponById,
   weaponsForAircraft,
   type LocalProgress,
@@ -110,10 +111,22 @@ interface Props {
 }
 
 const SKIN_CHIPS = [
-  { id: "factory" as const, label: "Default", swatch: "linear-gradient(135deg,#7d848c,#3d4248)" },
-  { id: "ghost" as const, label: "Lake Dusk", swatch: "linear-gradient(135deg,#9fb4c8,#4a5f73)" },
-  { id: "night" as const, label: "Night Ops", swatch: "linear-gradient(135deg,#2b2f36,#0c0d10)" },
+  { id: "factory", label: "Default", swatch: "linear-gradient(135deg,#7d848c,#3d4248)" },
+  { id: "ghost", label: "Lake Dusk", swatch: "linear-gradient(135deg,#9fb4c8,#4a5f73)" },
+  { id: "night", label: "Night Ops", swatch: "linear-gradient(135deg,#2b2f36,#0c0d10)" },
 ];
+
+/** Tintas para qualquer aeronave + as skins de textura feitas para esta. */
+function skinChipsFor(aircraft: Aircraft) {
+  return [
+    ...SKIN_CHIPS,
+    ...textureSkinsFor(aircraft).map((skin) => ({
+      id: skin.id,
+      label: skin.label,
+      swatch: skin.thumb ? `center / cover no-repeat url("${skin.thumb}")` : "#59606a",
+    })),
+  ];
+}
 
 const fmt = (n: number) => n.toLocaleString("pt-BR");
 
@@ -1096,11 +1109,14 @@ export function Hangar({
                 <Slot
                   icon={ICO.skin}
                   label="Pintura"
-                  current={SKIN_CHIPS.find((s) => s.id === progress.skinId)?.label ?? "—"}
+                  current={
+                    skinChipsFor(progress.aircraft).find((s) => s.id === progress.skinId)?.label ??
+                    "Default"
+                  }
                   delay={210}
                 >
                   <div className="hg-opts">
-                    {SKIN_CHIPS.map((skin) => (
+                    {skinChipsFor(progress.aircraft).map((skin) => (
                       <button
                         key={skin.id}
                         type="button"

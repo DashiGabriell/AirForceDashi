@@ -56,8 +56,8 @@ export const MAPS: readonly MapInfo[] = [
   {
     id: MapId.SAO_PAULO,
     name: "São Paulo",
-    blurb: "Cidade real em escala 1:1. Relevo, rios, avenidas, viadutos e prédios altos. Voo livre.",
-    modes: [PlayMode.FREE_FLIGHT],
+    blurb: "Cidade real em escala 1:1. Relevo, rios, avenidas, viadutos e prédios altos. Voo livre e CheckPoint.",
+    modes: [PlayMode.FREE_FLIGHT, PlayMode.CHECKPOINT],
   },
 ];
 

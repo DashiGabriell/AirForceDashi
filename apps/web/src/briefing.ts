@@ -6,7 +6,7 @@ import {
   targetPracticeDef,
   type MapId as MapIdValue,
 } from "@afd/game-core";
-import { PACIFIC_ROUTES, PlayMode, checkpointBounds, checkpointDef, type PacificRouteId } from "@afd/shared-types";
+import { CHECKPOINT_ROUTES, PlayMode, checkpointBounds, checkpointDef, type CheckpointRouteId } from "@afd/shared-types";
 
 /** Ícones do card (desenhados em BriefingCard). */
 export type BriefIcon =
@@ -85,8 +85,8 @@ export function briefFor(opts: {
   mode: PlayMode;
   level?: number | null | undefined;
   mapId?: MapIdValue | undefined;
-  /** CheckPoint num percurso autoral do Pacific. */
-  route?: PacificRouteId | null | undefined;
+  /** CheckPoint num percurso autoral (Pacific ou São Paulo). */
+  route?: CheckpointRouteId | null | undefined;
   /** Partida online (TvT). */
   versus?: boolean;
 }): Brief {
@@ -113,7 +113,7 @@ export function briefFor(opts: {
   switch (opts.mode) {
     case PlayMode.CHECKPOINT: {
       const metro = opts.mapId === MapId.METROPOLITAN;
-      const route = !metro && opts.route ? PACIFIC_ROUTES[opts.route] : null;
+      const route = !metro && opts.route ? CHECKPOINT_ROUTES[opts.route] : null;
       const def = metro || route ? null : checkpointDef(lv);
       const limit = checkpointBounds(
         metro ? { kind: "metropolitan" } : route ? { kind: "route", route: route.id } : { kind: "level", level: lv },

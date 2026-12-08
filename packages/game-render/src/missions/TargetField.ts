@@ -8,6 +8,8 @@ import {
   MeshStandardMaterial,
   Object3D,
   SphereGeometry,
+  Sprite,
+  SpriteMaterial,
   TorusGeometry,
   Vector3,
 } from "three";
@@ -105,9 +107,20 @@ function collectMeshes(root: Object3D): Mesh[] {
  * Floating practice targets — GLB when available, procedural fallback.
  * `explode` launches mesh shards + leaves DebrisField to the scene.
  */
+/** Marcador de tamanho fixo na tela: alvo de 8 m some a 1,5 km sem ele. */
+const BLIP_SCALE = 0.011;
+
 export class TargetField {
   readonly group = new Group();
   private nodes = new Map<number, LiveNode>();
+  private blips = new Map<number, Sprite>();
+  private blipMat = new SpriteMaterial({
+    color: FALLBACK_YELLOW,
+    sizeAttenuation: false,
+    depthWrite: false,
+    // Névoa apagaria o marcador justo onde ele serve: longe.
+    fog: false,
+  });
   private shards: Shard[] = [];
   private proto: Group | null = null;
   private ready = false;
@@ -183,12 +196,26 @@ export class TargetField {
       }
       node.root.position.set(t.x, t.y, t.z);
       node.root.rotation.y += 0.012;
+      let blip = this.blips.get(t.id);
+      if (!blip) {
+        blip = new Sprite(this.blipMat);
+        blip.scale.set(BLIP_SCALE, BLIP_SCALE, 1);
+        this.blips.set(t.id, blip);
+        this.group.add(blip);
+      }
+      blip.position.set(t.x, t.y, t.z);
     }
     for (const [id, node] of this.nodes) {
       if (!live.has(id)) {
         this.group.remove(node.root);
         this.disposeObject(node.root);
         this.nodes.delete(id);
+      }
+    }
+    for (const [id, blip] of this.blips) {
+      if (!live.has(id)) {
+        this.group.remove(blip);
+        this.blips.delete(id);
       }
     }
   }
@@ -359,6 +386,9 @@ export class TargetField {
       this.disposeObject(node.root);
     }
     this.nodes.clear();
+    for (const b of this.blips.values()) this.group.remove(b);
+    this.blips.clear();
+    this.blipMat.dispose();
     for (const s of this.shards) {
       this.group.remove(s.mesh);
       this.disposeObject(s.mesh);

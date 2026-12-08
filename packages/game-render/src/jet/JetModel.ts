@@ -1,4 +1,4 @@
-import { jetSkinById } from "@afd/game-core";
+import { jetSkinById, jetSkinFor } from "@afd/game-core";
 import { Aircraft } from "@afd/shared-types";
 import {
   Box3,
@@ -11,6 +11,9 @@ import {
   Mesh,
   MeshStandardMaterial,
   Object3D,
+  SRGBColorSpace,
+  Texture,
+  TextureLoader,
   Vector3,
 } from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -122,14 +125,40 @@ function loadAircraftGlb(aircraft: Aircraft): Promise<GLTF> {
   return promise;
 }
 
+/** Meshes of a loaded glb airframe (one Meshy mesh = the whole paint). */
+const JET_PAINT = "jetPaint";
+
 function isPaintMaterial(mesh: Mesh, mat: Material): boolean {
+  if (mesh.userData[JET_PAINT]) return true;
   if (mat.name.toLowerCase().startsWith("paint")) return true;
   return mesh.name.toLowerCase().includes("airframe");
 }
 
-/** Multiplies the Paint albedo. Factory (`#ffffff`) keeps the baked texture. */
-export function applyJetSkin(root: Object3D, skinId: string): void {
-  const skin = jetSkinById(skinId);
+const skinTextures = new Map<string, Texture>();
+
+/** Full-albedo skin, cached by url. glTF UVs: no flipY, sRGB color. */
+function skinTexture(url: string, like: Texture | null): Texture {
+  let tex = skinTextures.get(url);
+  if (!tex) {
+    tex = new TextureLoader().load(url);
+    tex.flipY = false;
+    tex.colorSpace = SRGBColorSpace;
+    if (like) {
+      tex.wrapS = like.wrapS;
+      tex.wrapT = like.wrapT;
+      tex.anisotropy = like.anisotropy;
+    }
+    skinTextures.set(url, tex);
+  }
+  return tex;
+}
+
+/**
+ * Paint slot. Tint skins multiply the baked albedo (factory `#ffffff` keeps it);
+ * texture skins swap the whole albedo, only on their own aircraft.
+ */
+export function applyJetSkin(root: Object3D, skinId: string, aircraft?: Aircraft): void {
+  const skin = aircraft === undefined ? jetSkinById(skinId) : jetSkinFor(skinId, aircraft);
   _tint.setHex(skin.tint);
   root.traverse((obj) => {
     if (!(obj instanceof Mesh)) return;
@@ -137,11 +166,26 @@ export function applyJetSkin(root: Object3D, skinId: string): void {
     for (const mat of mats) {
       if (!(mat instanceof MeshStandardMaterial)) continue;
       if (!isPaintMaterial(obj, mat)) continue;
-      const data = mat.userData as { skinBase?: Color };
+      const data = mat.userData as {
+        skinBase?: Color;
+        skinBaseMap?: Texture | null;
+        skinBasePbr?: [number, number];
+      };
       if (!data.skinBase) data.skinBase = mat.color.clone();
-      mat.color.copy(data.skinBase).multiply(_tint);
-      mat.metalness = skin.metalness;
-      mat.roughness = skin.roughness;
+      if (data.skinBaseMap === undefined) data.skinBaseMap = mat.map;
+      if (!data.skinBasePbr) data.skinBasePbr = [mat.metalness, mat.roughness];
+      if (skin.texture && data.skinBaseMap) {
+        mat.map = skinTexture(skin.texture, data.skinBaseMap);
+        mat.color.set(0xffffff);
+      } else {
+        mat.map = data.skinBaseMap;
+        mat.color.copy(data.skinBase).multiply(_tint);
+      }
+      // A glb keeps its own metal/roughness on factory and on texture skins without values.
+      const keepPbr =
+        skin.metalness === undefined || (obj.userData[JET_PAINT] && skin.id === "factory");
+      mat.metalness = keepPbr ? data.skinBasePbr[0] : (skin.metalness ?? mat.metalness);
+      mat.roughness = keepPbr ? data.skinBasePbr[1] : (skin.roughness ?? mat.roughness);
       mat.needsUpdate = true;
     }
   });
@@ -276,18 +320,21 @@ export function attachFlightJet(
   let cancelled = false;
   let skin = skinId;
   fillProcedural(root, aircraft);
-  applyJetSkin(root, skin);
+  applyJetSkin(root, skin, aircraft);
 
   loadAircraftGlb(aircraft)
     .then((gltf) => {
       if (cancelled) return;
       const model = clonePainted(gltf.scene);
       model.name = "Airframe";
+      model.traverse((obj) => {
+        if (obj instanceof Mesh) obj.userData[JET_PAINT] = true;
+      });
       alignAirframe(model);
       disposeContents(root);
       addAirframePart(root, model);
       addNozzles(root, aircraft);
-      applyJetSkin(root, skin);
+      applyJetSkin(root, skin, aircraft);
       onAirframe?.();
     })
     .catch(() => {
@@ -297,7 +344,7 @@ export function attachFlightJet(
   return {
     setSkin(next) {
       skin = next;
-      applyJetSkin(root, skin);
+      applyJetSkin(root, skin, aircraft);
     },
     dispose() {
       cancelled = true;
