@@ -14,6 +14,8 @@ interface Props {
   dashiCoins?: number;
   /** When set (cleared checkpoint with a following level), shows "Próximo nível". */
   nextLevel?: number | null;
+  /** Percurso fixo (Metropolitan, Pacific): mostrado no lugar de "Lv n". */
+  courseLabel?: string | null;
   onNextLevel?: () => void;
   onRetry: () => void;
   onMenu: () => void;
@@ -62,6 +64,7 @@ export function ResultOverlay({
   credits = 0,
   dashiCoins = 0,
   nextLevel = null,
+  courseLabel = null,
   onNextLevel,
   onRetry,
   onMenu,
@@ -91,7 +94,7 @@ export function ResultOverlay({
       <main className="aar-shell glitch-el">
         <section className="aar-hero">
           <p className="aar-hero__kicker">
-            {reward.mode.toUpperCase()} · Lv {reward.level} ·{" "}
+            {reward.mode.toUpperCase()} · {courseLabel ?? `Lv ${reward.level}`} ·{" "}
             {reward.callsign.toUpperCase()}
           </p>
           <h2 className="aar-hero__title">{reward.won ? "CLEAR" : "FAIL"}</h2>

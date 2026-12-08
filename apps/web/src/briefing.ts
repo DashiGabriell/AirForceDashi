@@ -5,7 +5,7 @@ import {
   targetPracticeDef,
   type MapId as MapIdValue,
 } from "@afd/game-core";
-import { PlayMode, checkpointBounds, checkpointDef } from "@afd/shared-types";
+import { PACIFIC_ROUTES, PlayMode, checkpointBounds, checkpointDef, type PacificRouteId } from "@afd/shared-types";
 
 /** Ícones do card (desenhados em BriefingCard). */
 export type BriefIcon =
@@ -84,6 +84,8 @@ export function briefFor(opts: {
   mode: PlayMode;
   level?: number | null | undefined;
   mapId?: MapIdValue | undefined;
+  /** CheckPoint num percurso autoral do Pacific. */
+  route?: PacificRouteId | null | undefined;
   /** Partida online (TvT). */
   versus?: boolean;
 }): Brief {
@@ -110,19 +112,24 @@ export function briefFor(opts: {
   switch (opts.mode) {
     case PlayMode.CHECKPOINT: {
       const metro = opts.mapId === MapId.METROPOLITAN;
-      const def = metro ? null : checkpointDef(lv);
-      const limit = checkpointBounds(metro ? { kind: "metropolitan" } : { kind: "level", level: lv }).timeLimit;
+      const route = !metro && opts.route ? PACIFIC_ROUTES[opts.route] : null;
+      const def = metro || route ? null : checkpointDef(lv);
+      const limit = checkpointBounds(
+        metro ? { kind: "metropolitan" } : route ? { kind: "route", route: route.id } : { kind: "level", level: lv },
+      ).timeLimit;
       return {
         id: "checkpoint",
-        kicker: where(metro ? "Corrida · Circuito urbano" : `Corrida · Nível ${lv}`),
+        kicker: where(metro ? "Corrida · Circuito urbano" : route ? "Corrida · Percurso" : `Corrida · Nível ${lv}`),
         title: "Checkpoint",
-        codename: def?.name,
+        codename: route ? route.name : def?.name,
         image: "/ui/brief/checkpoint.png",
         objective: "Passe por todos os anéis antes do tempo zerar.",
         rules: [
           {
             icon: "ring",
-            text: def
+            text: route
+              ? `${route.line} ${route.gates} anéis, na ordem — siga a seta do HUD.`
+              : def
               ? `Atravesse os ${def.rings} anéis pelo centro, na ordem. Siga a seta do HUD.`
               : "Atravesse cada anel pelo centro, na ordem. Siga a seta do HUD.",
           },
@@ -189,10 +196,11 @@ export function briefFor(opts: {
         title: "Ataque",
         codename: def.name,
         image: "/ui/brief/ataque.jpg",
-        objective: "Destrua os alvos no solo.",
+        objective: "Destrua as posições inimigas: antiaéreas, navios e comboios.",
         rules: [
           { icon: "target", text: `${plural(def.targetCount, "alvo marcado", "alvos marcados")} no radar e no mapa tático.` },
           { icon: "blast", text: `Cada alvo aguenta ${def.hitsToDestroy} acertos antes de cair.` },
+          { icon: "warn", text: "Antiaéreas e navios atiram em você. Mude de rumo e de altitude para escapar da flak." },
           { icon: "clock", text: `Tempo limite: ${secs(def.timeLimitSec)}.` },
         ],
         keys: [K.fire, K.cycle, K.boost, K.flares, K.map],

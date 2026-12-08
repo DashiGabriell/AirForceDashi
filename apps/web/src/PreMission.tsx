@@ -25,7 +25,7 @@ import {
   type LocalProgress,
   type MapId as MapIdValue,
 } from "@afd/game-core";
-import { Aircraft, PlayMode } from "@afd/shared-types";
+import { Aircraft, PACIFIC_ROUTES, PACIFIC_ROUTE_IDS, PlayMode, type PacificRouteId } from "@afd/shared-types";
 import type { HubId } from "./HubNav";
 import { hangarChallenges } from "./aircraftChallenges";
 import { MenuTop } from "./MenuTop";
@@ -36,6 +36,8 @@ export interface MissionLaunch {
   aircraft: Aircraft;
   callsign: string;
   mapId: MapIdValue;
+  /** CheckPoint: percurso autoral do Pacific no lugar do nível numerado. */
+  route?: PacificRouteId;
 }
 
 type ModeId = "cp" | "ad" | "aa" | "atk" | "tvt" | "free";
@@ -144,6 +146,10 @@ export function PreMission({
   const [mode, setMode] = useState<ModeId>(initialMode);
   const [level, setLevel] = useState(1);
   const [mapId, setMapId] = useState<MapIdValue>(MapId.PACIFIC);
+  const [routePick, setRoutePick] = useState<PacificRouteId | null>(null);
+  /** Percursos só existem no CheckPoint do Pacific. */
+  const route = mode === "cp" && mapId === MapId.PACIFIC ? routePick : null;
+  const routeDef = route ? PACIFIC_ROUTES[route] : null;
 
   const unlocked =
     mode === "cp"
@@ -226,6 +232,7 @@ export function PreMission({
       aircraft: progress.aircraft,
       callsign: progress.callsign || "DASHI-1",
       mapId: resolveMap(mapId, playMode),
+      ...(route ? { route } : {}),
     });
   };
 
@@ -292,13 +299,17 @@ export function PreMission({
                   LEVE · {modeMeta.name}
                 </p>
                 <p className="brief__line">
-                  {mode === "aa" && def
+                  {routeDef
+                    ? `${routeDef.name} · ${routeDef.gates} portais · ${routeDef.timeLimit} s`
+                    : mode === "aa" && def
                     ? `${(def as ReturnType<typeof targetPracticeDef>).name} · ${(def as ReturnType<typeof targetPracticeDef>).targets.length} alvos · lock ${(def as ReturnType<typeof targetPracticeDef>).lockPolicy.replace("_", " ")}`
                     : modeMeta.line}
                 </p>
                 <p className="brief__meta">
                   {mode === "free"
                     ? `${acLabel} · ${selectedMap.name}`
+                    : routeDef
+                    ? `Percurso · ${acLabel} · ranking próprio`
                     : `Lv ${safeLevel} · ${acLabel} · ${modeMeta.reward}`}
                 </p>
                 {selectedMap.id === MapId.SAO_PAULO ? (
@@ -378,6 +389,34 @@ export function PreMission({
                 );
               })}
             </div>
+
+            {mode === "cp" && mapId === MapId.PACIFIC ? (
+              <>
+                <p className="map-pick__label">Percurso</p>
+                <div className="map-pick map-pick--route" role="listbox" aria-label="Percurso">
+                  {([null, ...PACIFIC_ROUTE_IDS] as const).map((id) => {
+                    const on = route === id;
+                    const r = id ? PACIFIC_ROUTES[id] : null;
+                    return (
+                      <button
+                        key={id ?? "levels"}
+                        type="button"
+                        className={`map-pick__item map-pick__item--route glitch-el${on ? " is-on" : ""}`}
+                        role="option"
+                        aria-selected={on}
+                        data-sfx="select"
+                        title={r ? r.line : "Os 30 níveis em sequência"}
+                        onClick={() => setRoutePick(id)}
+                      >
+                        <span className="map-pick__tag">{r ? `${r.gates} · ${r.timeLimit}s` : `Lv ${safeLevel}`}</span>
+                        <span className="map-pick__name">{r ? r.name : "Níveis"}</span>
+                        <span className="map-pick__blurb">{r ? r.line : "Campanha de 30 níveis"}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            ) : null}
 
             <div className="pre-detail__stats">
               <div className="pre-stat">

@@ -78,6 +78,8 @@ interface Props {
   /** Pause-map nav pin — green steer line on radar. */
   navWaypoint?: { x: number; z: number } | null;
   checkpoint?: CheckpointState | null;
+  /** CheckPoint fora da sequência de níveis: nome do percurso no lugar de "NÍVEL n". */
+  checkpointCourse?: string | null;
   antidrone?: AntiDroneState | null;
   attack?: AttackState | null;
   targetPractice?: TargetPracticeState | null;
@@ -385,12 +387,12 @@ function StripBar({ done, total }: { done: number; total: number }) {
   );
 }
 
-function CheckpointStrip({ cp }: { cp: CheckpointState }) {
+function CheckpointStrip({ cp, course }: { cp: CheckpointState; course: string | null }) {
   const total = Math.max(cp.ringTotal, 1);
   const done = clamp(cp.ringIndex, 0, total);
   return (
     <div className="fhud__strip">
-      <div className="fhud__strip-meta">NÍVEL {cp.level}</div>
+      <div className="fhud__strip-meta">{course ?? `NÍVEL ${cp.level}`}</div>
       <div className="fhud__strip-primary">
         <div className="fhud__strip-title">CHECKPOINT</div>
         <div className="fhud__strip-ticks" aria-hidden>
@@ -472,6 +474,18 @@ function AttackStrip({ at }: { at: AttackState }) {
         </div>
         <StripBar done={at.destroyed} total={at.total} />
       </div>
+      {at.armorMax > 0 ? (
+        <div className="fhud__strip-primary">
+          <div className={`fhud__strip-title${at.armor <= 1 ? " fhud__strip-title--hot" : ""}`}>
+            BLINDAGEM
+          </div>
+          <div className="fhud__strip-ticks" aria-label={`Blindagem ${at.armor} de ${at.armorMax}`}>
+            {Array.from({ length: at.armorMax }, (_, i) => (
+              <span key={i} className={`fhud__tick${i < at.armor ? " fhud__tick--on" : ""}`} />
+            ))}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -1478,6 +1492,7 @@ function PilotBadge({
 }
 
 export function FlightHud({
+  checkpointCourse = null,
   telemetry,
   view,
   paused,
@@ -1580,7 +1595,7 @@ export function FlightHud({
       {/* Zona do topo: objetivo + tempo (+ sequência no Anti-drone). */}
       {hasTop ? (
         <div className="fhud__top">
-          {cpLive ? <CheckpointStrip cp={checkpoint} /> : null}
+          {cpLive ? <CheckpointStrip cp={checkpoint} course={checkpointCourse} /> : null}
           {adLive ? <AntidroneStrip ad={antidrone} /> : null}
           {atLive ? <AttackStrip at={attack} /> : null}
           {tpLive ? <TargetPracticeStrip tp={targetPractice} /> : null}

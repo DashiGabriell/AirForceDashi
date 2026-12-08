@@ -27,6 +27,7 @@ import {
 import {
   Aircraft,
   Cam,
+  PACIFIC_ROUTES,
   PlayMode,
   type MissionRewardDto,
   type PerfSnapshot,
@@ -140,6 +141,19 @@ export function Gameplay({
   const metroCheckpoint =
     sessionSeed.mapId === MapId.METROPOLITAN &&
     sessionSeed.playMode === PlayMode.CHECKPOINT;
+  /** Percurso autoral do Pacific: ranking próprio, não destrava níveis. */
+  const cpRoute =
+    sessionSeed.playMode === PlayMode.CHECKPOINT &&
+    (sessionSeed.mapId ?? MapId.PACIFIC) === MapId.PACIFIC
+      ? (sessionSeed.checkpointRoute ?? null)
+      : null;
+  /** Corrida fora da sequência de níveis (Metropolitan ou percurso). */
+  const fixedCourse = metroCheckpoint || cpRoute != null;
+  const courseLabel = metroCheckpoint
+    ? "METROPOLITAN"
+    : cpRoute
+      ? PACIFIC_ROUTES[cpRoute].name.toUpperCase()
+      : null;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -226,7 +240,7 @@ export function Gameplay({
             mode: opts.mode,
             won: opts.won,
             aircraftId,
-            ...(metroCheckpoint ? { mapId: "metropolitan" } : {}),
+            ...(metroCheckpoint ? { mapId: "metropolitan" } : cpRoute ? { mapId: cpRoute } : {}),
             ...(opts.level != null ? { level: opts.level } : {}),
             ...(opts.timeLeftSec != null ? { timeLeftSec: opts.timeLeftSec } : {}),
             ...(opts.kills != null ? { kills: opts.kills } : {}),
@@ -400,7 +414,7 @@ export function Gameplay({
             won,
             level: frame.checkpoint.level,
             timeLeftSec: frame.checkpoint.timeLeft,
-            ...(metroCheckpoint ? {} : { unlockCp: frame.checkpoint.level + 1 }),
+            ...(fixedCourse ? {} : { unlockCp: frame.checkpoint.level + 1 }),
           });
           setReward(rewardDto);
         }
@@ -518,6 +532,7 @@ export function Gameplay({
             mode: sessionSeed.playMode ?? PlayMode.NONE,
             level: sessionSeed.missionLevel,
             mapId: liveMapId ?? sessionSeed.mapId,
+            route: cpRoute,
           })}
           ready={!booting}
           progress={bootProgress}
@@ -549,6 +564,7 @@ export function Gameplay({
         checkpoint={
           sessionSeed.playMode === PlayMode.CHECKPOINT ? checkpoint : null
         }
+        checkpointCourse={courseLabel}
         antidrone={
           sessionSeed.playMode === PlayMode.ANTI_DRONE ? antidrone : null
         }
@@ -568,7 +584,7 @@ export function Gameplay({
           mapId={liveMapId ?? sessionSeed.mapId}
           modeLabel={PAUSE_MODE_LABEL[sessionSeed.playMode ?? PlayMode.NONE]}
           level={
-            sessionSeed.playMode === PlayMode.FREE_FLIGHT
+            sessionSeed.playMode === PlayMode.FREE_FLIGHT || fixedCourse
               ? null
               : (sessionSeed.missionLevel ?? 1)
           }
@@ -609,12 +625,13 @@ export function Gameplay({
       {reward ? (
         <ResultOverlay
           reward={reward}
+          courseLabel={courseLabel}
           challenge={challenge}
           xpGain={xpGain}
           credits={progress.credits}
           nextLevel={
             reward.won &&
-            !metroCheckpoint &&
+            !fixedCourse &&
             ((reward.mode === "checkpoint" &&
               reward.level < CP_LEVEL_COUNT) ||
               (reward.mode === "targetpractice" &&
@@ -623,7 +640,7 @@ export function Gameplay({
               : null
           }
           {...(reward.won &&
-          !metroCheckpoint &&
+          !fixedCourse &&
           ((reward.mode === "checkpoint" &&
             reward.level < CP_LEVEL_COUNT) ||
             (reward.mode === "targetpractice" &&

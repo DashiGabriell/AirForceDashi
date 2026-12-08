@@ -3,6 +3,7 @@ import {
   checkpointBoardKey,
   checkpointBounds,
   checkpointScore,
+  isPacificRouteId,
   parseCheckpointBoardKey,
   type CheckpointCourseRef,
 } from "@afd/shared-types";
@@ -133,8 +134,8 @@ export interface CheckpointRunCheck {
 }
 
 /**
- * Checks a reported CheckPoint run against its course: the Metropolitan route
- * or a procedural level. A clear can have at most the time limit less the
+ * Checks a reported CheckPoint run against its course: the Metropolitan route,
+ * a Pacific route (`mapId` = its id) or a procedural level. A clear can have at most the time limit less the
  * fastest possible flight of that course left; more than that is not a real run.
  */
 export function checkCheckpointRun(input: {
@@ -145,7 +146,9 @@ export function checkCheckpointRun(input: {
 }): CheckpointRunCheck {
   let course: CheckpointCourseRef | null = null;
   if (input.mapId === "metropolitan") course = { kind: "metropolitan" };
-  else if (
+  else if (input.mapId != null && isPacificRouteId(input.mapId)) {
+    course = { kind: "route", route: input.mapId };
+  } else if (
     input.mapId == null &&
     Number.isInteger(input.level) &&
     input.level! >= 1 &&

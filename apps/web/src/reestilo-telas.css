@@ -875,6 +875,34 @@ body:has(.tela--menu)::-webkit-scrollbar,
   color: rgba(255, 255, 255, 0.72);
 }
 
+/* Percursos do CheckPoint: cartões compactos sem imagem. */
+.map-pick--route .map-pick__item--route {
+  min-height: 86px;
+  padding-top: 30px;
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgba(242, 46, 41, 0.12), transparent 60%),
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.025) 0 2px, transparent 2px 9px),
+    #0b0c0e;
+}
+
+.map-pick--route .map-pick__item--route::before {
+  background: none;
+}
+
+.map-pick--route .map-pick__name {
+  font-size: 1.3rem;
+}
+
+.map-pick--route .map-pick__blurb {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.map-pick--route .map-pick__tag {
+  left: 16px;
+  right: auto;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .map-pick__img,
   .map-pick__item::after {

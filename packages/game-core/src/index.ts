@@ -85,7 +85,23 @@ export {
   attackDef,
   type AttackDef,
 } from "./missions/attackLevels";
-export { AttackCourse, type AttackState } from "./missions/AttackCourse";
+export {
+  AttackCourse,
+  FLAK_KILL_RADIUS,
+  FLAK_RANGE,
+  type AttackJet,
+  type AttackState,
+  type FlakBurst,
+} from "./missions/AttackCourse";
+export {
+  STRIKE_FIRES,
+  STRIKE_SIZE,
+  allStrikeSpecs,
+  routeAt,
+  strikePlan,
+  type StrikeKind,
+  type StrikeSpec,
+} from "./missions/strikePlan";
 export {
   TP_LEVEL_COUNT,
   TP_AUTHORED_COUNT,
@@ -398,6 +414,12 @@ export {
 } from "./world/coastField";
 export { terrainMapById } from "./world/terrainMaps";
 export { CARRIER, LIGHTHOUSE, NORTH_RADAR, carrierWorld } from "./world/pacificLandmarks";
+export {
+  PACIFIC_ROUTE_GATE_RADIUS,
+  pacificRoute,
+  routeRun,
+  type PacificRoute,
+} from "./missions/pacificRoutes";
 export { villageHouses } from "./world/village";
 export type {
   MapAirbase,

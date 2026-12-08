@@ -1,6 +1,7 @@
 import type { BuildingAabb } from "../world/buildingHit";
 import type { BuildingInstance } from "../world/chunk";
 import { buildingToAabb } from "../world/buildingHit";
+import type { StrikeKind } from "./strikePlan";
 
 export type DestructibleDamage = 0 | 1 | 2 | 3;
 
@@ -19,6 +20,8 @@ export interface DestructibleTarget {
   damageState: DestructibleDamage;
   promoted: boolean;
   destroyed: boolean;
+  /** Enemy vehicle or emplacement (Attack on the Pacific). Absent = a building. */
+  kind?: StrikeKind;
 }
 
 export function createDestructibleFromBuilding(

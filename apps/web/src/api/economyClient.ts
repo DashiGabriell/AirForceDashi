@@ -470,7 +470,7 @@ export async function grantMatchReward(
     kills?: number;
     timeLeftSec?: number;
     aircraftId?: FleetAircraftId;
-    /** Authored course map (e.g. "metropolitan" for its CheckPoint). */
+    /** Authored course (e.g. "metropolitan" or a Pacific route id like "pacific-crater"). */
     mapId?: string;
     /** Mission level played (the server checks a CheckPoint time against it). */
     level?: number;
@@ -612,7 +612,7 @@ export async function fetchLeaderboard(
     | "attack"
     | "targetpractice"
     | "tvt",
-  /** CheckPoint course: `lv7` or `metropolitan` (each has its own ranking). */
+  /** CheckPoint course: `lv7`, `metropolitan` or a Pacific route (each has its own ranking). */
   course?: string,
   period: LeaderboardPeriod = "all",
   /** Logged in: the answer also carries the player's own row. */

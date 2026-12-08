@@ -17,6 +17,57 @@ export const METRO_CHECKPOINT_START_ALT = 400;
  */
 export const METRO_CHECKPOINT_MIN_PATH_M = 43_000;
 
+/** Authored Pacific CheckPoint routes, each with its own ranking. */
+export type PacificRouteId = "pacific-crater" | "pacific-slopes" | "pacific-islands";
+
+export interface PacificRouteDef {
+  id: PacificRouteId;
+  /** Display name (pt-BR). */
+  name: string;
+  /** One line for the menus. */
+  line: string;
+  gates: number;
+  timeLimit: number;
+  /**
+   * Lower bound (m) of the straight run through the gates, already less the
+   * gate slack. game-core's test checks it against the real gates.
+   */
+  minPathM: number;
+}
+
+export const PACIFIC_ROUTES: Readonly<Record<PacificRouteId, PacificRouteDef>> = {
+  "pacific-crater": {
+    id: "pacific-crater",
+    name: "Cratera",
+    line: "Uma volta no fosso do Pico da Cratera e saída por cima do cume.",
+    gates: 13,
+    timeLimit: 65,
+    minPathM: 4_600,
+  },
+  "pacific-slopes": {
+    id: "pacific-slopes",
+    name: "Encostas",
+    line: "Zigue-zague baixo pelas encostas e vales do maciço.",
+    gates: 12,
+    timeLimit: 80,
+    minPathM: 8_250,
+  },
+  "pacific-islands": {
+    id: "pacific-islands",
+    name: "Entre Ilhas",
+    line: "Rasante sobre o mar, entre a ilha principal e a da vila.",
+    gates: 12,
+    timeLimit: 85,
+    minPathM: 12_800,
+  },
+};
+
+export const PACIFIC_ROUTE_IDS = Object.keys(PACIFIC_ROUTES) as PacificRouteId[];
+
+export function isPacificRouteId(id: string): id is PacificRouteId {
+  return Object.prototype.hasOwnProperty.call(PACIFIC_ROUTES, id);
+}
+
 /**
  * Highest peak speed (m/s) of any flyable aircraft. game-core's test checks
  * every handling profile against it.
@@ -81,16 +132,25 @@ export function checkpointDef(level: number): CheckpointDef {
   };
 }
 
-/** One ranked CheckPoint course: a procedural level or the Metropolitan route. */
-export type CheckpointCourseRef = { kind: "level"; level: number } | { kind: "metropolitan" };
+/** One ranked CheckPoint course: a procedural level, the Metropolitan route or a Pacific route. */
+export type CheckpointCourseRef =
+  | { kind: "level"; level: number }
+  | { kind: "metropolitan" }
+  | { kind: "route"; route: PacificRouteId };
 
-/** Leaderboard key of a course: `checkpoint:lv7`, `checkpoint:metropolitan`. */
+/** Leaderboard key of a course: `checkpoint:lv7`, `checkpoint:metropolitan`, `checkpoint:pacific-crater`. */
 export function checkpointBoardKey(course: CheckpointCourseRef): string {
-  return course.kind === "metropolitan" ? "checkpoint:metropolitan" : `checkpoint:lv${course.level}`;
+  if (course.kind === "metropolitan") return "checkpoint:metropolitan";
+  if (course.kind === "route") return `checkpoint:${course.route}`;
+  return `checkpoint:lv${course.level}`;
 }
 
 export function parseCheckpointBoardKey(key: string): CheckpointCourseRef | null {
   if (key === "checkpoint:metropolitan") return { kind: "metropolitan" };
+  if (key.startsWith("checkpoint:")) {
+    const id = key.slice("checkpoint:".length);
+    if (isPacificRouteId(id)) return { kind: "route", route: id };
+  }
   const m = /^checkpoint:lv(\d{1,2})$/.exec(key);
   if (!m) return null;
   const level = Number(m[1]);
@@ -128,6 +188,10 @@ export function checkpointBounds(course: CheckpointCourseRef): CheckpointBounds 
   if (course.kind === "metropolitan") {
     timeLimit = METRO_CHECKPOINT_TIME_LIMIT;
     minPath = METRO_CHECKPOINT_MIN_PATH_M;
+  } else if (course.kind === "route") {
+    const r = PACIFIC_ROUTES[course.route];
+    timeLimit = r.timeLimit;
+    minPath = r.minPathM;
   } else {
     const d = checkpointDef(course.level);
     timeLimit = d.timeLimit;

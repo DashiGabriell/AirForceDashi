@@ -11,6 +11,7 @@ import {
   TargetLockTracker,
   TargetPracticeCourse,
   CHECKPOINT_START,
+  pacificRoute,
   MapId,
   edgeWarningIntensity,
   mapRuntime,
@@ -70,6 +71,7 @@ import {
 import {
   METRO_CHECKPOINT_TIME_LIMIT,
   type QualityProfile,
+  PACIFIC_ROUTES,
 } from "@afd/shared-types";
 import {
   Btn,
@@ -100,6 +102,7 @@ import { FlightCamera } from "./cameras/FlightCamera";
 import { createAimMarker } from "./combat/AimMarker";
 import { GunFx } from "./combat/GunFx";
 import { DebrisField } from "./combat/DebrisField";
+import { FlakField } from "./combat/FlakField";
 import { FlareField } from "./combat/FlareField";
 import { MissileFx } from "./combat/MissileFx";
 import { ExhaustFx } from "./jet/ExhaustFx";
@@ -399,6 +402,11 @@ export async function createFlightScene(
           ? new SaoPauloWorld(scene, quality)
           : new WorldSystem(scene, runtime.terrain);
   const metroWorld = world instanceof MetropolitanWorld ? world : null;
+  /** CheckPoint on an authored Pacific route (own spawn, fixed gates, own board). */
+  const cpRoute =
+    session.playMode === PlayMode.CHECKPOINT && mapId === MapId.PACIFIC && session.checkpointRoute
+      ? pacificRoute(session.checkpointRoute)
+      : null;
   options.onBootProgress?.(0.1);
   const navBeacon = new NavBeacon();
   scene.add(navBeacon.group);
@@ -426,6 +434,13 @@ export async function createFlightScene(
     } else if (session.playMode === PlayMode.ATTACK) {
       spawnY = groundY + 360;
     }
+  }
+  if (cpRoute) {
+    spawnX = cpRoute.spawn.x;
+    spawnZ = cpRoute.spawn.z;
+    heading = cpRoute.spawn.heading;
+    groundY = sampleHeight(spawnX, spawnZ, runtime.terrain);
+    spawnY = cpRoute.spawn.y;
   }
 
   const net = options.net ?? null;
@@ -643,6 +658,9 @@ export async function createFlightScene(
   scene.add(practiceField.group);
   const destructibles = new DestructibleField();
   scene.add(destructibles.group);
+  /** Enemy flak of the Attack mode. */
+  const flakFx = new FlakField();
+  scene.add(flakFx.group);
 
   const checkpoint =
     session.playMode === PlayMode.CHECKPOINT ? new CheckpointCourse() : null;
@@ -885,6 +903,8 @@ export async function createFlightScene(
     if (fixedCheckpoint && metroWorld) {
       metroWorld.setCheckpointActive(true);
       checkpoint.startFixed(metroWorld.checkpointGates(), METRO_CHECKPOINT_TIME_LIMIT);
+    } else if (cpRoute) {
+      checkpoint.startFixed(cpRoute.gates, PACIFIC_ROUTES[cpRoute.id].timeLimit);
     } else {
       checkpoint.start(
         session.missionLevel,
@@ -907,6 +927,7 @@ export async function createFlightScene(
       session.missionLevel,
       { x: spawnX, y: spawnY, z: spawnZ },
       heading,
+      runtime.terrain,
     );
     for (const t of attack.state.targets) {
       world.buildings.hideBuilding(t.buildingId);
@@ -1042,6 +1063,9 @@ export async function createFlightScene(
   let prevAdStatus = antidrone?.state.status ?? "IDLE";
   let prevAtDestroyed = attack?.state.destroyed ?? 0;
   let prevAtStatus = attack?.state.status ?? "IDLE";
+  /** Last flak burst already sounded. */
+  let lastFlakId = 0;
+  let shotDown = false;
   let prevTpStatus = practice?.state.status ?? "IDLE";
 
   const nozzleWorld = (localX: number, localY: number, localZ: number) => {
@@ -2017,13 +2041,33 @@ export async function createFlightScene(
     }
     if (antidrone) prevAdStatus = antidrone.state.status;
 
-    if (attack?.state.active) {
-      attack.tick(dt);
+    if (attack) {
+      // Single player only: the match server has no Attack mode.
+      attack.tick(dt, {
+        x: jet.position.x,
+        y: jet.position.y,
+        z: jet.position.z,
+        vx: jet.velocity.x,
+        vy: jet.velocity.y,
+        vz: jet.velocity.z,
+      });
       destructibles.sync(attack.state.targets);
       if (attack.state.destroyed > prevAtDestroyed) {
         frameSfx.push("boom");
       }
       prevAtDestroyed = attack.state.destroyed;
+      for (const b of attack.state.flak) {
+        if (b.id <= lastFlakId) continue;
+        frameSfx.push({ id: "boom", x: b.x, y: b.y, z: b.z });
+      }
+      const newest = attack.state.flak[attack.state.flak.length - 1];
+      if (newest) lastFlakId = Math.max(lastFlakId, newest.id);
+      flakFx.sync(attack.state.flak);
+      if (attack.state.failReason === "SHOT_DOWN" && !shotDown) {
+        shotDown = true;
+        debris.burst(jet.position.x, jet.position.y, jet.position.z, 24);
+        detonate(jet.position.x, jet.position.y, jet.position.z);
+      }
     }
     if (attack && attack.state.status === "WIN" && prevAtStatus !== "WIN") {
       frameSfx.push("level_clear");
@@ -2346,6 +2390,7 @@ export async function createFlightScene(
     drones.dispose();
     practiceField.dispose();
     destructibles.dispose();
+    flakFx.dispose();
     navBeacon.dispose();
     world.dispose();
     shadow.geometry.dispose();

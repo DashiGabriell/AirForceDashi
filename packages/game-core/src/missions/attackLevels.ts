@@ -10,17 +10,18 @@ export interface AttackDef {
 
 export const AT_LEVEL_COUNT = 10;
 
+/** Codenames, in step with the targets of `strikePlan`. */
 const NAMES = [
-  "Strike Lake",
-  "Skyline Cut",
-  "Harbor Punch",
-  "Tower Fall",
-  "Grid Sweep",
-  "Neon Breach",
-  "Dust Spire",
-  "River Mark",
-  "Glass Drop",
-  "Last Stack",
+  "West Chain Flak",
+  "Channel Patrol",
+  "East Island",
+  "Road Convoy",
+  "Ridge Guns",
+  "Patrol Pair",
+  "Long Convoy",
+  "Flak Alley",
+  "Mixed Bag",
+  "Last Stand",
 ];
 
 export function attackDef(level: number): AttackDef {

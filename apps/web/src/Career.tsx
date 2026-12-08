@@ -3,6 +3,8 @@ import { avatarPublicPath, type LocalProgress } from "@afd/game-core";
 import { LEVELS_PER_RANK, RANKS, rankLadder, xpProgress, xpToReachLevel } from "@afd/economy";
 import {
   CP_LEVEL_COUNT,
+  PACIFIC_ROUTES,
+  PACIFIC_ROUTE_IDS,
   checkpointBounds,
   checkpointClearTime,
   checkpointDef,
@@ -79,6 +81,7 @@ const CP_COURSES: ReadonlyArray<readonly [string, string]> = [
     return [`lv${d.level}`, `Nível ${pad(d.level)} · ${d.name}`] as const;
   }),
   ["metropolitan", "Metropolitan · percurso"],
+  ...PACIFIC_ROUTE_IDS.map((id) => [id, `Pacific · ${PACIFIC_ROUTES[id].name}`] as const),
 ];
 
 /** Time limit of a CheckPoint course, to turn its scores back into clear times. */

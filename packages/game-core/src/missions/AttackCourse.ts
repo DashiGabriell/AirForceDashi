@@ -1,5 +1,9 @@
+import { WATER_LEVEL } from "../constants";
 import { gatherBuildings, type BuildingInstance } from "../world/chunk";
 import { buildingHitQuery } from "../world/buildingHit";
+import { sampleHeight } from "../world/heightfield";
+import type { MapDefinition } from "../world/mapDefinition";
+import { PACIFIC_MAP } from "../world/pacificMap";
 import {
   createDestructibleFromBuilding,
   damageDestructible,
@@ -7,6 +11,68 @@ import {
   type DestructibleTarget,
 } from "./DestructibleTarget";
 import { attackDef, type AttackDef } from "./attackLevels";
+import {
+  STRIKE_FIRES,
+  STRIKE_SIZE,
+  routeAt,
+  strikePlan,
+  type StrikeSpec,
+} from "./strikePlan";
+
+/** Flak shell speed, m/s (sets the fuse: distance / speed). */
+const FLAK_SPEED = 850;
+/** Guns open up inside this range of the jet, metres. */
+export const FLAK_RANGE = 2300;
+/** A burst this close to the jet costs one point of armour. */
+export const FLAK_KILL_RADIUS = 22;
+/** Bursts stay in `state.flak` this long, seconds (for the renderer). */
+const FLAK_SHOW = 2.2;
+
+export interface FlakBurst {
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  /** Seconds since it burst. */
+  age: number;
+  /** True when it cost armour. */
+  hit: boolean;
+}
+
+/** Jet pose the guns aim at. */
+export interface AttackJet {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+}
+
+interface Mover {
+  spec: StrikeSpec;
+  loop: boolean;
+  s: number;
+}
+
+interface Shell {
+  fuse: number;
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** Small deterministic PRNG (mulberry32). */
+function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 export interface AttackState {
   active: boolean;
@@ -18,6 +84,11 @@ export interface AttackState {
   timeLimit: number;
   failReason: string | null;
   targets: DestructibleTarget[];
+  /** Hits the jet can still take from flak; 0 = shot down. */
+  armor: number;
+  armorMax: number;
+  /** Recent flak bursts (newest last). */
+  flak: FlakBurst[];
 }
 
 export class AttackCourse {
@@ -31,23 +102,44 @@ export class AttackCourse {
     timeLimit: 0,
     failReason: null,
     targets: [],
+    armor: 0,
+    armorMax: 0,
+    flak: [],
   };
 
   private def: AttackDef | null = null;
   private finished = false;
+  private map: MapDefinition = PACIFIC_MAP;
+  private readonly movers = new Map<string, Mover>();
+  private readonly cooldown = new Map<string, number>();
+  private shells: Shell[] = [];
+  private flakId = 0;
+  private rand: () => number = rng(1);
 
   start(
     level: number,
     origin: { x: number; y: number; z: number },
     _heading: number,
+    map: MapDefinition = PACIFIC_MAP,
   ): void {
     this.def = attackDef(level);
     this.finished = false;
-    const candidates = pickTargets(origin.x, origin.z, this.def.targetCount);
-    const targets = candidates.map((b) =>
-      createDestructibleFromBuilding(b, this.def!.hitsToDestroy),
-    );
+    this.map = map;
+    this.movers.clear();
+    this.cooldown.clear();
+    this.shells = [];
+    this.flakId = 0;
+    this.rand = rng(0x5eed + this.def.level * 9973);
+    const hp = this.def.hitsToDestroy;
+    // The Pacific has authored enemy targets; other maps fall back to buildings.
+    const targets =
+      map.id === PACIFIC_MAP.id
+        ? strikePlan(this.def.level).map((spec) => this.spawnStrike(spec, hp))
+        : pickTargets(origin.x, origin.z, this.def.targetCount, map).map((b) =>
+            createDestructibleFromBuilding(b, hp),
+          );
     for (const t of targets) promoteToDestructible(t);
+    const armorMax = this.def.level <= 3 ? 5 : 4;
 
     this.state = {
       active: true,
@@ -59,14 +151,150 @@ export class AttackCourse {
       timeLimit: this.def.timeLimitSec,
       failReason: null,
       targets,
+      armor: armorMax,
+      armorMax,
+      flak: [],
     };
   }
 
-  tick(dt: number): void {
+  /**
+   * Advances the clock, the moving targets and, when `jet` is given, the enemy
+   * flak. Bursts age even after the mission ends so the last puffs fade out.
+   */
+  tick(dt: number, jet?: AttackJet): void {
+    this.ageFlak(dt);
     if (!this.state.active || this.finished) return;
+    this.moveTargets(dt);
+    if (jet) this.stepFlak(dt, jet);
+    if (this.finished) return;
     this.state.timeLeft -= dt;
     if (this.state.timeLeft <= 0) {
       this.fail("TIME");
+    }
+  }
+
+  private spawnStrike(spec: StrikeSpec, hp: number): DestructibleTarget {
+    const size = STRIKE_SIZE[spec.kind];
+    const half = Math.max(size.w, size.d) * 0.5 * (spec.kind === "ship" ? 0.62 : 0.85);
+    const t: DestructibleTarget = {
+      id: `dt_${spec.id}`,
+      buildingId: spec.id,
+      aabb: { id: spec.id, cx: spec.x, cy: 0, cz: spec.z, hx: half, hy: size.h * 0.5, hz: half },
+      w: size.w,
+      h: size.h,
+      d: size.d,
+      yaw: spec.yaw,
+      baseY: 0,
+      hp,
+      maxHp: hp,
+      damageState: 0,
+      promoted: false,
+      destroyed: false,
+      kind: spec.kind,
+    };
+    if (spec.path && spec.path.length >= 2) {
+      this.movers.set(t.id, { spec, loop: spec.kind === "ship", s: spec.offset ?? 0 });
+      this.place(t, this.movers.get(t.id)!);
+    } else {
+      this.settle(t, spec.x, spec.z);
+    }
+    return t;
+  }
+
+  /** Puts the target on the ground (or the sea) at (x, z). */
+  private settle(t: DestructibleTarget, x: number, z: number): void {
+    t.baseY = t.kind === "ship" ? WATER_LEVEL - 2 : sampleHeight(x, z, this.map);
+    t.aabb.cx = x;
+    t.aabb.cz = z;
+    if (!t.destroyed) t.aabb.cy = t.baseY + t.aabb.hy;
+    else t.aabb.cy = t.baseY;
+  }
+
+  private place(t: DestructibleTarget, m: Mover): void {
+    const p = routeAt(m.spec.path!, m.loop, m.s);
+    t.yaw = p.yaw;
+    this.settle(t, p.x, p.z);
+  }
+
+  private moveTargets(dt: number): void {
+    for (const t of this.state.targets) {
+      if (t.destroyed) continue;
+      const m = this.movers.get(t.id);
+      if (!m) continue;
+      m.s += (m.spec.speed ?? 0) * dt;
+      this.place(t, m);
+    }
+  }
+
+  private ageFlak(dt: number): void {
+    const flak = this.state.flak;
+    for (const b of flak) b.age += dt;
+    if (flak.length && flak[0]!.age > FLAK_SHOW) {
+      this.state.flak = flak.filter((b) => b.age <= FLAK_SHOW);
+    }
+  }
+
+  private stepFlak(dt: number, jet: AttackJet): void {
+    const lv = this.def?.level ?? 1;
+    const t01 = (lv - 1) / 9;
+    const interval = 3 - 1.4 * t01;
+    const spread = 110 - 55 * t01;
+
+    // Fuses run down; a burst near the jet costs armour.
+    const live: Shell[] = [];
+    for (const sh of this.shells) {
+      sh.fuse -= dt;
+      if (sh.fuse > 0) {
+        live.push(sh);
+        continue;
+      }
+      const hit =
+        Math.hypot(sh.x - jet.x, sh.y - jet.y, sh.z - jet.z) <= FLAK_KILL_RADIUS;
+      this.state.flak.push({ id: ++this.flakId, x: sh.x, y: sh.y, z: sh.z, age: 0, hit });
+      if (hit && !this.finished) {
+        this.state.armor = Math.max(0, this.state.armor - 1);
+        if (this.state.armor <= 0) this.fail("SHOT_DOWN");
+      }
+    }
+    this.shells = live;
+    if (this.finished) return;
+
+    // Live guns in range fire at where the jet will be, give or take the spread.
+    for (const t of this.state.targets) {
+      if (t.destroyed || !t.kind || !STRIKE_FIRES[t.kind]) continue;
+      const gy = t.baseY + t.h;
+      const dx = jet.x - t.aabb.cx;
+      const dy = jet.y - gy;
+      const dz = jet.z - t.aabb.cz;
+      const dist = Math.hypot(dx, dy, dz);
+      let cd = (this.cooldown.get(t.id) ?? this.rand() * interval) - dt;
+      if (dist > FLAK_RANGE || dy < 25) {
+        this.cooldown.set(t.id, Math.max(cd, 0.5));
+        continue;
+      }
+      if (cd > 0) {
+        this.cooldown.set(t.id, cd);
+        continue;
+      }
+      // Ships fire a little slower than the dedicated AA sites.
+      cd += interval * (t.kind === "ship" ? 1.35 : 1) * (0.8 + this.rand() * 0.4);
+      this.cooldown.set(t.id, cd);
+      const fuse = Math.min(3, Math.max(0.5, dist / FLAK_SPEED));
+      // Uniform point in a sphere of radius `spread`.
+      let ox = 0;
+      let oy = 0;
+      let oz = 0;
+      do {
+        ox = this.rand() * 2 - 1;
+        oy = this.rand() * 2 - 1;
+        oz = this.rand() * 2 - 1;
+      } while (ox * ox + oy * oy + oz * oz > 1);
+      this.shells.push({
+        fuse,
+        x: jet.x + jet.vx * fuse + ox * spread,
+        y: jet.y + jet.vy * fuse + oy * spread,
+        z: jet.z + jet.vz * fuse + oz * spread,
+      });
     }
   }
 
@@ -170,8 +398,13 @@ export class AttackCourse {
   }
 }
 
-function pickTargets(wx: number, wz: number, count: number): BuildingInstance[] {
-  const list = gatherBuildings(wx, wz)
+function pickTargets(
+  wx: number,
+  wz: number,
+  count: number,
+  map: MapDefinition,
+): BuildingInstance[] {
+  const list = gatherBuildings(wx, wz, map)
     .filter((b) => b.kind === "city" && b.h >= 40)
     .sort((a, b) => {
       const da = (a.x - wx) ** 2 + (a.z - wz) ** 2;
@@ -180,7 +413,7 @@ function pickTargets(wx: number, wz: number, count: number): BuildingInstance[] 
     });
   const picked = list.slice(0, Math.max(1, Math.min(3, count)));
   if (picked.length >= 1) return picked;
-  return gatherBuildings(wx, wz)
+  return gatherBuildings(wx, wz, map)
     .sort((a, b) => b.h - a.h)
     .slice(0, Math.max(1, Math.min(3, count)));
 }

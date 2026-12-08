@@ -431,6 +431,7 @@ export function App() {
           aircraft: launch.aircraft,
           playerName: launch.callsign,
           mapId: launch.mapId,
+          checkpointRoute: launch.route ?? null,
         }}
         progress={progress}
         onProgress={updateProgress}

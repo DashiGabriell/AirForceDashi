@@ -137,6 +137,36 @@ describe("EconomyService", () => {
       expect(eco.getLeaderboard("checkpoint:lv1")).toHaveLength(0);
     });
 
+    it("ranks each Pacific route on its own board, open from the start", () => {
+      const eco = new EconomyService();
+      const g = registered(eco, "ROUTE");
+      const max = checkpointBounds({ kind: "route", route: "pacific-crater" }).maxTimeLeft;
+      const ok = eco.grantMatchReward(g.playerId, {
+        matchId: "route-ok",
+        mode: "checkpoint",
+        mapId: "pacific-crater",
+        won: true,
+        timeLeftSec: 10,
+      });
+      expect(ok.ranked).toBe(true);
+      expect(eco.getLeaderboard("checkpoint:pacific-crater")[0]?.score).toBe(checkpointScore(10));
+      expect(eco.getLeaderboard("checkpoint:lv1")).toHaveLength(0);
+      // A route clear does not open procedural levels.
+      expect(eco.checkpointUnlocked(g.playerId)).toBe(1);
+      const cheat = eco.grantMatchReward(g.playerId, {
+        matchId: "route-cheat",
+        mode: "checkpoint",
+        mapId: "pacific-islands",
+        won: true,
+        timeLeftSec: checkpointBounds({ kind: "route", route: "pacific-islands" }).maxTimeLeft + 5,
+      });
+      expect(cheat.rankRejected).toBe("implausible_time");
+      expect(max).toBeGreaterThan(0);
+      expect(checkCheckpointRun({ won: true, timeLeftSec: 1, mapId: "pacific-nowhere" }).rejected).toBe(
+        "unknown_course",
+      );
+    });
+
     it("keeps a faster-than-possible clear off the ranking and pays no time bonus", () => {
       const eco = new EconomyService();
       const g = eco.authGuest();
