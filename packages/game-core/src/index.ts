@@ -398,6 +398,7 @@ export type {
 export {
   radarCoastPolys,
   metroRadarCoastPolys,
+  spRadarWaterPolys,
   radarInstallPolys,
   type RadarPoly,
 } from "./world/radarTerrain";
@@ -485,3 +486,10 @@ export * from "./world/proximity";
 export * from "./world/metroTraffic";
 export * from "./world/metroAds";
 export * from "./world/mapRuntime";
+export * from "./world/saoPaulo";
+export * from "./world/saoPauloRoads";
+export * from "./world/saoPauloWater";
+export * from "./world/saoPauloGeometry";
+export * from "./world/saoPauloEstaiada";
+export * from "./world/saoPauloRunways";
+export * from "./world/saoPauloStreets";

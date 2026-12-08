@@ -114,6 +114,7 @@ import { AbRibbonTrail } from "./trails/AbRibbonTrail";
 import { TrailPool } from "./trails/TrailPool";
 import { NavBeacon, type NavWaypoint } from "./world/NavBeacon";
 import { ArenaWorld } from "./world/ArenaWorld";
+import { SaoPauloWorld } from "./world/SaoPauloWorld";
 import {
   MetropolitanWorld,
 } from "./world/MetropolitanWorld";
@@ -377,6 +378,10 @@ export async function createFlightScene(
   renderer.setClearColor(new Color(0x1a222c), 1);
   renderer.autoClear = true;
   renderer.setPixelRatio(1);
+  // As telas zeram `renderer.info` uma vez por quadro (FreeFlight, Gameplay). Com o
+  // reset automático, cada render() zerava, e o PerfHud mostrava só o último passo
+  // (o quad do pós-processamento: draw 1, tris 2).
+  renderer.info.autoReset = false;
 
   const scene = new Scene();
   const mapId = resolveMap(session.mapId, session.playMode);
@@ -390,7 +395,9 @@ export async function createFlightScene(
       ? new ArenaWorld(scene)
       : mapId === MapId.METROPOLITAN
         ? new MetropolitanWorld(scene)
-        : new WorldSystem(scene, runtime.terrain);
+        : mapId === MapId.SAO_PAULO
+          ? new SaoPauloWorld(scene, quality)
+          : new WorldSystem(scene, runtime.terrain);
   const metroWorld = world instanceof MetropolitanWorld ? world : null;
   options.onBootProgress?.(0.1);
   const navBeacon = new NavBeacon();
@@ -2257,7 +2264,7 @@ export async function createFlightScene(
         reticle: gunReticle,
       },
       radarContacts,
-      radarCoast: metroWorld?.radarCoast ?? (mapId === MapId.ARENA ? NO_RADAR_COAST : null),
+      radarCoast: "radarCoast" in world ? world.radarCoast : mapId === MapId.ARENA ? NO_RADAR_COAST : null,
       mapId,
       jet: {
         x: jet.position.x,

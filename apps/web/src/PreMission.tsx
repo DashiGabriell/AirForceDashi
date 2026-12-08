@@ -40,6 +40,14 @@ export interface MissionLaunch {
 
 type ModeId = "cp" | "ad" | "aa" | "atk" | "tvt" | "free";
 
+/** Card de cenário: imagem de fundo, título curto e uma linha. */
+const MAP_CARD: Partial<Record<MapIdValue, { img: string; title: string; line: string; tag: string; pos: string }>> = {
+  [MapId.PACIFIC]: { img: "/ui/maps/pacific.jpg", title: "Pacific Islands", line: "Ilhas, costa e base aérea", tag: "Missões", pos: "center 45%" },
+  [MapId.ARENA]: { img: "/ui/maps/arena.jpg", title: "Arena", line: "Céu aberto sobre o mar", tag: "Combate", pos: "center 48%" },
+  [MapId.METROPOLITAN]: { img: "/ui/maps/metropolitan.jpg", title: "Metropolitan", line: "Metrópole e circuito de portais", tag: "Em obras", pos: "center 58%" },
+  [MapId.SAO_PAULO]: { img: "/ui/maps/sao-paulo.jpg", title: "São Paulo", line: "A cidade real em escala 1:1", tag: "Voo livre", pos: "center 34%" },
+};
+
 interface Props {
   progress: LocalProgress;
   onProgress: (p: LocalProgress) => void;
@@ -293,6 +301,9 @@ export function PreMission({
                     ? `${acLabel} · ${selectedMap.name}`
                     : `Lv ${safeLevel} · ${acLabel} · ${modeMeta.reward}`}
                 </p>
+                {selectedMap.id === MapId.SAO_PAULO ? (
+                  <p className="brief__meta brief__credit">Dados © OpenStreetMap contributors · Copernicus DEM</p>
+                ) : null}
               </div>
             ) : (
               <div className="brief brief--mid">
@@ -314,6 +325,9 @@ export function PreMission({
                   Cenário: {selectedMap.name}
                   {mode === "tvt" ? "" : ` · ${selectedMap.blurb}`}
                 </p>
+                {selectedMap.id === MapId.SAO_PAULO ? (
+                  <p className="brief__meta brief__credit">Dados © OpenStreetMap contributors · Copernicus DEM</p>
+                ) : null}
               </div>
             )}
 
@@ -343,11 +357,23 @@ export function PreMission({
                     aria-selected={on}
                     disabled={!allowed}
                     data-sfx={allowed ? "select" : "deny"}
-                    title={allowed ? m.blurb : "Ataque usa o terreno do Pacífico"}
+                    title={allowed ? m.blurb : m.id === MapId.SAO_PAULO ? "São Paulo é só voo livre" : "Ataque usa o terreno do Pacífico"}
                     onClick={() => allowed && setMapId(m.id)}
                   >
-                    <span className="map-pick__name">{m.name}</span>
-                    <span className="map-pick__blurb">{m.blurb}</span>
+                    {MAP_CARD[m.id] ? (
+                      <img
+                        className="map-pick__img"
+                        src={MAP_CARD[m.id]!.img}
+                        style={{ objectPosition: MAP_CARD[m.id]!.pos }}
+                        alt=""
+                        draggable={false}
+                      />
+                    ) : null}
+                    <span className="map-pick__tag">
+                      {allowed ? (MAP_CARD[m.id]?.tag ?? "") : m.id === MapId.SAO_PAULO ? "Só voo livre" : "Indisponível"}
+                    </span>
+                    <span className="map-pick__name">{MAP_CARD[m.id]?.title ?? m.name}</span>
+                    <span className="map-pick__blurb">{MAP_CARD[m.id]?.line ?? m.blurb}</span>
                   </button>
                 );
               })}

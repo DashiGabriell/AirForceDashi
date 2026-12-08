@@ -17,6 +17,9 @@ import {
   ARENA_MARGIN,
   MapId,
   METRO_CIRCLE_R,
+  SP_HALF,
+  SP_MARGIN,
+  SP_PLACES,
   WORLD_SIZE,
   buildPlaces,
   nearestPlace,
@@ -118,8 +121,22 @@ const PAUSE_MAP_ARENA: PauseMapView = {
   scaleSteps: [1000, 2000, 5000, 10000],
 };
 
+const PAUSE_MAP_SAO_PAULO: PauseMapView = {
+  worldSize: SP_HALF * 2,
+  img: "/maps/sao-paulo/map.png?v=1",
+  title: "São Paulo",
+  zoneInsetPct: (SP_MARGIN / (SP_HALF * 2)) * 100,
+  tickKm: [-20, -10, 0, 10, 20],
+  ringsKm: [5, 10],
+  airbase: false,
+  places: () => SP_PLACES,
+  nearRadius: 3500,
+  scaleSteps: [1000, 2000, 5000, 10000],
+};
+
 function pauseMapView(mapId: MapIdValue | undefined): PauseMapView {
   if (mapId === MapId.METROPOLITAN) return PAUSE_MAP_METROPOLITAN;
+  if (mapId === MapId.SAO_PAULO) return PAUSE_MAP_SAO_PAULO;
   if (mapId === MapId.ARENA) return PAUSE_MAP_ARENA;
   return PAUSE_MAP_PACIFIC;
 }

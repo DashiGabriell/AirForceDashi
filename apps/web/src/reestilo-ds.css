@@ -2396,6 +2396,13 @@ html {
   color: var(--c-grey-dim);
 }
 
+/* Atribuição de dados abertos (OSM/Copernicus) do mapa real. */
+.brief__credit {
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  opacity: 0.8;
+}
+
 .brief__goals {
   margin: 0 0 10px;
   padding-left: 18px;

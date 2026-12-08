@@ -1,3 +1,4 @@
+import { SP_HALF, SP_ZONE, type SpTerrainData } from "./saoPaulo";
 import { AIRBASE, airbaseWorld } from "./airbaseLayout";
 import { CONTROL_TOWER } from "./controlTower";
 import { METRO_CIRCLE_R, METRO_STEP, type MetroTerrainData } from "./metroGrid";
@@ -304,5 +305,23 @@ export function metroRadarCoastPolys(t: MetroTerrainData): RadarPoly[] {
     }),
     step: 6,
     simplifyDist: 110,
+  });
+}
+
+/**
+ * Contorno dos rios e lagos de São Paulo para o radar (irmã de
+ * metroRadarCoastPolys): marching squares sobre a zona WATER, a cada 3 nós (~59 m).
+ */
+export function spRadarWaterPolys(t: Pick<SpTerrainData, "n" | "zones">): RadarPoly[] {
+  const step = (2 * SP_HALF) / (t.n - 1);
+  return coastFromGrid({
+    res: t.n,
+    isLand: (ix, iz) => {
+      const i = Math.min(t.n - 1, Math.max(0, iz)) * t.n + Math.min(t.n - 1, Math.max(0, ix));
+      return (t.zones[i] ?? SP_ZONE.URBAN) !== SP_ZONE.WATER;
+    },
+    cellToWorld: (ix, iz) => ({ x: -SP_HALF + ix * step, z: -SP_HALF + iz * step }),
+    step: 3,
+    simplifyDist: 80,
   });
 }

@@ -54,6 +54,7 @@ const MAP_LABEL: Record<MapIdValue, string> = {
   [MapId.PACIFIC]: "Pacífico",
   [MapId.METROPOLITAN]: "Metropolitano",
   [MapId.ARENA]: "Arena",
+  [MapId.SAO_PAULO]: "São Paulo",
 };
 
 const K = {
@@ -197,7 +198,8 @@ export function briefFor(opts: {
         keys: [K.fire, K.cycle, K.boost, K.flares, K.map],
       };
     }
-    default:
+    default: {
+      const sp = opts.mapId === MapId.SAO_PAULO;
       return {
         id: "freeflight",
         kicker: where("Sandbox"),
@@ -205,13 +207,20 @@ export function briefFor(opts: {
         image: "/ui/brief/voo_livre.jpg",
         objective: "Explore o mapa livremente, sem tempo nem ranking.",
         rulesLabel: "Dicas",
-        rules: [
-          { icon: "map", text: "Abra o mapa tático (Esc) para ver bases, cidades e aeroportos." },
-          { icon: "camera", text: "Teste as câmeras e as manobras da sua aeronave." },
-          { icon: "exit", text: "Saia quando quiser pelo menu de pausa." },
-        ],
+        rules: sp
+          ? [
+              { icon: "map", text: "Abra o mapa tático (Esc) para ver os bairros, os rios e os aeroportos." },
+              { icon: "warn", text: "Prédios, viadutos e pilares colidem. O alerta de obstáculo avisa antes." },
+              { icon: "exit", text: "Saia quando quiser pelo menu de pausa." },
+            ]
+          : [
+              { icon: "map", text: "Abra o mapa tático (Esc) para ver bases, cidades e aeroportos." },
+              { icon: "camera", text: "Teste as câmeras e as manobras da sua aeronave." },
+              { icon: "exit", text: "Saia quando quiser pelo menu de pausa." },
+            ],
         keys: [K.camera, K.inspect, K.boost, K.roll360],
       };
+    }
   }
 }
 

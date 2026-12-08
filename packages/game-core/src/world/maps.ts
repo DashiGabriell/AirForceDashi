@@ -5,6 +5,7 @@ export const MapId = {
   PACIFIC: "pacific",
   ARENA: "arena",
   METROPOLITAN: "metropolitan",
+  SAO_PAULO: "sao-paulo",
 } as const;
 
 export type MapId = (typeof MapId)[keyof typeof MapId];
@@ -51,6 +52,12 @@ export const MAPS: readonly MapInfo[] = [
     name: "Metropolitan (em construção)",
     blurb: "As 8 regiões em blockout: Downtown, Financial, Residential, Industrial, Green Zone, aeroporto, porto e orla com estádio, 3 pontes e o percurso de 12 portais. Voo livre e CheckPoint.",
     modes: [PlayMode.FREE_FLIGHT, PlayMode.CHECKPOINT],
+  },
+  {
+    id: MapId.SAO_PAULO,
+    name: "São Paulo",
+    blurb: "Cidade real em escala 1:1. Relevo, rios, avenidas, viadutos e prédios altos. Voo livre.",
+    modes: [PlayMode.FREE_FLIGHT],
   },
 ];
 

@@ -5,6 +5,7 @@ import { METRO_CIRCLE_R, METRO_EDGE_BAND, METRO_EDGE_MARGIN } from "./metroGrid"
 import { ARENA_HALF, ARENA_MARGIN, ARENA_SPAWN, MapId } from "./maps";
 import type { MapDefinition, MapSpawn } from "./mapDefinition";
 import { PACIFIC_MAP } from "./pacificMap";
+import { SP_HALF, SP_MARGIN, SP_SPAWN, SP_START_ALT } from "./saoPaulo";
 
 /** How a map keeps the jet in. */
 export type MapBoundary =
@@ -66,6 +67,23 @@ const METROPOLITAN: MapRuntime = {
   fixedCheckpoint: true,
 };
 
+const SAO_PAULO: MapRuntime = {
+  id: MapId.SAO_PAULO,
+  spawn: SP_SPAWN,
+  airStart: true,
+  startAlt: () => SP_START_ALT,
+  boundary: { kind: "box", half: SP_HALF, margin: SP_MARGIN },
+  obstacleAlert: true,
+  fixedCheckpoint: false,
+  // sem `terrain`: o mapa tem o próprio caminho de terreno, como o Metropolitan
+};
+
 export function mapRuntime(id: MapId): MapRuntime {
-  return id === MapId.ARENA ? ARENA : id === MapId.METROPOLITAN ? METROPOLITAN : PACIFIC;
+  return id === MapId.ARENA
+    ? ARENA
+    : id === MapId.METROPOLITAN
+      ? METROPOLITAN
+      : id === MapId.SAO_PAULO
+        ? SAO_PAULO
+        : PACIFIC;
 }

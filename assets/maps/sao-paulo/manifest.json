@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "originLat": -23.55052,
+  "originLon": -46.63331,
+  "half": 20000,
+  "n": 2049,
+  "step": 19.53125,
+  "hMax": 1400,
+  "minBuildingHeight": 48,
+  "buildingCount": 9312,
+  "roadCount": 15623,
+  "roadKm": 2604,
+  "bridgeCount": 910,
+  "riverCount": 298,
+  "lakeCount": 54,
+  "demSource": "Copernicus GLO-30 (tiles: S24_W047)",
+  "demClean": {
+    "openRadiusNodes": 4,
+    "blurSigmaNodes": 1
+  },
+  "osmTimestamp": "2026-12-08T11:47:27Z",
+  "generatedAt": "2026-12-08T15:05:28.859Z"
+}

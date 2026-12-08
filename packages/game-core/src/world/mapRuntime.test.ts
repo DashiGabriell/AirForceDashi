@@ -17,4 +17,12 @@ describe("mapRuntime (B8)", () => {
     expect(m.fixedCheckpoint).toBe(true);
     expect(m.startAlt(PlayMode.CHECKPOINT)).toBeLessThan(m.startAlt(PlayMode.FREE_FLIGHT));
   });
+  it("São Paulo: partida no ar a 1400 m, caixa e sem heightfield", () => {
+    const sp = mapRuntime(MapId.SAO_PAULO);
+    expect(sp.airStart).toBe(true);
+    expect(sp.startAlt(PlayMode.FREE_FLIGHT)).toBe(1400);
+    expect(sp.boundary.kind).toBe("box");
+    expect(sp.terrain).toBeUndefined();
+    expect(sp.obstacleAlert).toBe(true);
+  });
 });

@@ -48,3 +48,6 @@ apps/game-server/deploy/loadtest.mjs
 # Arquivos locais do Blender (Pacific Islands)
 assets/maps/pacific_islands/pacific_islands_complete.glb
 assets/maps/pacific_islands/pacific_islands_16km.blend1
+
+# São Paulo: dados crus baixados pelo pipeline (DEM, Overpass)
+assets/maps/sao-paulo/source/
