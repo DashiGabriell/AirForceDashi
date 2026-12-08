@@ -207,6 +207,9 @@ export function Gameplay({
         level?: number;
         timeLeftSec?: number;
         kills?: number;
+        missiles?: number;
+        durationSec?: number;
+        worldId?: string;
         unlockCp?: number;
         unlockAd?: number;
         unlockAt?: number;
@@ -244,6 +247,9 @@ export function Gameplay({
             ...(opts.level != null ? { level: opts.level } : {}),
             ...(opts.timeLeftSec != null ? { timeLeftSec: opts.timeLeftSec } : {}),
             ...(opts.kills != null ? { kills: opts.kills } : {}),
+            ...(opts.missiles != null ? { missiles: opts.missiles } : {}),
+            ...(opts.durationSec != null ? { durationSec: opts.durationSec } : {}),
+            ...(opts.worldId ? { worldId: opts.worldId } : {}),
           });
           next = withServerChallenge(
             {
@@ -414,6 +420,9 @@ export function Gameplay({
             won,
             level: frame.checkpoint.level,
             timeLeftSec: frame.checkpoint.timeLeft,
+            missiles: frame.sortie.missiles,
+            durationSec: frame.sortie.flightSec,
+            worldId: frame.mapId,
             ...(fixedCourse ? {} : { unlockCp: frame.checkpoint.level + 1 }),
           });
           setReward(rewardDto);
@@ -434,6 +443,9 @@ export function Gameplay({
             won,
             level: frame.antidrone.level,
             kills: frame.antidrone.kills,
+            missiles: frame.sortie.missiles,
+            durationSec: frame.sortie.flightSec,
+            worldId: frame.mapId,
             unlockAd: frame.antidrone.level + 1,
           });
           setReward(rewardDto);
@@ -455,6 +467,9 @@ export function Gameplay({
             won,
             timeLeftSec: frame.attack.timeLeft,
             kills: frame.attack.destroyed,
+            missiles: frame.sortie.missiles,
+            durationSec: frame.sortie.flightSec,
+            worldId: frame.mapId,
             unlockAt: frame.attack.level + 1,
           });
           setReward(rewardDto);
@@ -484,6 +499,9 @@ export function Gameplay({
               ? { timeLeftSec: frame.targetPractice.timeLeft }
               : {}),
             kills: frame.targetPractice.kills,
+            missiles: frame.sortie.missiles,
+            durationSec: frame.sortie.flightSec,
+            worldId: frame.mapId,
             unlockTp: frame.targetPractice.level + 1,
           });
           setReward(rewardDto);

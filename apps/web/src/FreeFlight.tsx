@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   KeyboardFlightInput,
   MapId,
+  aircraftIdOf,
   createFreeFlightSession,
   type JetTelemetry,
   type MapId as MapIdValue,
@@ -23,6 +24,7 @@ import {
   type RadarHudContact,
   type TargetMarker,
 } from "@afd/game-render";
+import { recordFreeFlight } from "./api/economyClient";
 import { gameAudio, hearFromJet } from "./audio/GameAudio";
 import { BriefingCard } from "./BriefingCard";
 import { briefFor } from "./briefing";
@@ -44,6 +46,8 @@ interface Props {
   agWeaponId?: string;
   gunAmmoId?: string;
   mapId?: MapIdValue;
+  /** Conta logada: ao sair, o tempo no ar entra no perfil. */
+  apiToken?: string | null;
   /** Multiplayer link (net test screen). */
   net?: FlightNetLink;
   /** Overlay text drawn top-right while flying online. */
@@ -62,6 +66,7 @@ export function FreeFlight({
   agWeaponId = "jdam",
   gunAmmoId = "",
   mapId = MapId.PACIFIC,
+  apiToken = null,
   net,
   netLabel,
 }: Props) {
@@ -106,6 +111,9 @@ export function FreeFlight({
   const [matchHud, setMatchHud] = useState<NetCombatHud | null>(null);
   const netLabelRef = useRef(netLabel);
   netLabelRef.current = netLabel;
+  const tokenRef = useRef(apiToken);
+  tokenRef.current = apiToken;
+  const sortieRef = useRef({ missiles: 0, flightSec: 0, mapId: mapId as string });
   const [navWaypoint, setNavWaypoint] = useState<{ x: number; z: number } | null>(
     null,
   );
@@ -199,6 +207,11 @@ export function FreeFlight({
         const dt = monitor.beginFrame();
         scene.renderer.info.reset();
         const frame = scene.tick(dt, input.sample());
+        sortieRef.current = {
+          missiles: frame.sortie.missiles,
+          flightSec: frame.sortie.flightSec,
+          mapId: frame.mapId,
+        };
         if (bootOpen) {
           bootOpen = false;
           setBooting(false);
@@ -273,6 +286,21 @@ export function FreeFlight({
 
     return () => {
       alive = false;
+      const token = tokenRef.current;
+      const flown = sortieRef.current;
+      if (token && !net && flown.flightSec >= 15) {
+        const matchId =
+          typeof crypto !== "undefined" && "randomUUID" in crypto
+            ? crypto.randomUUID()
+            : `ff-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        void recordFreeFlight(token, {
+          matchId,
+          durationSec: flown.flightSec,
+          missiles: flown.missiles,
+          mapId: flown.mapId,
+          aircraftId: aircraftIdOf(aircraft),
+        }).catch(() => undefined);
+      }
       gameAudio.setGunFiring(false, "");
       cancelAnimationFrame(raf);
       removeResize();

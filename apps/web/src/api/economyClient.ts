@@ -12,7 +12,7 @@ import {
   type PlayerSettings,
 } from "@afd/game-core";
 import { Aircraft } from "@afd/shared-types";
-import type { AircraftId, ChallengeMatchResult, ChallengeView } from "@afd/economy";
+import type { AircraftId, ChallengeMatchResult, ChallengeView, PlayerRecord } from "@afd/economy";
 
 const TOKEN_KEY = "afd_api_token_v1";
 /**
@@ -473,6 +473,11 @@ export async function grantMatchReward(
     abandoned?: boolean;
     kills?: number;
     timeLeftSec?: number;
+    /** Mísseis disparados e segundos no ar — o perfil soma os dois. */
+    missiles?: number;
+    durationSec?: number;
+    /** Mundo do voo, quando mapId é o circuito. */
+    worldId?: string;
     aircraftId?: FleetAircraftId;
     /** Authored course (e.g. "metropolitan" or a Pacific route id like "pacific-crater"). */
     mapId?: string;
@@ -612,6 +617,25 @@ export async function fetchMastery(token: string): Promise<MasteryRow[]> {
 export async function fetchMedals(token: string): Promise<MedalRow[]> {
   const data = await req<{ medals: MedalRow[] }>("/medals", {}, token);
   return data.medals;
+}
+
+/** Carreira e histórico de partidas da conta. */
+export async function fetchRecord(token: string): Promise<PlayerRecord> {
+  return req("/me/record", {}, token);
+}
+
+/** Registra um voo livre ao sair. Não paga XP. */
+export async function recordFreeFlight(
+  token: string,
+  body: {
+    matchId: string;
+    durationSec: number;
+    missiles?: number;
+    mapId?: string;
+    aircraftId?: AircraftId;
+  },
+): Promise<{ recorded: boolean; idempotent: boolean }> {
+  return req("/me/sortie", { method: "POST", body: JSON.stringify(body), keepalive: true }, token);
 }
 
 export async function fetchLeaderboard(

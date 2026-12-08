@@ -112,6 +112,8 @@ interface Combat {
   protectLeft: number;
   kills: number;
   deaths: number;
+  /** Missiles that left the rail this match (profile; not a reward). */
+  missiles: number;
   spawn: Spawn;
   baseSpeed: number;
   /** Pulses seen in this tick's input frames. */
@@ -467,6 +469,7 @@ export class Room {
         kills: gone.combat.kills,
         deaths: gone.combat.deaths,
         abandoned: true,
+        ...(gone.combat.missiles > 0 ? { missiles: gone.combat.missiles } : {}),
       });
     }
     this.slots.delete(id);
@@ -831,6 +834,7 @@ export class Room {
       protectLeft: 0,
       kills: 0,
       deaths: 0,
+      missiles: 0,
       spawn,
       baseSpeed: perf.handling.baseSpeed,
       wantFire: false,
@@ -1095,6 +1099,7 @@ export class Room {
     const want = c.wantFire;
     c.wantFire = false;
     if (!want || !s.jet || !c.alive || !c.arsenal.tryFire()) return;
+    c.missiles += 1;
     // Shooting ends spawn protection: no free hits from behind the shield.
     c.protectLeft = 0;
     const lock = c.lock.state;
@@ -1325,6 +1330,7 @@ export class Room {
     this.missiles = [];
     const players: MatchPlayerResult[] = [];
     for (const s of this.slots.values()) {
+      const missiles = s.combat?.missiles ?? 0;
       players.push({
         id: s.peer.id,
         callsign: s.peer.callsign,
@@ -1332,6 +1338,7 @@ export class Room {
         kills: s.combat?.kills ?? 0,
         deaths: s.combat?.deaths ?? 0,
         abandoned: false,
+        ...(missiles > 0 ? { missiles } : {}),
         ...(s.peer.bot ? { bot: true } : {}),
       });
     }

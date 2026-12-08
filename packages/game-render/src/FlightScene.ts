@@ -290,6 +290,8 @@ export interface FlightFrameState {
   antidrone: AntiDroneState | null;
   attack: AttackState | null;
   targetPractice: TargetPracticeState | null;
+  /** Missiles launched and seconds actually flown (pause and the result screen excluded). */
+  sortie: { missiles: number; flightSec: number };
   /** TvT match HUD (health, score, clock, kill feed). Null outside multiplayer. */
   net: NetCombatHud | null;
   /** TvT: box on each jet in view, edge arrow for enemies out of view. Null offline. */
@@ -540,6 +542,10 @@ export async function createFlightScene(
   scene.add(flareFx.group);
   const missiles = new MissileSystem();
   missiles.setProfile(combatProfile);
+  /** Solo sortie totals for the profile. TvT counts missiles on the game server. */
+  let missilesFired = 0;
+  let flightSec = 0;
+  let sortieDone = false;
   const flares = new CountermeasureSystem();
   const flaresEnabled =
     session.playMode !== PlayMode.CHECKPOINT &&
@@ -1251,6 +1257,7 @@ export async function createFlightScene(
       renderFrame();
       return frameState();
     }
+    if (!sortieDone) flightSec += Math.max(0, dt);
 
     const camTarget = {
       position: jet.position,
@@ -1718,6 +1725,7 @@ export async function createFlightScene(
             : null,
         );
         if (fired) {
+          missilesFired += 1;
           frameSfx.push({
             id: "missile",
             x: bay.x,
@@ -2269,6 +2277,18 @@ export async function createFlightScene(
     }
 
     renderFrame();
+    if (
+      checkpoint?.state.status === "WIN" ||
+      checkpoint?.state.status === "FAIL" ||
+      antidrone?.state.status === "WIN" ||
+      antidrone?.state.status === "FAIL" ||
+      attack?.state.status === "WIN" ||
+      attack?.state.status === "FAIL" ||
+      practice?.state.status === "WIN" ||
+      practice?.state.status === "FAIL"
+    ) {
+      sortieDone = true;
+    }
     return frameState();
   };
 
@@ -2355,6 +2375,7 @@ export async function createFlightScene(
       antidrone: antidrone?.state ?? null,
       attack: attack?.state ?? null,
       targetPractice: practice?.state ?? null,
+      sortie: { missiles: missilesFired, flightSec: Math.round(flightSec) },
     };
   };
 

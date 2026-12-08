@@ -416,6 +416,7 @@ export function App() {
         agWeaponId={currentLoadout(progress).agWeaponId}
         gunAmmoId={currentLoadout(progress).gunAmmoId ?? ""}
         mapId={freeMap}
+        apiToken={apiToken}
         onExitMenu={() => setScreen("menu")}
       />
     );

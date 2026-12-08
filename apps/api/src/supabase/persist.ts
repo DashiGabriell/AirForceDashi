@@ -19,6 +19,7 @@ import {
   sanitizeChallengeState,
   sanitizeDailyState,
   sanitizeMail,
+  sanitizeRecord,
   sanitizeSettings,
 } from "@afd/economy";
 import type { AfdSupabase } from "./client";
@@ -228,6 +229,9 @@ export class SupabaseEconomyPersist {
     const challenges = sanitizeChallengeState(blob?.challenges);
     if (challenges) store.challenges.set(playerId, challenges);
 
+    const sortie = sanitizeRecord(blob?.sortie);
+    if (sortie) store.records.set(playerId, sortie);
+
     const settings = sanitizeSettings(blob?.settings);
     if (settings) store.settings.set(playerId, settings);
 
@@ -392,7 +396,8 @@ export class SupabaseEconomyPersist {
     }
 
     const season = store.seasons.get(playerId) ?? null;
-    const { error: bErr } = await this.db.from("afd_player_blob").upsert({
+    const sortie = store.records.get(playerId);
+    const blobRow = {
       player_id: playerId,
       operations: store.operations.get(playerId) ?? [],
       mastery: store.mastery.get(playerId) ?? [],
@@ -412,7 +417,15 @@ export class SupabaseEconomyPersist {
       // Idem: só depois da migration 20261207120000 (coluna challenges).
       ...(store.challenges.has(playerId) ? { challenges: store.challenges.get(playerId) } : {}),
       updated_at: new Date().toISOString(),
+    };
+    // `sortie` só depois da migration 20261208180000. Sem a coluna, grava o resto.
+    let { error: bErr } = await this.db.from("afd_player_blob").upsert({
+      ...blobRow,
+      ...(sortie ? { sortie } : {}),
     });
+    if (bErr && sortie && /sortie/.test(bErr.message)) {
+      ({ error: bErr } = await this.db.from("afd_player_blob").upsert(blobRow));
+    }
     if (bErr) throw new Error(`persist_blob: ${bErr.message}`);
 
     const pendingMail = (store.personalMail.get(playerId) ?? []).filter((m) =>

@@ -14,6 +14,7 @@ import type {
   WalletTransaction,
 } from "./schemas";
 import type { PlayerChallengeState } from "./challenges";
+import type { PlayerRecord } from "./record";
 import type { PlayerDailyState } from "./daily";
 import type { MailDef, PlayerMailState } from "./mail";
 import type { PlayerSettingsBlob } from "./settings";
@@ -60,6 +61,8 @@ export class EconomyStore {
   settings = new Map<string, PlayerSettingsBlob>();
   /** board key (mode, or a CheckPoint course) → leaderboard entries */
   leaderboards = new Map<string, LeaderboardEntry[]>();
+  /** playerId → carreira e histórico de voo (record.ts). */
+  records = new Map<string, PlayerRecord>();
   /** playerId → period sets for distinct tracking */
   opSets = new Map<
     string,

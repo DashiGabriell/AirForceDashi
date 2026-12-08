@@ -17,11 +17,15 @@ import {
   RANKS,
   rankFromLevel,
   xpProgress,
+  type ModeRecord,
+  type PlayerRecord,
+  type SortieRecord,
 } from "@afd/economy";
 import {
   authErrorMessage,
   fetchMastery,
   fetchMedals,
+  fetchRecord,
   loadErrorMessage,
   saveAvatarApi,
   saveCallsignApi,
@@ -30,6 +34,7 @@ import {
   type Remote,
 } from "./api/economyClient";
 import { createJetPreview, type JetPreviewHandle } from "@afd/game-render";
+import { CHECKPOINT_ROUTES, isCheckpointRouteId } from "@afd/shared-types";
 import { Insignia, RemoteGate } from "./Career";
 import type { HubId } from "./HubNav";
 import { MenuTop } from "./MenuTop";
@@ -105,6 +110,152 @@ function fmtDate(iso: string | null): string | null {
   return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" });
 }
 
+const MODE_META: Record<string, { name: string; art: string }> = {
+  checkpoint: { name: "CheckPoint", art: "/ui/brief/checkpoint.png" },
+  antidrone: { name: "Anti-Drone", art: "/ui/brief/antidrone.png" },
+  attack: { name: "Ataque", art: "/ui/brief/ataque.jpg" },
+  targetpractice: { name: "Tiro ao alvo", art: "/ui/brief/tiro_alvo.png" },
+  tvt: { name: "Team vs Team", art: "/ui/brief/tvt.jpg" },
+  freeflight: { name: "Voo livre", art: "/ui/brief/voo_livre.jpg" },
+};
+
+const WORLD_ART: Record<string, string> = {
+  pacific: "/ui/maps/pacific.jpg",
+  arena: "/ui/maps/arena.jpg",
+  metropolitan: "/ui/maps/metropolitan.jpg",
+  "sao-paulo": "/ui/maps/sao-paulo.jpg",
+};
+
+const WORLD_NAME: Record<string, string> = {
+  pacific: "Pacífico",
+  arena: "Arena",
+  metropolitan: "Metropolitan",
+  "sao-paulo": "São Paulo",
+};
+
+const RESULT_META: Record<SortieRecord["result"], { label: string; tone: string }> = {
+  win: { label: "Vitória", tone: "is-win" },
+  loss: { label: "Derrota", tone: "is-fail" },
+  draw: { label: "Empate", tone: "" },
+  clear: { label: "Concluída", tone: "is-clear" },
+  fail: { label: "Falhou", tone: "is-fail" },
+  free: { label: "Voo", tone: "is-free" },
+  abandon: { label: "Abandono", tone: "is-fail" },
+};
+
+function fmtFlight(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  const rem = m % 60;
+  return rem ? `${h} h ${String(rem).padStart(2, "0")}` : `${h} h`;
+}
+
+function worldOf(mapId: string | null): string | null {
+  if (!mapId) return null;
+  if (isCheckpointRouteId(mapId)) return CHECKPOINT_ROUTES[mapId].map;
+  return WORLD_ART[mapId] ? mapId : null;
+}
+
+function placeLabel(mapId: string | null): string | null {
+  if (!mapId) return null;
+  if (isCheckpointRouteId(mapId)) return CHECKPOINT_ROUTES[mapId].name;
+  return WORLD_NAME[mapId] ?? null;
+}
+
+function historyArt(mapId: string | null, mode: string): string {
+  const world = worldOf(mapId);
+  if (world && WORLD_ART[world]) return WORLD_ART[world]!;
+  return MODE_META[mode]?.art ?? "/ui/maps/pacific.jpg";
+}
+
+function sortieDetail(row: SortieRecord): { value: string; label: string } {
+  if (row.mode === "tvt") return { value: `${fmt(row.kills)} / ${fmt(row.deaths)}`, label: "A / M" };
+  if (row.kills > 0) return { value: fmt(row.kills), label: "Abates" };
+  return { value: fmtFlight(row.durationSec), label: "No ar" };
+}
+
+function ModeCard({ mode, delay }: { mode: ModeRecord; delay: number }) {
+  const meta = MODE_META[mode.mode] ?? { name: mode.mode, art: "/ui/maps/pacific.jpg" };
+  const pct = Math.round((mode.wins / Math.max(1, mode.matches)) * 100);
+  return (
+    <article className="pf-mode" style={{ animationDelay: `${delay}ms` }}>
+      <div className="pf-mode__art" style={{ backgroundImage: `url(${meta.art})` }} />
+      <div className="pf-mode__body">
+        <h3 className="pf-mode__name">{meta.name}</h3>
+        {mode.mode === "freeflight" ? (
+          <>
+            <dl className="pf-mode__grid">
+              <div>
+                <dt>Voos</dt>
+                <dd>{fmt(mode.matches)}</dd>
+              </div>
+              <div>
+                <dt>No ar</dt>
+                <dd>{fmtFlight(mode.flightSec)}</dd>
+              </div>
+            </dl>
+            <p className="pf-mode__free">Sem vitória — só o voo</p>
+          </>
+        ) : (
+          <>
+            <dl className="pf-mode__grid">
+              <div>
+                <dt>Partidas</dt>
+                <dd>{fmt(mode.matches)}</dd>
+              </div>
+              <div>
+                <dt>Vitórias</dt>
+                <dd>{fmt(mode.wins)}</dd>
+              </div>
+              <div>
+                <dt>Abates</dt>
+                <dd>{fmt(mode.kills)}</dd>
+              </div>
+              <div>
+                <dt>No ar</dt>
+                <dd>{fmtFlight(mode.flightSec)}</dd>
+              </div>
+            </dl>
+            <div className="pf-mode__rate">
+              {pct}% vitórias
+              <span className="pf-mode__bar">
+                <span style={{ width: `${pct}%` }} />
+              </span>
+            </div>
+          </>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function HistoryRow({ row, delay }: { row: SortieRecord; delay: number }) {
+  const meta = MODE_META[row.mode] ?? { name: row.mode, art: "/ui/maps/pacific.jpg" };
+  const res = RESULT_META[row.result];
+  const detail = sortieDetail(row);
+  const bits = [row.level != null ? `Nível ${row.level}` : null, placeLabel(row.mapId), fmtDate(row.at)].filter(
+    (b): b is string => !!b,
+  );
+  return (
+    <li className={`pf-log__row${res.tone ? ` ${res.tone}` : ""}`} style={{ animationDelay: `${delay}ms` }}>
+      <div className="pf-log__art" style={{ backgroundImage: `url(${historyArt(row.mapId, row.mode)})` }} />
+      <div className="pf-log__mode">
+        <strong>{meta.name}</strong>
+        <small>{bits.join(" · ")}</small>
+      </div>
+      <span className="pf-log__res">{res.label}</span>
+      <span className="pf-log__detail">
+        {detail.value}
+        <small>{detail.label}</small>
+      </span>
+      <span className="pf-log__reward">{row.xp > 0 ? `+${fmt(row.xp)} XP` : "—"}</span>
+    </li>
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /* Perfil                                                              */
 /* ------------------------------------------------------------------ */
@@ -130,6 +281,10 @@ export function Profile({
   const [medalsRetry, setMedalsRetry] = useState(0);
   const [mastery, setMastery] = useState<MasteryRow[] | null>(null);
   const [medalSel, setMedalSel] = useState<string | null>(null);
+  const [record, setRecord] = useState<Remote<PlayerRecord>>(
+    apiOnline && apiToken ? { status: "loading" } : { status: "signedout" },
+  );
+  const [recordRetry, setRecordRetry] = useState(0);
 
   useEffect(() => {
     if (!apiOnline || !apiToken) {
@@ -149,6 +304,25 @@ export function Profile({
       cancelled = true;
     };
   }, [apiOnline, apiToken, medalsRetry]);
+
+  useEffect(() => {
+    if (!apiOnline || !apiToken) {
+      setRecord({ status: "signedout" });
+      return;
+    }
+    let cancelled = false;
+    setRecord((prev) => (prev.status === "ready" ? prev : { status: "loading" }));
+    fetchRecord(apiToken)
+      .then((data) => {
+        if (!cancelled) setRecord({ status: "ready", data });
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setRecord({ status: "error", message: loadErrorMessage(e) });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiOnline, apiToken, recordRetry]);
 
   useEffect(() => {
     if (!apiOnline || !apiToken) return;
@@ -518,10 +692,41 @@ export function Profile({
             {tab === "stats" ? (
               <div className="car-main">
                 <SectionHead kicker="Perfil · Desempenho" title="Estatísticas" />
-                <p className="car-empty car-card">
-                  Sem dados ainda. O servidor ainda não registra estatísticas de combate (abates, mísseis,
-                  tempo de voo) nem resultados por modo.
-                </p>
+                <RemoteGate state={record} what="suas estatísticas" onRetry={() => setRecordRetry((n) => n + 1)}>
+                  {(data) =>
+                    data.career.matches === 0 ? (
+                      <p className="car-empty car-card">
+                        Nenhum voo registrado ainda. Termine uma partida para ver abates, mísseis, tempo de
+                        voo e o resultado de cada modo.
+                      </p>
+                    ) : (
+                      <>
+                        <div className="pf-stats">
+                          <BigStat label="Abates" value={fmt(data.career.kills)} hint="em todas as partidas" delay={80} />
+                          <BigStat label="Mísseis" value={fmt(data.career.missiles)} hint="disparados" delay={120} />
+                          <BigStat
+                            label="Tempo de voo"
+                            value={fmtFlight(data.career.flightSec)}
+                            hint="no ar"
+                            delay={160}
+                            accent
+                          />
+                          <BigStat
+                            label="Vitórias"
+                            value={fmt(data.career.wins)}
+                            hint={`${fmt(data.career.matches)} partidas`}
+                            delay={200}
+                          />
+                        </div>
+                        <div className="pf-modes">
+                          {data.career.modes.map((mode, i) => (
+                            <ModeCard key={mode.mode} mode={mode} delay={80 + i * 60} />
+                          ))}
+                        </div>
+                      </>
+                    )
+                  }
+                </RemoteGate>
               </div>
             ) : null}
           </div>
@@ -604,10 +809,34 @@ export function Profile({
           <div className={`hub-panel${tab === "history" ? " is-on" : ""}`} hidden={tab !== "history"}>
             {tab === "history" ? (
               <div className="car-main">
-                <SectionHead kicker="Perfil · Registro de voo" title="Histórico" />
-                <p className="car-empty car-card">
-                  Sem dados ainda. O servidor ainda não guarda o histórico de partidas desta conta.
-                </p>
+                <SectionHead
+                  kicker="Perfil · Registro de voo"
+                  title="Histórico"
+                  aside={
+                    record.status === "ready" && record.data.history.length > 0 ? (
+                      <span className="pf-count">
+                        <strong>{record.data.history.length}</strong>
+                        {record.data.career.matches > record.data.history.length ? " recentes" : " partidas"}
+                      </span>
+                    ) : undefined
+                  }
+                />
+                <RemoteGate state={record} what="seu histórico" onRetry={() => setRecordRetry((n) => n + 1)}>
+                  {(data) =>
+                    data.history.length === 0 ? (
+                      <p className="car-empty car-card">
+                        Nenhuma partida registrada ainda. O histórico desta conta aparece aqui quando uma
+                        partida termina.
+                      </p>
+                    ) : (
+                      <ul className="pf-log">
+                        {data.history.map((row, i) => (
+                          <HistoryRow key={row.matchId} row={row} delay={Math.min(i, 12) * 35} />
+                        ))}
+                      </ul>
+                    )
+                  }
+                </RemoteGate>
               </div>
             ) : null}
           </div>

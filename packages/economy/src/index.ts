@@ -46,3 +46,4 @@ export {
 } from "./service";
 export * from "./skins";
 export * from "./shopItems";
+export * from "./record";

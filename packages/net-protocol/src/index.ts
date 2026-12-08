@@ -175,6 +175,8 @@ export interface MatchPlayerResult {
   abandoned: boolean;
   /** AI pilot (no account, no reward). */
   bot?: boolean;
+  /** Missiles that left the rail. Absent on older servers. */
+  missiles?: number;
 }
 
 export interface MatchResult {

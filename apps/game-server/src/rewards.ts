@@ -37,6 +37,7 @@ export function reportBody(report: RoomMatchReport) {
           kills: p.kills,
           deaths: p.deaths,
           abandoned: p.abandoned,
+          ...(p.missiles ? { missiles: p.missiles } : {}),
           ...(botKills > 0 ? { botKills } : {}),
           ...(a !== undefined && isKnownAircraft(a) ? { aircraftId: aircraftIdOf(a) } : {}),
         };

@@ -308,6 +308,43 @@ export function createApiApp(
     }
   });
 
+  /** Carreira (abates, mísseis, tempo de voo, por modo) e histórico de partidas. */
+  app.get("/me/record", async (c) => {
+    try {
+      const playerId = await resolvePlayer(c.req.header("Authorization"));
+      return c.json(eco.getRecord(playerId));
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
+  /** Fim de um voo livre. Não paga: só registra o tempo no ar. */
+  app.post("/me/sortie", async (c) => {
+    try {
+      const playerId = await resolvePlayer(c.req.header("Authorization"));
+      const body = (await c.req.json().catch(() => null)) as {
+        matchId?: unknown;
+        durationSec?: unknown;
+        missiles?: unknown;
+        mapId?: unknown;
+        aircraftId?: unknown;
+      } | null;
+      if (!body || typeof body.matchId !== "string") return c.json({ error: "invalid_body" }, 400);
+      const aircraftId = isAircraftId(body.aircraftId) ? body.aircraftId : undefined;
+      const result = eco.recordFreeFlight(playerId, {
+        matchId: body.matchId,
+        ...(body.durationSec != null ? { durationSec: Number(body.durationSec) } : {}),
+        ...(body.missiles != null ? { missiles: Number(body.missiles) } : {}),
+        ...(typeof body.mapId === "string" ? { mapId: body.mapId } : {}),
+        ...(aircraftId ? { aircraftId } : {}),
+      });
+      if (result.recorded) await afterWrite(playerId);
+      return c.json(result);
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
   /** Retrato do piloto escolhido no Perfil (id 0..5). */
   app.put("/me/avatar", async (c) => {
     try {
@@ -388,6 +425,9 @@ export function createApiApp(
         ...(body.timeLeftSec != null ? { timeLeftSec: Number(body.timeLeftSec) } : {}),
         ...(body.mapId != null ? { mapId: String(body.mapId) } : {}),
         ...(body.level != null ? { level: Number(body.level) } : {}),
+        ...(body.missiles != null ? { missiles: Number(body.missiles) } : {}),
+        ...(body.durationSec != null ? { durationSec: Number(body.durationSec) } : {}),
+        ...(body.worldId != null ? { worldId: String(body.worldId) } : {}),
         ...(aircraftId ? { aircraftId } : {}),
         // No client `score`: the server computes every ranking from the result.
       });
@@ -935,6 +975,8 @@ export function parseMatchReport(raw: unknown): ServerMatchReport | null {
     if (kills === null || deaths === null) return null;
     const botKills = p.botKills === undefined ? 0 : count(p.botKills);
     if (botKills === null || botKills > kills) return null;
+    const missiles = p.missiles === undefined ? 0 : count(p.missiles);
+    if (missiles === null || missiles > 80) return null;
     players.push({
       playerId: p.playerId,
       team: p.team,
@@ -942,6 +984,7 @@ export function parseMatchReport(raw: unknown): ServerMatchReport | null {
       deaths,
       abandoned: p.abandoned === true,
       ...(botKills > 0 ? { botKills } : {}),
+      ...(missiles > 0 ? { missiles } : {}),
       ...(isAircraftId(p.aircraftId) ? { aircraftId: p.aircraftId } : {}),
     });
   }

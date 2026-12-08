@@ -457,5 +457,56 @@ describe("TvT rewards", () => {
     expect(((await bad.json()) as View).me).toBeNull();
     expect((await app.request("/leaderboard?mode=tvt&period=month")).status).toBe(400);
   });
+
+  it("records combat stats and match history on the profile", async () => {
+    const { app } = testApp();
+    const auth = await app.request("/auth/guest", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ callsign: "LOG-1" }),
+    });
+    const { token } = (await auth.json()) as { token: string };
+    const headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
+    const grant = await app.request("/rewards/grant", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        matchId: "profile-match-1",
+        mode: "attack",
+        won: true,
+        level: 2,
+        kills: 6,
+        missiles: 4,
+        durationSec: 95,
+        worldId: "sao-paulo",
+      }),
+    });
+    expect(grant.status).toBe(200);
+
+    const record = (await (await app.request("/me/record", { headers })).json()) as {
+      career: { kills: number; missiles: number; flightSec: number; matches: number; wins: number };
+      history: { result: string; mapId: string; level: number; kills: number }[];
+    };
+    expect(record.career).toMatchObject({ kills: 6, missiles: 4, flightSec: 95, matches: 1, wins: 1 });
+    expect(record.history[0]).toMatchObject({ result: "clear", mapId: "sao-paulo", level: 2, kills: 6 });
+
+    const again = await app.request("/rewards/grant", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ matchId: "profile-match-1", mode: "attack", won: true, kills: 99 }),
+    });
+    expect(((await again.json()) as { idempotent: boolean }).idempotent).toBe(true);
+    const still = (await (await app.request("/me/record", { headers })).json()) as { career: { matches: number } };
+    expect(still.career.matches).toBe(1);
+
+    const bad = await app.request("/me/sortie", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ matchId: "short", durationSec: 30 }),
+    });
+    expect(bad.status).toBe(400);
+    const anon = await app.request("/me/record");
+    expect(anon.status).toBe(401);
+  });
 });
 

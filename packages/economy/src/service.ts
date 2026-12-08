@@ -90,6 +90,12 @@ import type {
   PlayerOperationProgress,
   PlayerWallet,
 } from "./schemas";
+import {
+  appendSortie,
+  emptyRecord,
+  type PlayerRecord,
+  type SortieInput,
+} from "./record";
 import { skinShopItem, type PublishedSkinDef } from "./skins";
 import { EconomyStore } from "./store";
 import { CREDITS_TO_XP_RATE, PIONEER_ITEM_ID, PIONEER_MEDAL_ID, rankFromLevel, xpProgress } from "./xp";
@@ -117,6 +123,21 @@ export interface GrantMatchInput {
   trusted?: boolean;
   /** 0..1: share of the normal credits and XP (TvT against bots pays less). */
   rewardScale?: number;
+  /** Mísseis disparados nesta partida (o histórico corta no teto). */
+  missiles?: number;
+  /** Segundos realmente no ar. O histórico não aceita mais do que o relógio permite. */
+  durationSec?: number;
+  /** Quedas no TvT. Não entra na recompensa. */
+  deaths?: number;
+  /** TvT empatado. Não entra na recompensa. */
+  draw?: boolean;
+  /**
+   * Abates que o perfil mostra. Ausente = `kills`. No TvT a recompensa tira os
+   * bots, mas o histórico conta o abate mesmo assim.
+   */
+  logKills?: number;
+  /** Mapa do voo, quando `mapId` é o circuito (CheckPoint) e não o mundo. */
+  worldId?: string;
 }
 
 /** Frame timing and rounding a real clear may carry past its bound (s). */
@@ -295,6 +316,8 @@ export interface ServerMatchReport {
     abandoned: boolean;
     /** Of `kills`, how many were bots (they do not count for bonuses). */
     botKills?: number;
+    /** Mísseis que saíram do trilho. O perfil soma; a recompensa ignora. */
+    missiles?: number;
     aircraftId?: AircraftId;
   }[];
 }
@@ -617,6 +640,12 @@ export class EconomyService {
         abandoned: p.abandoned,
         // Only people shot down count for the kill bonus, operations and medals.
         kills: Math.max(0, p.kills - (p.botKills ?? 0)),
+        // O perfil conta o abate do bot; a recompensa, acima, não.
+        logKills: Math.max(0, p.kills),
+        deaths: Math.max(0, p.deaths),
+        missiles: p.missiles ?? 0,
+        durationSec: report.durationSec,
+        draw: !p.abandoned && !earlyForfeit && report.winner === null,
         trusted: true,
         ...(scale < 1 ? { rewardScale: scale } : {}),
         ...(p.aircraftId ? { aircraftId: p.aircraftId } : {}),
@@ -667,7 +696,10 @@ export class EconomyService {
     if (input.abandoned) {
       this.store.grantIds.add(input.matchId);
       // Abandono vale zero: nem XP, nem desafio, nem diária (sem multa em
-      // crédito: partidas não pagam mais créditos).
+      // crédito: partidas não pagam mais créditos). A partida ainda entra no
+      // histórico — o piloto saiu, e isso também é um registro.
+      const logged = input.mode === "antidrone" ? checkAntidroneRun(input).kills : undefined;
+      this.noteSortie(playerId, logged != null ? { ...input, kills: logged } : input, 0);
       const penalty = 0;
       return {
         idempotent: false as const,
@@ -774,6 +806,8 @@ export class EconomyService {
       );
     }
 
+    this.noteSortie(playerId, input, xp + (firstWin?.xp ?? 0));
+
     return {
       idempotent: false as const,
       wallet: this.store.getWallet(playerId)!,
@@ -806,6 +840,72 @@ export class EconomyService {
       ...(firstWin ? { firstWin } : {}),
       ...(challenge ? { challenge } : {}),
     };
+  }
+
+  /** Carreira e histórico de voo. Conta sem partidas devolve zeros. */
+  getRecord(playerId: string): PlayerRecord {
+    if (!this.store.accounts.has(playerId)) throw new EconomyError("not_found", 404);
+    return this.store.records.get(playerId) ?? emptyRecord();
+  }
+
+  /**
+   * Um voo livre que terminou. Não paga XP: só entra na carreira e no histórico
+   * quando durou o bastante e cabe no tempo desde a partida anterior.
+   */
+  recordFreeFlight(
+    playerId: string,
+    input: {
+      matchId: string;
+      durationSec?: number;
+      missiles?: number;
+      aircraftId?: AircraftId;
+      mapId?: string;
+    },
+  ): { recorded: boolean; idempotent: boolean } {
+    if (!this.store.accounts.has(playerId)) throw new EconomyError("not_found", 404);
+    if (!/^[A-Za-z0-9-]{8,64}$/.test(input.matchId)) throw new EconomyError("invalid_body", 400);
+    if (this.store.grantIds.has(input.matchId)) return { recorded: false, idempotent: true };
+    const next = appendSortie(
+      this.store.records.get(playerId) ?? emptyRecord(),
+      {
+        matchId: input.matchId,
+        mode: "freeflight",
+        won: false,
+        ...(input.durationSec != null ? { durationSec: input.durationSec } : {}),
+        ...(input.missiles != null ? { missiles: input.missiles } : {}),
+        ...(input.aircraftId ? { aircraftId: input.aircraftId } : {}),
+        ...(input.mapId ? { mapId: input.mapId } : {}),
+      },
+      0,
+      this.now(),
+    );
+    if (!next) return { recorded: false, idempotent: false };
+    this.store.grantIds.add(input.matchId);
+    this.store.records.set(playerId, next);
+    return { recorded: true, idempotent: false };
+  }
+
+  /** Grava a partida na carreira. Repetir o mesmo id não soma de novo. */
+  private noteSortie(playerId: string, input: GrantMatchInput, xp: number): void {
+    if (!this.store.accounts.has(playerId)) return;
+    const kills = input.logKills ?? input.kills;
+    const mapId = input.mapId ?? input.worldId;
+    const sortie: SortieInput = {
+      matchId: input.matchId,
+      mode: input.mode,
+      won: input.won,
+      ...(input.abandoned ? { abandoned: true } : {}),
+      ...(input.draw ? { draw: true } : {}),
+      ...(kills != null ? { kills } : {}),
+      ...(input.deaths != null ? { deaths: input.deaths } : {}),
+      ...(input.missiles != null ? { missiles: input.missiles } : {}),
+      ...(input.durationSec != null ? { durationSec: input.durationSec } : {}),
+      ...(input.aircraftId ? { aircraftId: input.aircraftId } : {}),
+      ...(input.level != null ? { level: input.level } : {}),
+      ...(mapId ? { mapId } : {}),
+    };
+    const next = appendSortie(this.store.records.get(playerId) ?? emptyRecord(), sortie, xp, this.now());
+    if (next) this.store.records.set(playerId, next);
   }
 
   /**
