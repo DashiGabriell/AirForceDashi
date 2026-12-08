@@ -51,6 +51,8 @@ export interface NetClientEvents {
   end: (result: MatchResult) => void;
   /** What the economy paid for the last match (a moment after `end`). */
   reward: (reward: MatchReward) => void;
+  /** Nothing will be paid for this match (rewards off or the economy unreachable). */
+  rewardNone: (matchId: string) => void;
   error: (code: ErrorCode, message?: string) => void;
   /** Connection lost mid-match: true while trying to get back, false when that ends. */
   reconnecting: (on: boolean) => void;
@@ -115,6 +117,7 @@ export class NetClient implements FlightNetLink {
     start: [],
     end: [],
     reward: [],
+    rewardNone: [],
     error: [],
     reconnecting: [],
     resumed: [],
@@ -442,6 +445,9 @@ export class NetClient implements FlightNetLink {
       case "reward":
         this.reward = msg.reward;
         for (const h of this.handlers.reward) h(msg.reward);
+        return;
+      case "reward_none":
+        for (const h of this.handlers.rewardNone) h(msg.matchId);
         return;
       case "pong": {
         const rtt = performance.now() - msg.c;

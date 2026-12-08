@@ -360,6 +360,11 @@ export type ServerMessage =
   | { t: "kill"; kill: KillEvent }
   | { t: "end"; result: MatchResult }
   | { t: "reward"; reward: MatchReward }
+  /**
+   * Nothing will be paid to this player for `matchId` (rewards off, the
+   * economy could not be reached, or no account): stop waiting for `reward`.
+   */
+  | { t: "reward_none"; matchId: string }
   /** Your cannon hit `target` for `dmg` health (shooter only, throttled). */
   | { t: "hit"; target: PlayerId; dmg: number }
   /**

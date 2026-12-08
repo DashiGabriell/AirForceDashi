@@ -289,6 +289,32 @@ describe("game server", () => {
     expect(reports[0]!.result.players.find((p) => p.id === wb.id)?.abandoned).toBe(true);
   });
 
+  it.each([
+    ["the economy could not be reached", async () => null],
+    ["rewards are off", undefined],
+  ] as const)("tells players nothing will be paid when %s", async (_why, reportMatch) => {
+    await boot(devAuthenticator(), 2, reportMatch ? { reportMatch } : {});
+    const a = await connect();
+    const b = await connect();
+    a.send(hello("tok-a", "ALPHA"));
+    b.send(hello("tok-b", "BRAVO"));
+    await a.next("welcome");
+    await b.next("welcome");
+    a.send({ t: "create", teamSize: 2 });
+    const code = (await a.next("room")).room.code;
+    b.send({ t: "join", code });
+    await b.next("room");
+    a.send({ t: "ready", ready: true });
+    b.send({ t: "ready", ready: true });
+    const start = await a.next("start");
+    const room = server!.lobby.get(code)!;
+    while (room.phase === "countdown") room.step();
+    b.send({ t: "leave" });
+    await a.next("end");
+    expect((await a.next("reward_none")).matchId).toBe(start.match.matchId);
+    expect((await b.next("reward_none")).matchId).toBe(start.match.matchId);
+  });
+
   it("answers room_not_found and not_in_room", async () => {
     await boot();
     const c = await connect();

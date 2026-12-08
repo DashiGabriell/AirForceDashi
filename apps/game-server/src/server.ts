@@ -9,6 +9,7 @@ import {
   encodeServer,
   type ClientMessage,
   type ErrorCode,
+  type MatchReward,
   type ServerMessage,
 } from "@afd/net-protocol";
 import { gunForAircraft, isGunAmmoCompatible, isWeaponCompatible } from "@afd/game-core";
@@ -173,18 +174,33 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
       players: r.players.length,
       abandoned: r.players.filter((p) => p.abandoned).map((p) => p.id),
     });
-    if (!opts.reportMatch) return;
-    pendingReports++;
-    void opts.reportMatch(report).then((rewards) => {
-      pendingReports--;
-      if (!rewards) return;
-      log("rewards", { matchId: r.matchId, paid: rewards.size });
-      // Whoever is still online hears what they got (leavers included).
-      for (const [id, reward] of rewards) {
+    const humans = r.players.filter((p) => !p.bot).map((p) => p.id);
+    // Whoever is still online hears what they got (leavers included); anyone
+    // the economy did not pay hears that too, so the result screen stops waiting.
+    const deliver = (rewards: Map<string, MatchReward> | null) => {
+      for (const id of humans) {
         const c = byPlayer.get(id);
-        if (c) send(c, { t: "reward", reward });
+        if (!c) continue;
+        const reward = rewards?.get(id);
+        send(c, reward ? { t: "reward", reward } : { t: "reward_none", matchId: r.matchId });
       }
-    });
+    };
+    if (!opts.reportMatch) {
+      deliver(null);
+      return;
+    }
+    pendingReports++;
+    void opts
+      .reportMatch(report)
+      .catch((e: unknown) => {
+        log("reward_error", { matchId: r.matchId, error: String(e) });
+        return null;
+      })
+      .then((rewards) => {
+        pendingReports--;
+        if (rewards) log("rewards", { matchId: r.matchId, paid: rewards.size });
+        deliver(rewards);
+      });
   };
 
   const onMatchStart = (m: RoomMatchStart) => log("match_start", { ...m });

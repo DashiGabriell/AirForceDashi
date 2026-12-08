@@ -10,6 +10,12 @@ const REASON: Record<MatchResult["reason"], string> = {
   forfeit: "Time adversário saiu",
 };
 
+/**
+ * Longest the server can take to hear back from the economy (4 tries of 8 s
+ * plus 20 s of waits, rewards.ts) with some slack: past this, stop waiting.
+ */
+const REWARD_WAIT_MS = 70_000;
+
 /** How long the server holds the result screen before the lobby (room.ts). */
 export const END_SCREEN_SEC = 8;
 
@@ -159,6 +165,7 @@ export function MatchResultModal({
   result,
   selfId,
   reward,
+  noReward = false,
   avatarOf,
   mode,
   onClose,
@@ -167,6 +174,8 @@ export function MatchResultModal({
   selfId: string;
   /** What the economy paid; shown once it arrives for this match. */
   reward: MatchReward | null;
+  /** The server said this match pays nothing: show that instead of waiting. */
+  noReward?: boolean;
   avatarOf: (id: string) => string;
   mode: "flight" | "lobby";
   onClose?: () => void;
@@ -183,6 +192,15 @@ export function MatchResultModal({
         : "O inimigo dominou o céu";
   const mvpId = mvpOf(result.players);
   const paid = reward && reward.matchId === result.matchId ? reward : null;
+  // Safety net for servers that never answer (older builds, a lost socket).
+  const [timedOut, setTimedOut] = useState(false);
+  useEffect(() => {
+    setTimedOut(false);
+    if (paid || noReward) return;
+    const t = window.setTimeout(() => setTimedOut(true), REWARD_WAIT_MS);
+    return () => window.clearTimeout(t);
+  }, [result.matchId, paid, noReward]);
+  const unavailable = !paid && (noReward || timedOut);
 
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -254,6 +272,10 @@ export function MatchResultModal({
                 <RewardTile kind="xp" value={paid.xp} delayMs={1050} />
               </>
             )
+          ) : unavailable ? (
+            <div className="mres__reward mres__reward--pending" role="status">
+              Sem recompensa nesta partida
+            </div>
           ) : (
             <div className="mres__reward mres__reward--pending">
               <span className="mres__spinner" aria-hidden="true" />

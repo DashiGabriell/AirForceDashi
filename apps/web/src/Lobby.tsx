@@ -60,6 +60,8 @@ export function Lobby({
   const [flying, setFlying] = useState(false);
   const [result, setResult] = useState<MatchResult | null>(null);
   const [reward, setReward] = useState<MatchReward | null>(null);
+  /** Match id the server said will pay nothing (stop the "calculating" spinner). */
+  const [noRewardFor, setNoRewardFor] = useState<string | null>(null);
   const [reconnecting, setReconnecting] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -130,6 +132,7 @@ export function Lobby({
       client.on("start", () => {
         setResult(null);
         setReward(null);
+        setNoRewardFor(null);
         setFlying(true);
         setMsg(null);
       }),
@@ -144,6 +147,7 @@ export function Lobby({
           setMsg(`Partida abandonada: −${r.penalty} CR`);
         }
       }),
+      client.on("rewardNone", (matchId) => setNoRewardFor(matchId)),
       client.on("reconnecting", (on) => setReconnecting(on)),
       client.on("resumed", (inRoom) => {
         if (inRoom) return;
@@ -308,6 +312,7 @@ export function Lobby({
             result={result}
             selfId={client.selfId}
             reward={reward}
+            noReward={noRewardFor === result.matchId}
             avatarOf={avatarOf}
             mode="flight"
           />
@@ -610,6 +615,7 @@ export function Lobby({
             result={result}
             selfId={client.selfId}
             reward={reward}
+            noReward={noRewardFor === result.matchId}
             avatarOf={avatarOf}
             mode="lobby"
             onClose={closeResult}
