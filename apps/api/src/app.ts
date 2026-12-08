@@ -592,6 +592,13 @@ export function createApiApp(
   registerAdminRoutes(app, {
     eco,
     resolvePlayer,
+    // Ficha do piloto: hidrata do banco quem ainda não está na memória.
+    ensurePlayer: async (playerId) => {
+      if (eco.store.accounts.has(playerId)) return true;
+      if (!persist) return false;
+      const id = await persist.hydrateByPlayerId(eco.store, playerId);
+      return !!id;
+    },
     admin: createAdminService(eco, {
       db,
       store: options?.admin,

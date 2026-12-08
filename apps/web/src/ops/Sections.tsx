@@ -1348,7 +1348,13 @@ const ACCOUNT_FILTERS: [AccountFilter, string][] = [
   ["guest", "Convidado"],
 ];
 
-export function Players({ onMail }: { onMail: (p: { playerId: string; callsign: string }) => void }) {
+export function Players({
+  onOpen,
+  onMail,
+}: {
+  onOpen: (playerId: string) => void;
+  onMail: (p: { playerId: string; callsign: string }) => void;
+}) {
   const [q, setQ] = useState("");
   const [account, setAccount] = useState<AccountFilter>("all");
   const [sort, setSort] = useState<PlayerSortKey>("newest");
@@ -1392,7 +1398,7 @@ export function Players({ onMail }: { onMail: (p: { playerId: string; callsign: 
       <PageHead
         kicker="Suporte · jogadores"
         title="Jogadores"
-        sub="O indicativo de cada piloto aparece na lista. Filtre por conta ou ordene; a busca aceita uma letra ou parte do id."
+        sub="Clique num piloto para abrir a ficha completa. Filtre por conta ou ordene; a busca aceita uma letra ou parte do id."
       />
       <div className="ops-filters">
         <form
@@ -1465,7 +1471,20 @@ export function Players({ onMail }: { onMail: (p: { playerId: string; callsign: 
               </thead>
               <tbody>
                 {list.map((p) => (
-                  <tr key={p.playerId}>
+                  <tr
+                    key={p.playerId}
+                    className="ops-row-link"
+                    tabIndex={0}
+                    role="link"
+                    aria-label={`Abrir ficha de ${p.callsign}`}
+                    onClick={() => onOpen(p.playerId)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onOpen(p.playerId);
+                      }
+                    }}
+                  >
                     <td>
                       <span className="ops-cell-title">{p.callsign.toUpperCase()}</span>
                       <span className="ops-cell-id">{p.playerId}</span>
@@ -1478,13 +1497,21 @@ export function Players({ onMail }: { onMail: (p: { playerId: string; callsign: 
                       <button
                         type="button"
                         className="ops-link"
-                        onClick={() => {
+                        onClick={(e) => {
+                          e.stopPropagation();
                           void navigator.clipboard?.writeText(p.playerId).then(() => setCopied(p.playerId));
                         }}
                       >
                         {copied === p.playerId ? "Copiado ✓" : "Copiar id"}
                       </button>
-                      <button type="button" className="ops-link" onClick={() => onMail({ playerId: p.playerId, callsign: p.callsign })}>
+                      <button
+                        type="button"
+                        className="ops-link"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onMail({ playerId: p.playerId, callsign: p.callsign });
+                        }}
+                      >
                         Enviar carta
                       </button>
                     </td>

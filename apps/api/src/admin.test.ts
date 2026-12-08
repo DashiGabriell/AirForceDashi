@@ -96,6 +96,20 @@ describe("admin routes", () => {
     };
     expect(letter.players.some((p) => p.playerId === a.playerId)).toBe(true);
 
+    const dossier = (await (
+      await app.request(`/admin/players/${encodeURIComponent(a.playerId)}`, { headers: a.headers })
+    ).json()) as {
+      account: { playerId: string; callsign: string; isAdmin: boolean };
+      wallet: { credits: number };
+      transactions: unknown[];
+    };
+    expect(dossier.account.playerId).toBe(a.playerId);
+    expect(dossier.account.callsign).toBe("OPS");
+    expect(dossier.account.isAdmin).toBe(true);
+    expect(dossier.wallet).toBeTruthy();
+    expect(Array.isArray(dossier.transactions)).toBe(true);
+    expect((await app.request("/admin/players/p_missing", { headers: a.headers })).status).toBe(404);
+
     const mail = await app.request("/admin/mail", {
       method: "POST",
       headers: a.headers,

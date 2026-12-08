@@ -5,6 +5,7 @@
  */
 import type {
   AdminOverview,
+  AdminPlayerDetail,
   AdminPlayerRow,
   AdminState,
   AuditEntry,
@@ -13,7 +14,7 @@ import type {
 } from "@afd/economy";
 import { ApiError, loadApiToken } from "../api/economyClient";
 
-export type { AdminOverview, AdminPlayerRow, AdminState, AuditEntry, Row, ToggleEntity };
+export type { AdminOverview, AdminPlayerDetail, AdminPlayerRow, AdminState, AuditEntry, Row, ToggleEntity };
 
 const API_BASE = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? "/api" : "");
 
@@ -56,6 +57,7 @@ export const opsApi = {
     const qs = params.toString();
     return call<{ players: AdminPlayerRow[]; total: number }>(`/admin/players${qs ? `?${qs}` : ""}`);
   },
+  player: (playerId: string) => call<AdminPlayerDetail>(`/admin/players/${encodeURIComponent(playerId)}`),
   audit: (limit = 100) => call<{ entries: AuditEntry[] }>(`/admin/audit?limit=${limit}`),
   saveMission: (row: Row) => call<SavedResult>("/admin/missions", { method: "PUT", body: row }),
   saveSeason: (row: Row) => call<SavedResult>("/admin/seasons", { method: "PUT", body: row }),

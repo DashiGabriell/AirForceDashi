@@ -1,6 +1,7 @@
 ﻿import { useCallback, useEffect, useRef, useState } from "react";
 import { opsApi, opsErrorText, type AdminState } from "./api";
 import { Overview } from "./Overview";
+import { PlayerDetail } from "./PlayerDetail";
 import { ShopItems } from "./ShopItems";
 import { Skins } from "./Skins";
 import { Audit, Daily, Events, Mail, Missions, Players, Seasons, Shop, type Ctx } from "./Sections";
@@ -8,6 +9,7 @@ import { Icon } from "./ui";
 import { ApiError } from "../api/economyClient";
 
 type Page = "overview" | "missions" | "seasons" | "events" | "shop" | "items" | "skins" | "mail" | "daily" | "players" | "audit";
+type Route = { page: Page; playerId: string | null };
 
 const ICO: Record<Page, string> = {
   overview: "M3 13h4v8H3zm7-6h4v14h-4zm7-4h4v18h-4z",
@@ -47,10 +49,15 @@ const NAV: { group: string; items: [Page, string][] }[] = [
   { group: "Segurança", items: [["audit", "Auditoria"]] },
 ];
 
-/** Página atual no hash (#missions): F5 e voltar do navegador mantêm a tela. */
-function pageFromHash(): Page {
-  const h = window.location.hash.replace("#", "") as Page;
-  return h in ICO ? h : "overview";
+/** Página atual no hash (#missions, #players/<id>): F5 e voltar do navegador mantêm a tela. */
+function routeFromHash(): Route {
+  const h = window.location.hash.replace(/^#/, "");
+  if (h.startsWith("players/")) {
+    const playerId = decodeURIComponent(h.slice("players/".length)).trim();
+    if (playerId) return { page: "players", playerId };
+  }
+  const page = (h in ICO ? h : "overview") as Page;
+  return { page, playerId: null };
 }
 
 type Gate =
@@ -60,7 +67,8 @@ type Gate =
 
 export function OpsApp() {
   const [gate, setGate] = useState<Gate>({ kind: "loading" });
-  const [page, setPage] = useState<Page>(pageFromHash);
+  const [route, setRoute] = useState<Route>(routeFromHash);
+  const page = route.page;
   const [toast, setToast] = useState<{ text: string; bad: boolean; n: number } | null>(null);
   const [mailTo, setMailTo] = useState<{ playerId: string; callsign: string } | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
@@ -82,16 +90,17 @@ export function OpsApp() {
   }, [boot]);
 
   useEffect(() => {
-    const onHash = () => setPage(pageFromHash());
+    const onHash = () => setRoute(routeFromHash());
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
-  const go = (p: Page) => {
-    if (p !== page) window.location.hash = p;
-    setPage(p);
+  const go = (p: Page, playerId: string | null = null) => {
+    const hash = playerId && p === "players" ? `players/${encodeURIComponent(playerId)}` : p;
+    if (window.location.hash.replace(/^#/, "") !== hash) window.location.hash = hash;
+    setRoute({ page: p, playerId: p === "players" ? playerId : null });
     window.scrollTo({ top: 0 });
   };
 
@@ -201,7 +210,7 @@ export function OpsApp() {
         </div>
       </aside>
 
-      <main className="ops-main" key={page}>
+      <main className="ops-main" key={route.playerId ? `player:${route.playerId}` : page}>
         {page !== "overview" && page !== "players" && page !== "audit" ? (
           <p className="ops-note">
             Ao salvar, a mudança vale na hora para quem está neste servidor e em até 5 minutos para todos.
@@ -217,12 +226,24 @@ export function OpsApp() {
         {page === "mail" ? <Mail ctx={ctx} composeTo={mailTo} onComposed={() => setMailTo(null)} /> : null}
         {page === "daily" ? <Daily ctx={ctx} /> : null}
         {page === "players" ? (
-          <Players
-            onMail={(p) => {
-              setMailTo(p);
-              go("mail");
-            }}
-          />
+          route.playerId ? (
+            <PlayerDetail
+              playerId={route.playerId}
+              onBack={() => go("players")}
+              onMail={(p) => {
+                setMailTo(p);
+                go("mail");
+              }}
+            />
+          ) : (
+            <Players
+              onOpen={(playerId) => go("players", playerId)}
+              onMail={(p) => {
+                setMailTo(p);
+                go("mail");
+              }}
+            />
+          )
         ) : null}
         {page === "audit" ? <Audit /> : null}
       </main>

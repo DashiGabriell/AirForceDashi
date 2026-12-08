@@ -34,8 +34,8 @@ import {
   type MailReward,
 } from "./mail";
 import type { PassRewardDef } from "./monetization";
-import type { ItemRarity, MatchMode, OperationMetric } from "./schemas";
-import { EconomyError } from "./service";
+import type { ItemRarity, MatchMode, OperationMetric, WalletTransaction } from "./schemas";
+import { EconomyError, type EconomyService } from "./service";
 import { MAX_DISCOUNT, MIN_DISCOUNT, ROTATION_SLOTS, rotationItems, sanitizeShopOffers } from "./shop";
 import {
   SKIN_AIRCRAFT_MAX,
@@ -130,6 +130,81 @@ export interface AdminPlayerRow {
   credits: number;
   dashiCoins: number;
   level: number;
+}
+
+/** Quantas movimentações de carteira a ficha do piloto devolve (mais recentes). */
+export const PLAYER_DETAIL_TX_CAP = 100;
+
+/**
+ * Ficha completa do piloto no painel (tudo que dá para ver sem token/senha).
+ * Montada a partir do snapshot do jogo + e-mail + extrato + correio completo.
+ */
+export interface AdminPlayerDetail {
+  account: {
+    playerId: string;
+    callsign: string;
+    avatarId: number;
+    createdAt: string;
+    registered: boolean;
+    email: string | null;
+    isAdmin: boolean;
+  };
+  wallet: ReturnType<EconomyService["getSnapshot"]>["wallet"];
+  progression: ReturnType<EconomyService["getSnapshot"]>["progression"];
+  aircraft: ReturnType<EconomyService["getSnapshot"]>["aircraft"];
+  inventory: ReturnType<EconomyService["getSnapshot"]>["inventory"];
+  mastery: ReturnType<EconomyService["getMastery"]>;
+  medals: ReturnType<EconomyService["getSnapshot"]>["medals"];
+  operations: ReturnType<EconomyService["getSnapshot"]>["operations"];
+  season: ReturnType<EconomyService["getSnapshot"]>["season"];
+  mail: ReturnType<EconomyService["listMail"]>;
+  unlocks: ReturnType<EconomyService["getSnapshot"]>["unlocks"];
+  daily: ReturnType<EconomyService["getSnapshot"]>["daily"];
+  challenges: ReturnType<EconomyService["getSnapshot"]>["challenges"];
+  settings: ReturnType<EconomyService["getSnapshot"]>["settings"];
+  transactions: WalletTransaction[];
+}
+
+/** Monta a ficha do piloto já carregado na memória do EconomyService. */
+export function buildAdminPlayerDetail(
+  eco: EconomyService,
+  playerId: string,
+  opts: { isAdmin?: boolean; txLimit?: number } = {},
+): AdminPlayerDetail {
+  const account = eco.store.accounts.get(playerId);
+  if (!account) throw new EconomyError("not_found", 404);
+  const snap = eco.getSnapshot(playerId);
+  const limit = Math.max(1, Math.min(PLAYER_DETAIL_TX_CAP, Math.floor(opts.txLimit ?? PLAYER_DETAIL_TX_CAP)));
+  const transactions = eco.store.txs
+    .filter((t) => t.playerId === playerId)
+    .slice()
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+    .slice(0, limit);
+  return {
+    account: {
+      playerId,
+      callsign: account.callsign,
+      avatarId: account.avatarId ?? 0,
+      createdAt: account.createdAt,
+      registered: !!account.email,
+      email: account.email ?? null,
+      isAdmin: opts.isAdmin === true,
+    },
+    wallet: snap.wallet,
+    progression: snap.progression,
+    aircraft: snap.aircraft,
+    inventory: snap.inventory,
+    mastery: eco.getMastery(playerId),
+    medals: snap.medals,
+    operations: snap.operations,
+    season: snap.season,
+    mail: eco.listMail(playerId),
+    unlocks: snap.unlocks,
+    daily: snap.daily,
+    challenges: snap.challenges,
+    settings: snap.settings,
+    transactions,
+  };
 }
 
 /** Conta no filtro da lista de pilotos. */
@@ -1133,6 +1208,14 @@ export class AdminService {
     query: string | { q?: string; account?: string | undefined; sort?: string | undefined } = "",
   ): Promise<{ players: AdminPlayerRow[]; total: number }> {
     return this.store.findPlayers(normalizePlayerQuery(query));
+  }
+
+  /** Ficha completa: o jogador precisa já estar na memória do EconomyService. */
+  async playerDetail(eco: EconomyService, playerId: string): Promise<AdminPlayerDetail> {
+    const id = String(playerId ?? "").trim();
+    if (!id) throw new EconomyError("not_found", 404);
+    if (!eco.store.accounts.has(id)) throw new EconomyError("not_found", 404);
+    return buildAdminPlayerDetail(eco, id, { isAdmin: await this.store.isAdmin(id) });
   }
 
   async audit(limit = 50): Promise<AuditEntry[]> {

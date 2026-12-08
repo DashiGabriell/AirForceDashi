@@ -64,9 +64,15 @@ export function registerAdminRoutes(
     eco: EconomyService;
     admin: AdminService;
     resolvePlayer: (authHeader: string | undefined) => Promise<string>;
+    /**
+     * Garante que o piloto está na memória (hidrata do banco se preciso).
+     * Devolve false se o id não existe.
+     */
+    ensurePlayer?: (playerId: string) => Promise<boolean>;
   },
 ): void {
   const { eco, admin } = deps;
+  const ensurePlayer = deps.ensurePlayer ?? (async (playerId: string) => eco.store.accounts.has(playerId));
 
   async function actor(c: Context): Promise<AdminActor> {
     const playerId = await deps.resolvePlayer(c.req.header("Authorization"));
@@ -128,6 +134,16 @@ export function registerAdminRoutes(
         account: c.req.query("account"),
         sort: c.req.query("sort"),
       });
+    }),
+  );
+
+  app.get(
+    "/admin/players/:playerId",
+    handle(async (c) => {
+      await actor(c);
+      const playerId = String(c.req.param("playerId") ?? "").trim();
+      if (!playerId || !(await ensurePlayer(playerId))) throw new EconomyError("not_found", 404);
+      return admin.playerDetail(eco, playerId);
     }),
   );
 

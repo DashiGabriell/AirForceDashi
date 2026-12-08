@@ -348,4 +348,27 @@ describe("AdminService", () => {
     ]);
     expect((await admin.players({ sort: "level" })).players[0]!.callsign).toBe("ALFA");
   });
+
+  it("builds the full pilot dossier for the ops panel", async () => {
+    const { eco, admin, actor } = setup();
+    const p = eco.authGuest("BRAVO");
+    eco.store.setCredentials(p.playerId, "bravo@example.com", "hash");
+    eco.store.appendTx(p.playerId, 50, "test_bonus", "tx1");
+
+    const detail = await admin.playerDetail(eco, p.playerId);
+    expect(detail.account.callsign).toBe("BRAVO");
+    expect(detail.account.email).toBe("bravo@example.com");
+    expect(detail.account.registered).toBe(true);
+    expect(detail.account.isAdmin).toBe(false);
+    expect(detail.wallet.credits).toBeGreaterThanOrEqual(50);
+    expect(detail.transactions.some((t) => t.refId === "tx1")).toBe(true);
+    expect(detail.progression.level).toBeGreaterThanOrEqual(1);
+    expect(detail.aircraft.length).toBeGreaterThan(0);
+    expect(detail.challenges.challenges.length).toBeGreaterThan(0);
+
+    const self = await admin.playerDetail(eco, actor.playerId);
+    expect(self.account.isAdmin).toBe(true);
+
+    await expect(admin.playerDetail(eco, "p_missing")).rejects.toThrow("not_found");
+  });
 });
