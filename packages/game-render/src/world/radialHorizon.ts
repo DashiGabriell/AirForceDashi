@@ -76,7 +76,7 @@ if (hFogOut > 0.97 + hNoise * 0.03) discard;
 /** Extra near-field detail for terrain (procedural splat + micro-relief). */
 export function applyTerrainDetail(mat: MeshLambertMaterial, haze: Color): void {
   // bump key so WebGL rebakes after the peak-black terrace fix
-  mat.customProgramCacheKey = () => "afd-terrain-detail-v2-peaks";
+  mat.customProgramCacheKey = () => "afd-terrain-detail-v3-beach";
   mat.onBeforeCompile = (shader) => {
     const u = shader.uniforms as unknown as HorizonUniforms &
       typeof shader.uniforms & {
@@ -155,9 +155,17 @@ vec3 sand = vec3(0.55, 0.52, 0.40);
 vec3 splat = mix(grass, dirt, smoothstep(0.35, 0.7, macro + grit * 0.25));
 splat = mix(splat, rock, smoothstep(0.35, 0.75, slope + micro * 0.2));
 splat = mix(splat, paleRock, smoothstep(700.0, 1300.0, elev) * (0.45 + slope * 0.4));
-splat = mix(splat, sand, step(elev, 6.0) * (1.0 - slope));
 float detail = mix(0.9, 1.1, micro) * mix(0.95, 1.05, grit);
 diffuseColor.rgb = mix(diffuseColor.rgb, splat, 0.42) * detail;
+// Beach: pale dry sand above the waterline, darker wet sand at the edge.
+// Ragged top (noise), and steep shore stays rock instead of sand.
+float beachTop = 7.5 + (macro - 0.5) * 6.0 + (micro - 0.5) * 2.0;
+float beach = (1.0 - smoothstep(beachTop - 2.5, beachTop, elev)) * (1.0 - smoothstep(0.28, 0.55, slope));
+beach *= smoothstep(0.4, 1.0, elev); // the seabed (0 m) stays under the ocean colour
+vec3 drySand = vec3(0.86, 0.79, 0.60) * mix(0.93, 1.05, grit);
+vec3 wetSand = vec3(0.56, 0.50, 0.38);
+vec3 beachCol = mix(wetSand, drySand, smoothstep(1.0, 2.6, elev + (grit - 0.5)));
+diffuseColor.rgb = mix(diffuseColor.rgb, beachCol, beach * 0.9);
 // Soft banding only — never scale albedo by absolute altitude (peaks ~1600m went black).
 float terrace = fract(elev * 0.045) * 0.07;
 diffuseColor.rgb *= 1.0 - terrace;

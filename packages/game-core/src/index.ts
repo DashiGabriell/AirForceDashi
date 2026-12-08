@@ -387,6 +387,15 @@ export {
   type PlaceOfInterest,
 } from "./world/places";
 export { PACIFIC_MAP } from "./world/pacificMap";
+export {
+  buildCoastField,
+  decodeCoast,
+  encodeCoast,
+  COAST_PER_M,
+  COAST_RES,
+  COAST_ZERO,
+  type CoastField,
+} from "./world/coastField";
 export { terrainMapById } from "./world/terrainMaps";
 export type {
   MapAirbase,

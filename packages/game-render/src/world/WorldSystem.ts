@@ -5,6 +5,7 @@ import {
   DayClock,
   PACIFIC_MAP,
   approachCorridorChunks,
+  buildCoastField,
   buildPlaces,
   nearestPlace,
   sampleHeight,
@@ -13,6 +14,7 @@ import {
   type MapDefinition,
   type PlaceOfInterest,
   type StreamMotion,
+  type CoastField,
 } from "@afd/game-core";
 import { Scene } from "three";
 import { AirbaseComplex } from "./AirbaseComplex";
@@ -46,6 +48,17 @@ export interface WorldFrameInfo {
   radarContacts: RadarContact[];
 }
 
+/** Shoreline field per map, baked once per page (the heightfield never changes). */
+const coastCache = new Map<string, CoastField>();
+function coastFor(map: MapDefinition): CoastField {
+  let field = coastCache.get(map.id);
+  if (!field) {
+    field = buildCoastField(map);
+    coastCache.set(map.id, field);
+  }
+  return field;
+}
+
 /** A world on a baked heightfield map (Pacific today). Terrain queries go to `map`. */
 export class WorldSystem {
   readonly map: MapDefinition;
@@ -77,7 +90,7 @@ export class WorldSystem {
     this.buildings.bindSky(this.sky.haze);
     this.cityHlod.bindSky(this.sky.haze);
     this.vegetation.bindSky(this.sky.haze);
-    this.water = new WaterSurface(this.sky.haze);
+    this.water = new WaterSurface(this.sky.haze, { coast: coastFor(map) });
     this.horizon = new HorizonSilhouette(this.sky.haze, map);
 
     this.tower.group.position.set(
