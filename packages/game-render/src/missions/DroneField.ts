@@ -5,12 +5,23 @@ import {
   Mesh,
   MeshBasicMaterial,
   Color,
+  Sprite,
+  SpriteMaterial,
 } from "three";
+
+/** Tamanho do marcador na tela (fração da altura, sem perspectiva). */
+const BLIP_SCALE = 0.009;
 
 export class DroneField {
   readonly group = new Group();
   private nodes = new Map<number, Group>();
   private mat = new MeshBasicMaterial({ color: new Color(0x1a1c20) });
+  /** Ponto vermelho de tamanho fixo: drone de 3–5 m some a 1 km sem ele. */
+  private blipMat = new SpriteMaterial({
+    color: new Color(0xff3b30),
+    sizeAttenuation: false,
+    depthWrite: false,
+  });
 
   sync(drones: DroneState[]): void {
     const live = new Set<number>();
@@ -56,6 +67,9 @@ export class DroneField {
       box(2.8, 0.06, 0.8, 0, 0, 0);
       box(0.06, 0.8, 0.8, 0, 0.3, 0.5);
     }
+    const blip = new Sprite(this.blipMat);
+    blip.scale.set(BLIP_SCALE, BLIP_SCALE, 1);
+    g.add(blip);
     return g;
   }
 
@@ -67,5 +81,6 @@ export class DroneField {
     }
     this.nodes.clear();
     this.mat.dispose();
+    this.blipMat.dispose();
   }
 }

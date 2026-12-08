@@ -80,11 +80,11 @@ describe("EconomyService events", () => {
 
   it("tracks event missions, pays each once and mails the final prize", () => {
     const { eco, playerId } = setup([drone()]);
-    eco.grantMatchReward(playerId, { matchId: "1", mode: "antidrone", won: true, kills: 12 });
+    eco.grantMatchReward(playerId, { matchId: "1", mode: "antidrone", level: 30, won: true, kills: 12 });
     eco.grantMatchReward(playerId, { matchId: "2", mode: "checkpoint", won: true, timeLeftSec: 5 });
     let ev = eco.listEvents(playerId).live[0]!;
     expect(ev.missions.map((m) => m.progress)).toEqual([12, 1]); // checkpoint não conta
-    eco.grantMatchReward(playerId, { matchId: "3", mode: "antidrone", won: true, kills: 10 });
+    eco.grantMatchReward(playerId, { matchId: "3", mode: "antidrone", level: 30, won: true, kills: 10 });
     ev = eco.listEvents(playerId).live[0]!;
     expect(ev.missions.every((m) => m.claimable)).toBe(true);
 

@@ -1,6 +1,7 @@
 import {
   Aircraft,
   AntiDroneCourse,
+  droneFiresSeeker,
   AttackCourse,
   Cam,
   CheckpointCourse,
@@ -111,6 +112,7 @@ import { GUN_MOUNTS, attachFlightJet, type GunMount } from "./jet/JetModel";
 import { bakeJetPlanform, type JetPlanform } from "./jet/JetShadow";
 import { DestructibleField } from "./missions/DestructibleField";
 import { DroneField } from "./missions/DroneField";
+import { DefenseZone } from "./missions/DefenseZone";
 import { RingField } from "./missions/RingField";
 import { TargetField } from "./missions/TargetField";
 import { AbRibbonTrail } from "./trails/AbRibbonTrail";
@@ -654,6 +656,8 @@ export async function createFlightScene(
   scene.add(rings.group);
   const drones = new DroneField();
   scene.add(drones.group);
+  /** Anti-Drone: the defended point (built once the course starts). */
+  let defenseZone: DefenseZone | null = null;
   const practiceField = new TargetField();
   scene.add(practiceField.group);
   const destructibles = new DestructibleField();
@@ -920,7 +924,10 @@ export async function createFlightScene(
       session.missionLevel,
       { x: spawnX, y: spawnY, z: spawnZ },
       heading,
+      { groundY: Math.max(groundY, WATER_LEVEL), floor: world.sampleFloor },
     );
+    defenseZone = new DefenseZone(antidrone.state.base);
+    scene.add(defenseZone.group);
   }
   if (attack) {
     attack.start(
@@ -1772,7 +1779,7 @@ export async function createFlightScene(
       !missionOver
     ) {
       for (const d of antidrone.state.drones) {
-        if (!d.alive || droneSeekersFired.has(d.id)) {
+        if (!d.alive || !droneFiresSeeker(d.kind) || droneSeekersFired.has(d.id)) {
           dronePaintAcc.delete(d.id);
           continue;
         }
@@ -1856,7 +1863,8 @@ export async function createFlightScene(
     const impacts = missiles.tick(dt, world.sampleFloor, guideCtx);
     for (const m of impacts) {
       detonate(m.x, m.y, m.z);
-      antidrone?.tryBlast(m.x, m.y, m.z, m.blastRadius);
+      // Drone seekers never hurt drones (the launcher sits on the spawn point).
+      if (!m.hostile) antidrone?.tryBlast(m.x, m.y, m.z, m.blastRadius);
       if (practice) {
         const hits = practice.tryBlast(
           m.x,
@@ -1899,7 +1907,16 @@ export async function createFlightScene(
         }
       }
 
-      antidrone?.tryHitSegment(m.px, m.py, m.pz, m.x, m.y, m.z, m.hitRadius);
+      // Drone seekers never hit drones: they launch from inside the drone.
+      if (
+        !m.hostile &&
+        antidrone?.tryHitSegment(m.px, m.py, m.pz, m.x, m.y, m.z, m.hitRadius)
+      ) {
+        m.active = false;
+        detonate(m.x, m.y, m.z);
+        debris.burst(m.x, m.y, m.z, 12);
+        continue;
+      }
 
       if (practice) {
         const hit = practice.tryHitSegment(
@@ -2031,6 +2048,7 @@ export async function createFlightScene(
     if (antidrone?.state.active) {
       antidrone.tick(dt);
       drones.sync(antidrone.state.drones);
+      defenseZone?.update(dt, antidrone.state.threatDist);
       if (antidrone.state.kills > prevAdKills) {
         frameSfx.push("checkpoint_ok");
       }
@@ -2388,6 +2406,7 @@ export async function createFlightScene(
     flareFx.dispose();
     rings.dispose();
     drones.dispose();
+    defenseZone?.dispose();
     practiceField.dispose();
     destructibles.dispose();
     flakFx.dispose();

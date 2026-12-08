@@ -1,4 +1,6 @@
 import {
+  AD_LEVEL_COUNT,
+  antidroneBounds,
   CP_LEVEL_COUNT,
   checkpointBoardKey,
   checkpointBounds,
@@ -131,6 +133,49 @@ export interface CheckpointRunCheck {
   /** Time left the server accepts; null pays no time bonus and ranks nothing. */
   timeLeftSec: number | null;
   rejected: CheckpointRejection | null;
+}
+
+/** Why an Anti-Drone result stays off the ranking. */
+export type AntidroneRejection =
+  /** Sem nível válido: os abates ficam presos ao teto do nível 1. */
+  | "unknown_level"
+  /** Vitória com menos abates do que o nível permite vencer. */
+  | "implausible_win";
+
+export interface AntidroneRunCheck {
+  level: number | null;
+  /** Abates aceitos: nunca mais que os drones do nível. */
+  kills: number;
+  /** Pontos do ranking (só vitória plausível); null não ranqueia. */
+  score: number | null;
+  rejected: AntidroneRejection | null;
+}
+
+/** Ranking único do Anti-Drone: o nível vencido pesa mais que os abates. */
+export function antidroneScore(level: number, kills: number): number {
+  return level * 1000 + kills * 10;
+}
+
+/**
+ * Confere uma partida de Anti-Drone contra o nível: o cliente não pode somar
+ * mais abates do que drones existem, e vitória exige abater quase todos (cada
+ * drone vivo chega à base, e o limite de vazamentos falha a missão).
+ */
+export function checkAntidroneRun(input: {
+  won: boolean;
+  kills?: number;
+  level?: number;
+}): AntidroneRunCheck {
+  const lv = input.level;
+  const level =
+    lv != null && Number.isInteger(lv) && lv >= 1 && lv <= AD_LEVEL_COUNT ? lv : null;
+  const b = antidroneBounds(level ?? 1);
+  const raw = Math.floor(Number(input.kills ?? 0));
+  const kills = Number.isFinite(raw) ? Math.max(0, Math.min(b.total, raw)) : 0;
+  if (level == null) return { level, kills, score: null, rejected: "unknown_level" };
+  if (!input.won) return { level, kills, score: null, rejected: null };
+  if (kills < b.minWinKills) return { level, kills, score: null, rejected: "implausible_win" };
+  return { level, kills, score: antidroneScore(level, kills), rejected: null };
 }
 
 /**
@@ -282,7 +327,7 @@ export interface GrantMatchResult {
   /** The result entered (or kept) a ranking. */
   ranked?: boolean;
   /** Why a CheckPoint result was left out of the ranking, if it was. */
-  rankRejected?: CheckpointRejection;
+  rankRejected?: CheckpointRejection | AntidroneRejection;
   /** Níveis liberados segundo o servidor. */
   unlocks?: { checkpoint: number };
   /** Bônus da primeira vitória do dia, quando esta partida o levou. */
@@ -636,6 +681,10 @@ export class EconomyService {
     }
 
     let cp = input.mode === "checkpoint" ? checkCheckpointRun(input) : null;
+    // Anti-Drone: abates limitados ao nível antes de chegar a desafios,
+    // operações, medalhas e ranking.
+    const ad = input.mode === "antidrone" ? checkAntidroneRun(input) : null;
+    if (ad) input = { ...input, kills: ad.kills };
     // Níveis procedurais só contam se o servidor viu o jogador liberá-los:
     // o progresso do navegador não vale (um cliente adulterado mandaria
     // uma corrida plausível de um nível que nunca abriu).
@@ -703,6 +752,11 @@ export class EconomyService {
           input.matchId,
         );
       }
+    } else if (ad) {
+      // Pontos do servidor, nunca os do cliente; só vitória plausível.
+      if (ad.score != null) {
+        ranked = this.submitSoloScore(playerId, input.mode, input.mode, ad.score, input.matchId);
+      }
     } else if (input.mode !== "tvt" && (input.score != null || input.won)) {
       ranked = this.submitSoloScore(
         playerId,
@@ -743,6 +797,7 @@ export class EconomyService {
       ranked,
       /** Why a CheckPoint result was left out of the ranking, if it was. */
       ...(cp?.rejected ? { rankRejected: cp.rejected } : {}),
+      ...(ad?.rejected ? { rankRejected: ad.rejected } : {}),
       /** Níveis liberados segundo o servidor (o cliente logado segue este valor). */
       unlocks: { checkpoint: this.checkpointUnlocked(playerId) },
       ...(firstWin ? { firstWin } : {}),
@@ -1924,9 +1979,6 @@ export class EconomyService {
   }
 
   private defaultScore(input: GrantMatchInput): number {
-    if (input.mode === "antidrone") {
-      return (input.kills ?? 0) * 100 + (input.won ? 500 : 0);
-    }
     if (input.mode === "attack") {
       return (input.kills ?? 0) * 200 + (input.won ? 800 : 0) + Math.floor((input.timeLeftSec ?? 0) * 5);
     }

@@ -1677,6 +1677,12 @@ input[type="range"]::-moz-range-thumb {
   stroke-width: 1;
 }
 
+.fhud__radar-base {
+  fill: rgba(255, 176, 32, 0.25);
+  stroke: #ffb020;
+  stroke-width: 1.5;
+}
+
 .fhud__radar-sound {
   font-size: 10px;
   letter-spacing: 0.06em;

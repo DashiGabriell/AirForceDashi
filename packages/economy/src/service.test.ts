@@ -391,7 +391,7 @@ describe("EconomyService", () => {
     const eco = new EconomyService();
     const g = eco.authGuest();
     eco.setActiveChallenge(g.playerId, "gripen");
-    const r1 = eco.grantMatchReward(g.playerId, { matchId: "k1", mode: "antidrone", won: true, kills: 25 });
+    const r1 = eco.grantMatchReward(g.playerId, { matchId: "k1", mode: "antidrone", level: 30, won: true, kills: 25 });
     expect(r1.challenge).toMatchObject({ aircraftId: "gripen", before: 0, after: 10, target: 20 });
     const r2 = eco.grantMatchReward(g.playerId, { matchId: "k2", mode: "attack", won: true, kills: 9 });
     expect(r2.challenge).toBeUndefined();
@@ -797,7 +797,8 @@ describe("EconomyService", () => {
       const eco = new EconomyService();
       const ids = Array.from({ length: 5 }, (_, i) => registered(eco, `P${i}`).playerId);
       ids.forEach((id, i) =>
-        eco.grantMatchReward(id, { matchId: `ad-${i}`, mode: "antidrone", won: true, score: 100 * (i + 1) }),
+        // Nível 1 vence com 3 abates; o nível vencido ordena o ranking.
+        eco.grantMatchReward(id, { matchId: `ad-${i}`, mode: "antidrone", level: i + 1, won: true, kills: 30 }),
       );
       const v = eco.leaderboardView("antidrone", "all", ids[0]!, 2);
       expect(v.entries).toHaveLength(2);

@@ -485,7 +485,13 @@ export async function grantMatchReward(
   /** The result entered (or kept) a ranking. */
   ranked?: boolean;
   /** Why the server left a CheckPoint result out of the ranking. */
-  rankRejected?: "unknown_course" | "invalid_time" | "implausible_time" | "locked_level";
+  rankRejected?:
+    | "unknown_course"
+    | "invalid_time"
+    | "implausible_time"
+    | "locked_level"
+    | "unknown_level"
+    | "implausible_win";
   /** Níveis liberados segundo o servidor. */
   unlocks?: { checkpoint: number };
   /** Evento(s) que multiplicaram esta partida. */

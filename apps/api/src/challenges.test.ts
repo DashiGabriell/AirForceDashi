@@ -49,7 +49,7 @@ describe("aircraft challenge routes", () => {
     const grant = await app.request("/rewards/grant", {
       method: "POST",
       headers,
-      body: JSON.stringify({ matchId: "c-1", mode: "antidrone", won: true, kills: 7 }),
+      body: JSON.stringify({ matchId: "c-1", mode: "antidrone", level: 10, won: true, kills: 7 }),
     });
     const r = (await grant.json()) as { challenge?: { aircraftId: string; after: number } };
     expect(r.challenge).toMatchObject({ aircraftId: "gripen", after: 7 });

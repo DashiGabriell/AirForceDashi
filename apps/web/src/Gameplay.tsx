@@ -432,6 +432,7 @@ export function Gameplay({
           void settleReward(rewardDto, {
             mode: "antidrone",
             won,
+            level: frame.antidrone.level,
             kills: frame.antidrone.kills,
             unlockAd: frame.antidrone.level + 1,
           });

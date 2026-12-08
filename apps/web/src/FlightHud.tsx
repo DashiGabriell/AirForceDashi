@@ -132,6 +132,8 @@ const CAM_LABEL: Record<Cam, string> = {
 
 const RADAR_RANGE_CP = 900;
 const RADAR_RANGE_FREE = 3200;
+/** Anti-Drone: as ondas nascem a até ~3,8 km da base. */
+const RADAR_RANGE_AD = 4000;
 const RADAR_R = 78;
 
 function clamp(v: number, a: number, b: number): number {
@@ -412,20 +414,45 @@ function AntidroneStrip({ ad }: { ad: AntiDroneState }) {
   return (
     <div className="fhud__strip">
       <div className="fhud__strip-meta">
-        ONDA {ad.level}
+        NÍVEL {ad.level} · ONDA {Math.max(1, ad.wave)}/{Math.max(1, ad.waves)}
       </div>
       <div className="fhud__strip-primary">
         <div className="fhud__strip-title">ANTI-DRONE</div>
         <div className="fhud__score">
-          <span className="fhud__score-label">PONTOS</span>
+          <span className="fhud__score-label">ABATIDOS</span>
           <span className="fhud__score-value">
-            {ad.kills.toLocaleString("pt-BR")}
+            {ad.kills}/{ad.total}
           </span>
         </div>
         <StripBar done={ad.kills} total={ad.total} />
       </div>
     </div>
   );
+}
+
+/** Drones no radar: o mais perto da base é o principal (rumo no rodapé). */
+function antidroneRadarTargets(ad: AntiDroneState): RadarTarget[] {
+  let urgent = -1;
+  let best = Infinity;
+  ad.drones.forEach((d, i) => {
+    if (!d.alive) return;
+    const left = Math.hypot(d.x - ad.base.x, d.z - ad.base.z);
+    if (left < best) {
+      best = left;
+      urgent = i;
+    }
+  });
+  const out: RadarTarget[] = [];
+  ad.drones.forEach((d, i) => {
+    if (!d.alive) return;
+    out.push(i === urgent ? { x: d.x, y: d.y, z: d.z, primary: true } : { x: d.x, y: d.y, z: d.z, minor: true });
+  });
+  return out;
+}
+
+/** Distância em m ou km, curta para o HUD. */
+function fmtDist(m: number): string {
+  return m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`;
 }
 
 function AntidroneStack({
@@ -435,27 +462,27 @@ function AntidroneStack({
   ad: AntiDroneState;
   missilesReady: number;
 }) {
-  const streak = Math.max(0, ad.kills - ad.leaks);
+  const spent = ad.leaks + ad.hits;
+  const threat = ad.threatDist;
   return (
     <div className="fhud__ad-stack">
-      <div className="fhud__ad-stat">
-        <span>SEQUÊNCIA</span>
-        <strong>{streak}</strong>
+      <div className={`fhud__ad-stat${threat !== null && threat < 900 ? " is-hot" : ""}`}>
+        <span>AMEAÇA À BASE</span>
+        <strong>{threat === null ? "—" : fmtDist(threat)}</strong>
       </div>
       <div
         className={`fhud__ad-stat${
-          ad.maxLeaks > 0 && ad.leaks >= ad.maxLeaks - 1 ? " is-hot" : ""
+          ad.maxLeaks > 0 && spent >= ad.maxLeaks - 1 ? " is-hot" : ""
         }`}
       >
-        <span>ESCAPARAM</span>
+        <span>{ad.hits > 0 ? "VAZAMENTOS + ACERTOS" : "VAZAMENTOS"}</span>
         <strong>
-          {ad.leaks}
-          {ad.maxLeaks > 0 ? `/${ad.maxLeaks}` : ""}
+          {spent}/{ad.maxLeaks}
         </strong>
       </div>
       {missilesReady <= 0 ? (
         <div className="fhud__ad-stat is-hot">
-          <span>SEM MÍSSEIS</span>
+          <span>SEM MÍSSEIS · USE O CANHÃO</span>
         </div>
       ) : null}
     </div>
@@ -518,6 +545,8 @@ interface RadarTarget {
   z: number;
   primary?: boolean;
   side?: "ally" | "enemy";
+  /** Contato secundário: ponto pequeno (enxame de drones). */
+  minor?: boolean;
 }
 
 function polyToRadarPoints(
@@ -543,6 +572,7 @@ function MissionRadar({
   range,
   soundOn,
   navWaypoint = null,
+  base = null,
   showTerrain = false,
   coast = RADAR_COAST,
   install = RADAR_INSTALL,
@@ -552,6 +582,8 @@ function MissionRadar({
   range: number;
   soundOn: boolean;
   navWaypoint?: { x: number; z: number } | null;
+  /** Anti-Drone: ponto defendido (quadrado âmbar). */
+  base?: { x: number; z: number } | null;
   /** Soft white coast + installation linework (free flight). */
   showTerrain?: boolean;
   coast?: RadarPoly[];
@@ -652,6 +684,21 @@ function MissionRadar({
               />
             </g>
           ) : null}
+          {base
+            ? (() => {
+                const b = radarBlip(jet, base.x, jet.y, base.z, range);
+                return (
+                  <rect
+                    x={RADAR_R + b.x - 4}
+                    y={RADAR_R + b.y - 4}
+                    width={8}
+                    height={8}
+                    transform={`rotate(45 ${RADAR_R + b.x} ${RADAR_R + b.y})`}
+                    className="fhud__radar-base"
+                  />
+                );
+              })()
+            : null}
           <circle cx={RADAR_R} cy={RADAR_R} r={3} className="fhud__radar-own" />
           {targets.map((t, i) => {
             const b = radarBlip(jet, t.x, t.y, t.z, range);
@@ -663,6 +710,8 @@ function MissionRadar({
                   <RadarJet cx={cx} cy={cy} side={t.side} dAlt={t.y - jet.y} />
                 ) : showTerrain ? (
                   <circle cx={cx} cy={cy} r={2.2} className="fhud__radar-traffic" />
+                ) : t.minor ? (
+                  <circle cx={cx} cy={cy} r={2.6} className="fhud__radar-blip" />
                 ) : (
                   <>
                     <circle cx={cx} cy={cy} r={8} className="fhud__radar-blip-glow" />
@@ -1716,6 +1765,15 @@ export function FlightHud({
             .map((t) => ({ x: t.x, y: t.y, z: t.z, primary: true }))}
           range={RADAR_RANGE_CP}
           soundOn={soundOn}
+        />
+      ) : null}
+      {jet && adLive && antidrone ? (
+        <MissionRadar
+          jet={jet}
+          targets={antidroneRadarTargets(antidrone)}
+          range={RADAR_RANGE_AD}
+          soundOn={soundOn}
+          base={antidrone.base}
         />
       ) : null}
       {jet && !missionMode ? (

@@ -131,7 +131,7 @@ describe("EconomyService + LiveOps", () => {
     expect(by("ad_kills").progress).toBe(0); // checkpoint kills don't count
     expect(by("jets").progress).toBe(1); // same jet twice
 
-    eco.grantMatchReward(g.playerId, { matchId: "c", mode: "antidrone", won: false, kills: 15, aircraftId: "f15" });
+    eco.grantMatchReward(g.playerId, { matchId: "c", mode: "antidrone", level: 30, won: false, kills: 15, aircraftId: "f15" });
     ops = eco.listOperations(g.playerId);
     expect(by("ad_kills").complete).toBe(true);
     expect(by("jets").complete).toBe(true);

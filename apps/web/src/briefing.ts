@@ -1,4 +1,5 @@
 import {
+  DroneKind,
   MapId,
   antidroneDef,
   attackDef,
@@ -147,17 +148,27 @@ export function briefFor(opts: {
         title: "Anti-Drone",
         codename: def.name,
         image: "/ui/brief/antidrone.png",
-        objective: "Derrube os drones antes que passem pela linha de defesa.",
+        objective: "Defenda a base: derrube os drones antes que mergulhem nela.",
         rules: [
-          { icon: "drone", text: `${plural(def.total, "drone chega", "drones chegam")} em ondas — o Lancet mergulha rápido.` },
+          {
+            icon: "drone",
+            text: `${plural(def.total, "drone chega", "drones chegam")} em ${plural(def.waves.length, "onda", "ondas")}. A base é o feixe vermelho atrás de você.`,
+          },
           {
             icon: "warn",
             text:
               def.maxLeaks <= 1
-                ? "Nenhum drone pode passar: um vazamento falha a missão."
-                : `Se ${def.maxLeaks} drones passarem, a missão falha.`,
+                ? "Nenhum drone pode chegar à base: um vazamento falha a missão."
+                : `Se ${def.maxLeaks} drones chegarem à base, a missão falha.`,
           },
-          { icon: "star", text: "Rápido e sem vazamentos = recompensa maior." },
+          ...(def.waves.some((w) => w.kind !== DroneKind.GERAN)
+            ? [
+                {
+                  icon: "warn" as const,
+                  text: "Orlan e Lancet travam e disparam: solte flares (X). Cada acerto conta como vazamento.",
+                },
+              ]
+            : []),
         ],
         keys: [K.fire, K.cycle, K.boost, K.flares],
       };

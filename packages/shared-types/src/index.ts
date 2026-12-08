@@ -116,6 +116,16 @@ export {
 } from "./checkpoint";
 
 export {
+  AD_LEVEL_COUNT,
+  DroneKind,
+  antidroneBounds,
+  antidroneDef,
+  type AntiDroneDef,
+  type DroneKindId,
+  type WaveDef,
+} from "./antidrone";
+
+export {
   previewReward,
   type MissionRewardDto,
 } from "./reward";

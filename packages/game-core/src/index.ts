@@ -79,7 +79,14 @@ export {
   antidroneDef,
   type AntiDroneDef,
 } from "./missions/antidroneLevels";
-export { AntiDroneCourse, type AntiDroneState, type DroneState } from "./missions/AntiDroneCourse";
+export {
+  AD_LEAK_RADIUS,
+  AntiDroneCourse,
+  droneFiresSeeker,
+  type AntiDroneStartOpts,
+  type AntiDroneState,
+  type DroneState,
+} from "./missions/AntiDroneCourse";
 export {
   AT_LEVEL_COUNT,
   attackDef,
