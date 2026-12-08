@@ -13,6 +13,7 @@ const PLACE_LABEL_PT: Record<string, string> = {
   "Control Tower": "Torre de Controle",
   "Crater Peak": "Pico da Cratera",
   "North Radar": "Radar Norte",
+  Lighthouse: "Farol",
   "West Chain": "Arquipélago Oeste",
   "SE Ridge": "Serra Sudeste",
   "NE Village": "Vila Nordeste",

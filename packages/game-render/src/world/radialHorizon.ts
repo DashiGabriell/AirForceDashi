@@ -1,4 +1,4 @@
-import { Color, type MeshLambertMaterial } from "three";
+import { Color, Vector4, type Material, type MeshLambertMaterial } from "three";
 
 /**
  * Detailed meshes soft-blend into haze before the square chunk ring
@@ -20,7 +20,7 @@ const HORIZON_KEY = "afd-radial-horizon-v5-soft";
  * Shared by terrain, buildings and vegetation so the ring edge never pops.
  */
 export function applyRadialHorizon(
-  mat: MeshLambertMaterial,
+  mat: Material,
   haze: Color,
   near = HORIZON_NEAR,
   far = HORIZON_FAR,
@@ -73,19 +73,40 @@ if (hFogOut > 0.97 + hNoise * 0.03) discard;
   mat.needsUpdate = true;
 }
 
+/** Map features the terrain shader paints around (all optional). */
+export interface TerrainGroundZones {
+  /** Airbase pad, kept free of jungle and cliff paint. */
+  airbase?: { x: number; z: number; halfX: number; halfZ: number } | undefined;
+  /** Basalt and cinder within `radius` of the summit. */
+  volcano?: { x: number; z: number; radius: number } | undefined;
+}
+
 /** Extra near-field detail for terrain (procedural splat + micro-relief). */
-export function applyTerrainDetail(mat: MeshLambertMaterial, haze: Color): void {
-  // bump key so WebGL rebakes after the peak-black terrace fix
-  mat.customProgramCacheKey = () => "afd-terrain-detail-v3-beach";
+export function applyTerrainDetail(
+  mat: MeshLambertMaterial,
+  haze: Color,
+  zones: TerrainGroundZones = {},
+): void {
+  const pad = zones.airbase
+    ? new Vector4(zones.airbase.x, zones.airbase.z, zones.airbase.halfX, zones.airbase.halfZ)
+    : new Vector4(0, 0, -1, -1);
+  const volcano = zones.volcano
+    ? new Vector4(zones.volcano.x, zones.volcano.z, zones.volcano.radius, 1)
+    : new Vector4(0, 0, 1, 0);
+  mat.customProgramCacheKey = () => "afd-terrain-detail-v4-ground";
   mat.onBeforeCompile = (shader) => {
     const u = shader.uniforms as unknown as HorizonUniforms &
       typeof shader.uniforms & {
         uDetailAmp: { value: number };
+        uPad: { value: Vector4 };
+        uVolcano: { value: Vector4 };
       };
     u.uHorizonNear = { value: HORIZON_NEAR };
     u.uHorizonFar = { value: HORIZON_FAR };
     u.uHaze = { value: haze };
     u.uDetailAmp = { value: 1 };
+    u.uPad = { value: pad };
+    u.uVolcano = { value: volcano };
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -113,6 +134,8 @@ varying vec3 vTerrainNormal;
 uniform float uHorizonNear;
 uniform float uHorizonFar;
 uniform vec3 uHaze;
+uniform vec4 uPad;
+uniform vec4 uVolcano;
 
 float hash21(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -165,6 +188,27 @@ beach *= smoothstep(0.4, 1.0, elev); // the seabed (0 m) stays under the ocean c
 vec3 drySand = vec3(0.86, 0.79, 0.60) * mix(0.93, 1.05, grit);
 vec3 wetSand = vec3(0.56, 0.50, 0.38);
 vec3 beachCol = mix(wetSand, drySand, smoothstep(1.0, 2.6, elev + (grit - 0.5)));
+// Off the airbase pad only (its concrete and grass stay as authored).
+vec2 padD = max(abs(xz - uPad.xy) - uPad.zw, vec2(0.0));
+float offPad = uPad.z < 0.0 ? 1.0 : smoothstep(0.0, 120.0, length(padD));
+// Jungle: denser, darker canopy in patches on the gentle mid slopes.
+float canopyPatch = fbm(xz * 0.0045 + 3.1);
+float jungle = smoothstep(45.0, 110.0, elev) * (1.0 - smoothstep(550.0, 850.0, elev))
+  * (1.0 - smoothstep(0.3, 0.55, slope)) * offPad;
+vec3 canopy = mix(vec3(0.20, 0.36, 0.15), vec3(0.09, 0.22, 0.10), smoothstep(0.35, 0.65, canopyPatch));
+canopy *= mix(0.85, 1.12, micro);
+diffuseColor.rgb = mix(diffuseColor.rgb, canopy, jungle * 0.6);
+// Cliffs: bare rock in horizontal layers wherever the ground is steep.
+float cliff = smoothstep(0.5, 0.78, slope) * smoothstep(12.0, 30.0, elev) * offPad;
+float layer = smoothstep(0.35, 0.65, fract(elev / 6.5 + micro * 0.7));
+vec3 cliffRock = mix(vec3(0.33, 0.30, 0.27), vec3(0.50, 0.46, 0.40), layer) * mix(0.9, 1.08, grit);
+diffuseColor.rgb = mix(diffuseColor.rgb, cliffRock, cliff * 0.85);
+// Volcano: basalt and red-brown cinder towards the summit.
+float volcR = distance(xz, uVolcano.xy) / max(uVolcano.z, 1.0);
+float volc = uVolcano.w * (1.0 - smoothstep(0.55, 1.0, volcR)) * smoothstep(620.0, 980.0, elev + (macro - 0.5) * 160.0);
+vec3 basalt = mix(vec3(0.16, 0.15, 0.145), vec3(0.27, 0.20, 0.17), smoothstep(0.62, 0.9, macro + grit * 0.15));
+basalt *= mix(0.88, 1.1, micro);
+diffuseColor.rgb = mix(diffuseColor.rgb, basalt, volc * 0.9);
 diffuseColor.rgb = mix(diffuseColor.rgb, beachCol, beach * 0.9);
 // Soft banding only — never scale albedo by absolute altitude (peaks ~1600m went black).
 float terrace = fract(elev * 0.045) * 0.07;

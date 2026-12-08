@@ -1,4 +1,5 @@
 import { airbaseBuildingInstances } from "./airbaseLayout";
+import { villageHouses } from "./village";
 import {
   Region,
   biomeColor,
@@ -11,10 +12,10 @@ import { PACIFIC_MAP } from "./pacificMap";
 
 /** Divides WORLD_SIZE (16 km) into 32 columns. */
 export const CHUNK_SIZE = 500;
-export const CHUNK_RES = 24; // verts per side near jet (23 quads)
+export const CHUNK_RES = 33; // verts per side near jet (32 quads, 15.6 m)
 /** Mid / far LODs — fewer verts, faster bake + lighter GPU. */
-export const CHUNK_RES_MID = 16;
-export const CHUNK_RES_FAR = 12;
+export const CHUNK_RES_MID = 21; // 25 m
+export const CHUNK_RES_FAR = 13; // 41.7 m
 export const STREAM_RADIUS = 3; // chunks in each direction → 7×7
 
 /** Pick mesh resolution from horizontal distance to the jet (metres). */
@@ -280,7 +281,8 @@ export interface BuildingInstance {
   h: number;
   d: number;
   yaw: number;
-  kind: "city" | "suburb" | "farm";
+  /** "house": authored village houses (gabled roof in the renderer). */
+  kind: "city" | "suburb" | "farm" | "house";
 }
 
 export const BUILDING_CELL = 280;
@@ -296,6 +298,7 @@ export function gatherBuildings(
 ): BuildingInstance[] {
   const half = map.worldSize * 0.5;
   const airbase = map.airbase;
+  const village = map.village;
   const sx = Math.round(wx / 140) * 140;
   const sz = Math.round(wz / 140) * 140;
   const i0 = Math.floor((sx + half - BUILDING_RADIUS) / BUILDING_CELL);
@@ -328,6 +331,8 @@ export function gatherBuildings(
       if (d2 > BUILDING_RADIUS * BUILDING_RADIUS) continue;
       // The authored airbase replaces procedural city blocks on the pad.
       if (isInsideMapAirbase(cx, cz, airbase)) continue;
+      // The authored village replaces procedural blocks on its disc.
+      if (Math.hypot(cx - village.x, cz - village.z) < village.radius + BUILDING_CELL * 0.5) continue;
 
       const region = sampleRegion(cx, cz, map);
       if (
@@ -398,6 +403,10 @@ export function gatherBuildings(
         farm++;
       }
     }
+  }
+
+  if (map.villageHouses && Math.hypot(sx - village.x, sz - village.z) < BUILDING_RADIUS + village.radius) {
+    for (const b of villageHouses(map)) out.push(b);
   }
 
   const nearBase =

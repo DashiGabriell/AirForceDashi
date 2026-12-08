@@ -1,5 +1,6 @@
 import {
   isInsideMapAirbase,
+  villageHouses,
   PACIFIC_MAP,
   Region,
   sampleHeight,
@@ -272,6 +273,7 @@ export class VegetationField {
               if (Math.abs(tx) > half || Math.abs(tz) > half) continue;
 
               if (isInsideMapAirbase(tx, tz, this.map.airbase)) continue;
+              if (this.inVillageYard(tx, tz, u)) continue;
 
               const gh = sampleHeight(tx, tz, this.map);
               if (gh < 4) continue;
@@ -439,6 +441,18 @@ export class VegetationField {
     this.s.set(r * 0.55, h * 0.32, r * 0.55);
     this.m.compose(this.p, this.q, this.s);
     pushCone(col);
+  }
+
+  /** Village: a few garden trees, none through a house. */
+  private inVillageYard(x: number, z: number, u: number): boolean {
+    const v = this.map.village;
+    if (!this.map.villageHouses || Math.hypot(x - v.x, z - v.z) > v.radius) return false;
+    if (u > 0.3) return true;
+    for (const b of villageHouses(this.map)) {
+      const r = Math.max(b.w, b.d) * 0.6 + 5;
+      if (Math.abs(x - b.x) < r && Math.abs(z - b.z) < r) return true;
+    }
+    return false;
   }
 
   dispose(): void {

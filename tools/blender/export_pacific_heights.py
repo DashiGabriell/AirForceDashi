@@ -1,7 +1,9 @@
-"""Pack heightmap_refined.npy into the game-core height module.
+"""Pack the Pacific heightmap into the game-core height module.
 
-Re-run after the Pacific Islands heightmap changes:
+Reads heightmap_game.npy (heightmap_refined.npy with the beach coves carved by
+carve_pacific_coves.py). Re-run after the heightmap changes:
 
+    python tools/blender/carve_pacific_coves.py
     python tools/blender/export_pacific_heights.py
 """
 from __future__ import annotations
@@ -12,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-NPY = ROOT / "assets" / "maps" / "pacific_islands" / "heightmap_refined.npy"
+NPY = ROOT / "assets" / "maps" / "pacific_islands" / "heightmap_game.npy"
 OUT = ROOT / "packages" / "game-core" / "src" / "world" / "pacificHeights.ts"
 
 
@@ -29,7 +31,7 @@ def main() -> None:
     OUT.write_text(
         "\n".join(
             [
-                "/** Baked Pacific Islands heightfield. Regenerate with tools/blender/export_pacific_heights.py */",
+                "/** Baked Pacific Islands heightfield. Regenerate with tools/blender/carve_pacific_coves.py, then tools/blender/export_pacific_heights.py */",
                 f"export const PACIFIC_RES = {height.shape[0]};",
                 f"export const PACIFIC_HMIN = {hmin!r};",
                 f"export const PACIFIC_HMAX = {hmax!r};",

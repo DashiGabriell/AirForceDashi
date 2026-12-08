@@ -397,8 +397,12 @@ export {
   type CoastField,
 } from "./world/coastField";
 export { terrainMapById } from "./world/terrainMaps";
+export { CARRIER, LIGHTHOUSE, NORTH_RADAR, carrierWorld } from "./world/pacificLandmarks";
+export { villageHouses } from "./world/village";
 export type {
   MapAirbase,
+  MapFlatDisc,
+  MapRelief,
   MapDefinition,
   MapHeightfield,
   MapSpawn,

@@ -1,7 +1,7 @@
 import { CHUNK_RES, CHUNK_RES_FAR, CHUNK_RES_MID, type ChunkMeshData } from "@afd/game-core";
 
 /** Bump when heightfield / mesh format changes — invalidates old disks. */
-export const CHUNK_IDB_VERSION = 1;
+export const CHUNK_IDB_VERSION = 3;
 const DB_NAME = `afd-terrain-v${CHUNK_IDB_VERSION}`;
 const STORE = "chunks";
 const MAX_ENTRIES = 180;
@@ -21,12 +21,23 @@ function storageKey(cx: number, cz: number, res: number): string {
   return `${cx},${cz},${res}`;
 }
 
+let oldPurged = false;
+
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === "undefined") {
       reject(new Error("indexedDB unavailable"));
       return;
     }
+    // Drop the disks of older versions (stale heights, other mesh sizes), once.
+    for (let v = 1; !oldPurged && v < CHUNK_IDB_VERSION; v++) {
+      try {
+        indexedDB.deleteDatabase(`afd-terrain-v${v}`);
+      } catch {
+        // Best effort: an old disk only wastes space.
+      }
+    }
+    oldPurged = true;
     const req = indexedDB.open(DB_NAME, 1);
     req.onupgradeneeded = () => {
       const db = req.result;

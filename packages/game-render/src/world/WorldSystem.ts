@@ -16,7 +16,8 @@ import {
   type StreamMotion,
   type CoastField,
 } from "@afd/game-core";
-import { Scene } from "three";
+import { Color, Material, Mesh, Object3D, Scene } from "three";
+import { applyRadialHorizon, HORIZON_FAR, HORIZON_NEAR } from "./radialHorizon";
 import { AirbaseComplex } from "./AirbaseComplex";
 import { AirTraffic } from "./AirTraffic";
 import { BuildingField } from "./BuildingField";
@@ -25,6 +26,7 @@ import { CloudField } from "./CloudField";
 import { ConstructionHit } from "./ConstructionHit";
 import { ControlTower } from "./ControlTower";
 import { HorizonSilhouette } from "./HorizonSilhouette";
+import { PacificLandmarks } from "./PacificLandmarks";
 import { SkySystem } from "./SkySystem";
 import { TerrainStreamer } from "./TerrainStreamer";
 import { VegetationField } from "./VegetationField";
@@ -46,6 +48,20 @@ export interface WorldFrameInfo {
   phase: DayPhase;
   /** Free-flight / tourism radar contacts (POIs + traffic). */
   radarContacts: RadarContact[];
+}
+
+function fadeWithHorizon(root: Object3D, haze: Color): void {
+  const seen = new Set<Material>();
+  root.traverse((o) => {
+    const mesh = o as Mesh;
+    if (!mesh.isMesh) return;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const m of mats) {
+      if (seen.has(m)) continue;
+      seen.add(m);
+      applyRadialHorizon(m, haze, HORIZON_NEAR, HORIZON_FAR, "afd-radial-horizon-v5-airbase");
+    }
+  });
 }
 
 /** Shoreline field per map, baked once per page (the heightfield never changes). */
@@ -74,6 +90,8 @@ export class WorldSystem {
   readonly tower = new ControlTower();
   readonly airbase = new AirbaseComplex();
   readonly constructions: ConstructionHit;
+  /** Carrier, radar station and lighthouse (Pacific only). */
+  readonly landmarks: PacificLandmarks | null;
   private readonly water: WaterSurface;
   private readonly horizon: HorizonSilhouette;
   private refreshAcc = 0;
@@ -90,7 +108,18 @@ export class WorldSystem {
     this.buildings.bindSky(this.sky.haze);
     this.cityHlod.bindSky(this.sky.haze);
     this.vegetation.bindSky(this.sky.haze);
-    this.water = new WaterSurface(this.sky.haze, { coast: coastFor(map) });
+    this.water = new WaterSurface(this.sky.haze, {
+      coast: coastFor(map),
+      ...(map.airbase
+        ? {
+            airbase: {
+              ...map.airbase,
+              runwayLength: AIRBASE.runwayLength,
+              runwayWidth: AIRBASE.runwayWidth,
+            },
+          }
+        : {}),
+    });
     this.horizon = new HorizonSilhouette(this.sky.haze, map);
 
     this.tower.group.position.set(
@@ -103,17 +132,33 @@ export class WorldSystem {
       sampleHeight(AIRBASE.x, AIRBASE.z, map),
       AIRBASE.z,
     );
+    // Base and tower dissolve with the terrain ring instead of hanging in the
+    // air over the far ground; past it the ocean's stand-in land paints the pad.
+    fadeWithHorizon(this.airbase.group, this.sky.haze);
+    fadeWithHorizon(this.tower.group, this.sky.haze);
     scene.add(this.horizon.mesh);
     scene.add(this.terrain.group);
     scene.add(this.tower.group);
     scene.add(this.airbase.group);
     scene.add(this.cityHlod.mesh);
     scene.add(this.buildings.mesh);
+    scene.add(this.buildings.houseMesh);
     scene.add(this.vegetation.group);
     scene.add(this.clouds.group);
     scene.add(this.traffic.group);
     scene.add(this.water.mesh);
-    this.constructions = new ConstructionHit([this.airbase.group, this.tower.group]);
+    const roots: Object3D[] = [this.airbase.group, this.tower.group];
+    this.landmarks = map.id === PACIFIC_MAP.id ? new PacificLandmarks(map) : null;
+    if (this.landmarks) {
+      const lm = this.landmarks;
+      // Land pieces dissolve with the terrain ring; the carrier rides the
+      // ocean, which draws to the horizon, so it stays.
+      fadeWithHorizon(lm.radar, this.sky.haze);
+      fadeWithHorizon(lm.lighthouse, this.sky.haze);
+      scene.add(lm.carrier, lm.radar, lm.lighthouse);
+      roots.push(lm.carrier, lm.radar, lm.lighthouse);
+    }
+    this.constructions = new ConstructionHit(roots);
   }
 
   /** Terrain and open water. Buildings are hit as meshes, not as columns. */
@@ -183,6 +228,7 @@ export class WorldSystem {
       },
     );
     this.traffic.update(dt, wx, wz);
+    this.landmarks?.update(dt, this.clock.dayFactor);
     this.water.update(dt, wx, wz, this.clock.sunDir, this.clock.dayFactor, wy);
 
     // Installations are drawn as terrain linework on the HUD radar — only
@@ -213,5 +259,6 @@ export class WorldSystem {
     this.horizon.dispose();
     this.tower.dispose();
     this.airbase.dispose();
+    this.landmarks?.dispose();
   }
 }

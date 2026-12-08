@@ -1,4 +1,3 @@
-import { AIRBASE, CONTROL_TOWER } from "@afd/game-core";
 import {
   Box3,
   DoubleSide,
@@ -19,11 +18,19 @@ export interface SurfaceHit {
   dist: number;
 }
 
-const AFB_REACH = 2800;
-const TOWER_REACH = 520;
+/** Segments ending this far outside a root's bounds skip the raycast. */
+const REACH = 300;
+
+interface RootBounds {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
 
 /**
- * Triangle hits on the authored airbase and control tower.
+ * Triangle hits on authored constructions: the airbase, the control tower, the
+ * carrier, the landmarks.
  * Pavement, paint and rivets are left out so the jet meets walls, vaults and tanks.
  */
 export class ConstructionHit {
@@ -34,6 +41,7 @@ export class ConstructionHit {
   private readonly size = new Vector3();
   private readonly normal = new Vector3();
   private readonly meshes: Mesh[] = [];
+  private readonly bounds: RootBounds[] = [];
   private ready = false;
 
   constructor(private readonly roots: Object3D[]) {}
@@ -43,7 +51,9 @@ export class ConstructionHit {
     this.ready = true;
     for (const root of this.roots) {
       root.updateMatrixWorld(true);
+      const rb: RootBounds = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
       root.traverse((obj) => {
+        if (obj.userData.noCollide || obj.parent?.userData.noCollide) return;
         const mesh = obj as Mesh;
         if (!mesh.isMesh || !mesh.geometry) return;
         if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
@@ -58,17 +68,22 @@ export class ConstructionHit {
           if (mat && "side" in mat) (mat as Material).side = DoubleSide;
         }
         this.meshes.push(mesh);
+        rb.minX = Math.min(rb.minX, this.box.min.x);
+        rb.maxX = Math.max(rb.maxX, this.box.max.x);
+        rb.minZ = Math.min(rb.minZ, this.box.min.z);
+        rb.maxZ = Math.max(rb.maxZ, this.box.max.z);
       });
+      if (rb.minX <= rb.maxX) this.bounds.push(rb);
     }
   }
 
   private nearby(x: number, z: number): boolean {
-    const dx = x - AIRBASE.x;
-    const dz = z - AIRBASE.z;
-    if (dx * dx + dz * dz < AFB_REACH * AFB_REACH) return true;
-    const tx = x - CONTROL_TOWER.x;
-    const tz = z - CONTROL_TOWER.z;
-    return tx * tx + tz * tz < TOWER_REACH * TOWER_REACH;
+    for (const b of this.bounds) {
+      if (x > b.minX - REACH && x < b.maxX + REACH && z > b.minZ - REACH && z < b.maxZ + REACH) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** Closest triangle between two world points, or null when the segment misses. */
@@ -80,8 +95,8 @@ export class ConstructionHit {
     by: number,
     bz: number,
   ): SurfaceHit | null {
-    if (!this.nearby(ax, az) && !this.nearby(bx, bz)) return null;
     this.collect();
+    if (!this.nearby(ax, az) && !this.nearby(bx, bz)) return null;
     if (this.meshes.length === 0) return null;
     this.dir.set(bx - ax, by - ay, bz - az);
     const len = this.dir.length();

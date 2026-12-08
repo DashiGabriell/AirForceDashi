@@ -30,9 +30,16 @@ O jogo lê este heightmap (16 km, mar a 0 m). Dashi AFB fica em **(-2200, -1800)
 
 ```
 python tools/blender/flatten_airbase_pad.py
-python tools/blender/export_pacific_heights.py
+python tools/blender/carve_pacific_coves.py    # enseadas com praia → heightmap_game.npy
+python tools/blender/export_pacific_heights.py # lê heightmap_game.npy
+python tools/bake_pause_map.py                 # mapa tático do pause
 python tools/blender/build_dashi_afb.py   # blockout no .blend
 ```
+
+No jogo, `PACIFIC_MAP.relief` suaviza o relevo (bicúbico) e soma até ~9 m de
+micro-relevo nas encostas (`packages/game-core/src/world/relief.ts`). Praia,
+base, vila e o pad da torre ficam planos. Ao mudar o heightmap ou a malha,
+suba `CHUNK_IDB_VERSION` em `chunkIdbCache.ts`.
 
 Dashi AFB (pista 3500 m) fica em **(-2200, -1800)**. Para regenerar proxies no `.blend`:
 

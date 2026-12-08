@@ -14,6 +14,7 @@ import {
   UnsignedByteType,
   Vector2,
   Vector3,
+  Vector4,
 } from "three";
 /**
  * Ocean — bright cyan ripples, fully opaque near the jet.
@@ -235,6 +236,8 @@ uniform sampler2D uCoast;
 uniform float uCoastSize;
 uniform float uDay;
 uniform vec3 uHaze;
+uniform vec4 uPad;
+uniform vec2 uRunway;
 
 void main() {
 ${WAVES}
@@ -256,6 +259,12 @@ ${WAVES}
     float inland = -coastD + (nz - 0.5) * 60.0;
     vec3 land = mix(vec3(0.62, 0.57, 0.42), vec3(0.30, 0.42, 0.22), smoothstep(10.0, 45.0, inland));
     land = mix(land, vec3(0.18, 0.31, 0.17), smoothstep(60.0, 220.0, inland));
+    // Airbase: mown grass and concrete on the pad, the runway as a dark strip.
+    vec2 padRel = abs(vWorldXZ - uPad.xy);
+    float onPad = step(padRel.x, uPad.z) * step(padRel.y, uPad.w);
+    land = mix(land, vec3(0.38, 0.45, 0.32), onPad * 0.45);
+    float onRunway = step(padRel.x, uRunway.x * 0.5) * step(padRel.y, uRunway.y * 0.5);
+    land = mix(land, vec3(0.17, 0.17, 0.18), onRunway);
     land *= mix(0.88, 1.08, nz) * mix(0.14, 1.0, clamp(uDay, 0.0, 1.0));
     land = mix(land, uHaze, smoothstep(1500.0, 7000.0, vDist) * 0.75);
     float landFog = smoothstep(uFadeNear, uFadeFar, vDist);
@@ -309,6 +318,18 @@ export interface WaterSurfaceOptions {
   animate?: boolean;
   /** Pacific: shoreline distance for shallows and surf. Implies `animate`. */
   coast?: CoastField;
+  /**
+   * Airbase pad and runway (runway centred on the pad, along +X). Painted on the
+   * stand-in land so the base still reads from beyond the terrain ring.
+   */
+  airbase?: {
+    x: number;
+    z: number;
+    halfX: number;
+    halfZ: number;
+    runwayLength: number;
+    runwayWidth: number;
+  };
 }
 
 function makeCoastTexture(field: CoastField): DataTexture {
@@ -360,6 +381,21 @@ export class WaterSurface {
         uCoastSize: { value: coast?.size ?? 1 },
         uDay: { value: 1 },
         uHaze: { value: haze },
+        uPad: {
+          value: options?.airbase
+            ? new Vector4(
+                options.airbase.x,
+                options.airbase.z,
+                options.airbase.halfX,
+                options.airbase.halfZ,
+              )
+            : new Vector4(0, 0, -1, -1),
+        },
+        uRunway: {
+          value: options?.airbase
+            ? new Vector2(options.airbase.runwayLength, options.airbase.runwayWidth)
+            : new Vector2(0, 0),
+        },
       },
       vertexShader: VERT,
       defines: coast ? { USE_COAST: "" } : {},

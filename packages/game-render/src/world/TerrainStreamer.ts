@@ -212,7 +212,10 @@ export class TerrainStreamer {
   }
 
   bindSky(haze: Color): void {
-    applyTerrainDetail(this.mat, haze);
+    applyTerrainDetail(this.mat, haze, {
+      airbase: this.map.airbase,
+      volcano: this.map.relief?.volcano,
+    });
   }
 
   update(wx: number, wz: number, motion?: StreamMotion): void {

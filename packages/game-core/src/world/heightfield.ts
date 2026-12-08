@@ -2,6 +2,7 @@ import { WATER_LEVEL } from "../constants";
 import { clamp } from "../math/vec3";
 import type { MapAirbase, MapDefinition } from "./mapDefinition";
 import { PACIFIC_MAP } from "./pacificMap";
+import { bicubicU16, microRelief } from "./relief";
 
 // Terrain queries take the map as a parameter (B8). The default is Pacific, so
 // existing callers keep their behaviour; a world that owns another map passes it.
@@ -68,6 +69,11 @@ function sampleMeters(wx: number, wz: number, map: MapDefinition): number {
   const half = size * 0.5;
   const u = ((wx + half) / size) * (res - 1);
   const v = ((wz + half) / size) * (res - 1);
+  if (map.relief?.bicubic) {
+    const q = Math.min(65535, Math.max(0, bicubicU16(u16, res, u, v))) / 65535;
+    const base = hmin + q * span;
+    return Math.max(hmin, base + microRelief(wx, wz, base, map));
+  }
   const x0 = clamp(Math.floor(u), 0, res - 1);
   const z0 = clamp(Math.floor(v), 0, res - 1);
   const x1 = Math.min(x0 + 1, res - 1);
