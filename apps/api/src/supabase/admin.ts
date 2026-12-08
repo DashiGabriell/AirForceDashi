@@ -1,4 +1,5 @@
 import {
+  type RemovableTable,
   ADMIN_TABLES,
   EconomyError,
   PLAYER_LIST_CAP,
@@ -56,7 +57,7 @@ export class SupabaseAdminStore implements AdminStore {
     if (error) throw dbError(`admin_upsert_${table}`, error);
   }
 
-  async remove(table: "season_rewards" | "event_missions", match: Row): Promise<void> {
+  async remove(table: RemovableTable, match: Row): Promise<void> {
     let q = this.db.from(`afd_${table}`).delete();
     for (const [k, v] of Object.entries(match)) q = q.eq(k, v as string);
     const { error } = await q;

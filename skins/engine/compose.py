@@ -398,6 +398,8 @@ def default_params(template: str, palette: list[str], geo: Geo, image_has_alpha:
         "base": c["base"],
         "detail": 0.6,
         "keep_canopy": True,
+        # Acabamento da pintura no jogo (matte | satin | gloss | metallic): não muda a textura.
+        "finish": "satin",
         "pattern": {
             "enabled": template in ("estampa", "dividida"),
             "scale": round(L * 0.33, 2),

@@ -447,6 +447,7 @@ class Handler(BaseHTTPRequestHandler):
                         fresh = cp.default_params(params["template"], p["palette"], geo_for(p["aircraft"]), has_alpha(img))
                         fresh["base"] = start.get("base", fresh["base"])
                         fresh["detail"] = start.get("detail", fresh["detail"])
+                        fresh["finish"] = start.get("finish", fresh["finish"])
                         fresh["logo"]["image"] = (start.get("logo") or {}).get("image")
                         start = fresh
                     merged = merge_params(start, params)

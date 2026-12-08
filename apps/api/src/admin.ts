@@ -159,6 +159,19 @@ export function registerAdminRoutes(
     "/admin/shop-offers",
     handle(async (c) => saved(await admin.saveShopOffer(await actor(c), await body(c)))),
   );
+  // Itens da loja do código (página Itens da loja): editar e restaurar o padrão.
+  app.put(
+    "/admin/shop-items",
+    handle(async (c) => saved(await admin.saveShopItem(await actor(c), await body(c)))),
+  );
+  app.delete(
+    "/admin/shop-items/:id",
+    handle(async (c) => {
+      const a = await actor(c);
+      await admin.resetShopItem(a, c.req.param("id"));
+      return { ok: true, state: await admin.state() };
+    }),
+  );
   app.post(
     "/admin/mail",
     handle(async (c) => saved(await admin.sendMail(await actor(c), await body(c)))),

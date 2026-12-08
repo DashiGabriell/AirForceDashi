@@ -1995,3 +1995,83 @@ textarea.ops-input {
   background: rgba(0, 0, 0, 0.45);
   border-left: 2px solid var(--c-red);
 }
+
+/* ==================================================================
+   ITENS DA LOJA
+   ================================================================== */
+
+.si-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+  animation: ops-rise 420ms var(--ease) both;
+}
+
+@media (max-width: 900px) {
+  .si-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.si-kpi {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.04), rgba(0, 0, 0, 0.25));
+  border: 1px solid var(--c-line);
+  border-left: 2px solid var(--c-red-hot);
+}
+
+.si-kpi span {
+  font: 600 9.5px/1 var(--font-mono);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--c-grey);
+}
+
+.si-kpi b {
+  font: 700 26px/1 var(--font-display, inherit);
+  color: var(--c-white);
+  letter-spacing: 0.02em;
+}
+
+.si-count {
+  margin-left: 4px;
+  opacity: 0.55;
+  font-variant-numeric: tabular-nums;
+}
+
+.si-cat {
+  display: block;
+  color: var(--c-white);
+}
+
+.si-rarity {
+  display: inline-block;
+  padding: 3px 8px;
+  font: 600 10px/1 var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border: 1px solid currentColor;
+}
+
+.si-rarity--common {
+  color: #aab2bb;
+}
+
+.si-rarity--rare {
+  color: #4f9dff;
+}
+
+.si-rarity--epic {
+  color: #b46cff;
+}
+
+.si-rarity--legendary {
+  color: #f2c230;
+}
+
+.si-table .actions {
+  white-space: nowrap;
+}

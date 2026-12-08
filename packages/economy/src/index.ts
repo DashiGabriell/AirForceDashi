@@ -45,3 +45,4 @@ export {
   type ServerMatchReport,
 } from "./service";
 export * from "./skins";
+export * from "./shopItems";

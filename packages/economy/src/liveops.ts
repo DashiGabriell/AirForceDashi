@@ -11,6 +11,7 @@ import type { DailyConfig } from "./daily";
 import type { EventDef } from "./events";
 import type { PassRewardDef } from "./monetization";
 import type { PublishedSkinDef } from "./skins";
+import type { ShopItemOverride } from "./shopItems";
 import type { ShopOfferDef } from "./shop";
 import type { MatchMode, OperationDef, OperationKind, OperationMetric } from "./schemas";
 
@@ -58,6 +59,8 @@ export interface LiveOpsCatalog {
   shopOffers: ShopOfferDef[];
   /** Skins de textura publicadas no painel (ausente = nenhuma). */
   skins?: PublishedSkinDef[];
+  /** Itens da loja editados no painel (nome, raridade, preço, à venda). */
+  shopItems?: ShopItemOverride[];
   /** Calendário de login e 1ª vitória editados no painel (ausente = padrão do código). */
   daily?: DailyConfig;
 }
@@ -245,6 +248,7 @@ export function sanitizeCatalog(raw: {
   shopOffers?: ShopOfferDef[];
   daily?: DailyConfig;
   skins?: PublishedSkinDef[];
+  shopItems?: ShopItemOverride[];
 }): { catalog: LiveOpsCatalog; rejected: string[] } {
   const rejected: string[] = [];
   const seasons = raw.seasons.filter((s) => {
@@ -281,6 +285,7 @@ export function sanitizeCatalog(raw: {
       shopOffers: raw.shopOffers ?? [],
       ...(raw.daily ? { daily: raw.daily } : {}),
       ...(raw.skins?.length ? { skins: raw.skins } : {}),
+      ...(raw.shopItems?.length ? { shopItems: raw.shopItems } : {}),
     },
     rejected,
   };

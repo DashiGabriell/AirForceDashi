@@ -10,6 +10,7 @@
  */
 import { ITEM_CATALOG } from "./catalog";
 import { PREMIUM_CATALOG } from "./monetization";
+import { overrideMap, type ShopItemOverride } from "./shopItems";
 
 /** Ofertas na vitrine por dia. */
 export const ROTATION_SLOTS = 4;
@@ -64,9 +65,16 @@ export function premiumItemKind(id: string): string {
   return "skin";
 }
 
-/** Tudo o que pode ir para a vitrine, com o preço cheio em Dashi Coin. */
-export function rotationItems(prices: Record<string, number> = {}): RotationItem[] {
-  return [
+/**
+ * Tudo o que pode ir para a vitrine, com o preço cheio em Dashi Coin. Com
+ * `overrides` (painel → Itens da loja): nome/raridade/preço editados e sem os
+ * itens tirados da loja.
+ */
+export function rotationItems(
+  prices: Record<string, number> = {},
+  overrides?: ShopItemOverride[],
+): RotationItem[] {
+  const base: RotationItem[] = [
     // Economia ideal: tudo em Dashi Coin (`prices` são preços de DC do painel).
     ...ITEM_CATALOG.map((i) => ({
       id: i.id,
@@ -85,6 +93,20 @@ export function rotationItems(prices: Record<string, number> = {}): RotationItem
       basePrice: i.costDashiCoins,
     })),
   ];
+  if (!overrides?.length) return base;
+  const ov = overrideMap(overrides);
+  return base
+    .filter((i) => ov.get(i.id)?.active !== false)
+    .map((i) => {
+      const o = ov.get(i.id);
+      if (!o) return i;
+      return {
+        ...i,
+        name: o.name ?? i.name,
+        rarity: o.rarity ?? i.rarity,
+        basePrice: o.costDashiCoins ?? i.basePrice,
+      };
+    });
 }
 
 /** Preço com desconto, arredondado para baixo a um valor "redondo" (nunca abaixo de 1). */
@@ -122,8 +144,9 @@ export function buildRotation(opts: {
   dayEndsAt: string;
   scheduled: ShopOfferDef[];
   prices?: Record<string, number>;
+  overrides?: ShopItemOverride[];
 }): RotationOffer[] {
-  const items = rotationItems(opts.prices);
+  const items = rotationItems(opts.prices, opts.overrides);
   const byId = new Map(items.map((i) => [i.id, i]));
   const t = opts.now.getTime();
   const out: RotationOffer[] = [];

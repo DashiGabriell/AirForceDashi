@@ -42,6 +42,7 @@ import {
 } from "./challenges";
 import { defaultFlags } from "./flags";
 import { buildRotation, type RotationOffer } from "./shop";
+import { overrideMap } from "./shopItems";
 import {
   mailRewardLabel,
   mailVisibleTo,
@@ -1153,11 +1154,46 @@ export class EconomyService {
   /** Catálogo de cosméticos; com jogador, marca o que ele já possui. */
   listShop(playerId?: string) {
     const inv = playerId ? (this.store.inventory.get(playerId) ?? []) : [];
-    return this.itemCatalog().map((item) => ({
-      ...item,
-      costDashiCoins: this.flags.prices[item.id] ?? item.costDashiCoins,
-      owned: inv.some((i) => i.itemId === item.id),
-    }));
+    const ov = overrideMap(this.liveOps.shopItems);
+    return this.itemCatalog().flatMap((item) => {
+      const o = ov.get(item.id);
+      const owned = inv.some((i) => i.itemId === item.id);
+      // Fora da loja (painel): some da vitrine, mas quem já tem continua vendo.
+      if (o?.active === false && !owned) return [];
+      return [
+        {
+          ...item,
+          name: o?.name ?? item.name,
+          rarity: o?.rarity ?? item.rarity,
+          costDashiCoins: this.itemPrice(item.id, item.costDashiCoins),
+          owned,
+        },
+      ];
+    });
+  }
+
+  /** Preço em DC de um cosmético: painel (Itens da loja) > flags > código. */
+  private itemPrice(itemId: string, fallback: number): number {
+    return overrideMap(this.liveOps.shopItems).get(itemId)?.costDashiCoins ?? this.flags.prices[itemId] ?? fallback;
+  }
+
+  /** Item tirado da loja no painel. */
+  private itemHidden(itemId: string): boolean {
+    return overrideMap(this.liveOps.shopItems).get(itemId)?.active === false;
+  }
+
+  /** Pacote de DC com o que o painel mudou (undefined se não existe). */
+  private dcPack(packId: string) {
+    const pack = DC_PACKS.find((p) => p.id === packId);
+    if (!pack) return undefined;
+    const o = overrideMap(this.liveOps.shopItems).get(packId);
+    return {
+      ...pack,
+      name: o?.name ?? pack.name,
+      dashiCoins: o?.dashiCoins ?? pack.dashiCoins,
+      priceBrl: o?.priceBrl ?? pack.priceBrl,
+      hidden: o?.active === false,
+    };
   }
 
   purchaseItem(playerId: string, itemId: string) {
@@ -1167,11 +1203,12 @@ export class EconomyService {
     if (item.combatEffect !== false) {
       throw new EconomyError("combat_item_forbidden", 400);
     }
+    if (this.itemHidden(itemId)) throw new EconomyError("item_unavailable", 410);
     const inv = this.store.inventory.get(playerId) ?? [];
     if (inv.some((i) => i.itemId === itemId)) {
       throw new EconomyError("already_owned", 409);
     }
-    const cost = this.flags.prices[itemId] ?? item.costDashiCoins;
+    const cost = this.itemPrice(itemId, item.costDashiCoins);
     const refId = `buy_item_${itemId}_${playerId}`;
     try {
       this.store.appendTx(playerId, 0, "shop_purchase", refId, -cost);
@@ -1200,6 +1237,7 @@ export class EconomyService {
       dayEndsAt: nextResetIso("daily", now),
       scheduled: this.liveOps.shopOffers,
       prices: this.flags.prices,
+      ...(this.liveOps.shopItems ? { overrides: this.liveOps.shopItems } : {}),
     });
   }
 
@@ -1305,15 +1343,26 @@ export class EconomyService {
 
   listDcPacks(playerId?: string) {
     const season = playerId ? this.store.getSeason(playerId) : null;
-    return DC_PACKS.map((p) => ({
-      ...p,
-      owned: p.oneTime ? Boolean(season?.starterPackOwned) : false,
-      available: !(p.oneTime && season?.starterPackOwned),
-    }));
+    return DC_PACKS.flatMap((raw) => {
+      const p = this.dcPack(raw.id)!;
+      if (p.hidden) return [];
+      const { hidden: _h, ...pack } = p;
+      return [
+        {
+          ...pack,
+          owned: pack.oneTime ? Boolean(season?.starterPackOwned) : false,
+          available: !(pack.oneTime && season?.starterPackOwned),
+        },
+      ];
+    });
   }
 
   listPremiumShop() {
-    return PREMIUM_CATALOG.map((item) => ({ ...item }));
+    const ov = overrideMap(this.liveOps.shopItems);
+    return PREMIUM_CATALOG.filter((i) => ov.get(i.id)?.active !== false).map((item) => {
+      const o = ov.get(item.id);
+      return { ...item, name: o?.name ?? item.name, rarity: o?.rarity ?? item.rarity, costDashiCoins: o?.costDashiCoins ?? item.costDashiCoins };
+    });
   }
 
   listPassOffers() {
@@ -1322,8 +1371,9 @@ export class EconomyService {
 
   /** Stub checkout — no real payment provider. */
   stubCheckoutDc(playerId: string, packId: string) {
-    const pack = DC_PACKS.find((p) => p.id === packId);
+    const pack = this.dcPack(packId);
     if (!pack) throw new EconomyError("unknown_pack", 404);
+    if (pack.hidden) throw new EconomyError("item_unavailable", 410);
     const season = this.ensureSeason(playerId);
     if (pack.oneTime && season.starterPackOwned) {
       throw new EconomyError("starter_owned", 409);
@@ -1351,13 +1401,15 @@ export class EconomyService {
     if (item.combatEffect !== false) {
       throw new EconomyError("combat_item_forbidden", 400);
     }
+    if (this.itemHidden(itemId)) throw new EconomyError("item_unavailable", 410);
+    const premiumCost = overrideMap(this.liveOps.shopItems).get(itemId)?.costDashiCoins ?? item.costDashiCoins;
     const inv = this.store.inventory.get(playerId) ?? [];
     if (inv.some((i) => i.itemId === itemId)) {
       throw new EconomyError("already_owned", 409);
     }
     const refId = `buy_dc_${itemId}_${playerId}`;
     try {
-      this.store.appendTx(playerId, 0, "premium_purchase", refId, -item.costDashiCoins);
+      this.store.appendTx(playerId, 0, "premium_purchase", refId, -premiumCost);
     } catch {
       throw new EconomyError("insufficient_dc", 402);
     }
@@ -1371,7 +1423,7 @@ export class EconomyService {
     this.store.telemetry.purchases += 1;
     return {
       ok: true as const,
-      costDc: item.costDashiCoins,
+      costDc: premiumCost,
       wallet: this.store.getWallet(playerId)!,
       inventory: inv,
     };

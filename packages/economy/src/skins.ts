@@ -15,6 +15,11 @@ export const SKIN_RARITIES: ItemRarity[] = ["common", "rare", "epic", "legendary
 /** Valores do enum Aircraft (packages/shared-types): 0..20. */
 export const SKIN_AIRCRAFT_MAX = 20;
 export const SKIN_MAX_PRICE = 100_000;
+/** Acabamento da pintura (o jogo traduz em metal/rugosidade). */
+export const SKIN_FINISHES = ["matte", "satin", "gloss", "metallic"] as const;
+export type SkinFinishId = (typeof SKIN_FINISHES)[number];
+export const isSkinFinishId = (v: unknown): v is SkinFinishId =>
+  typeof v === "string" && (SKIN_FINISHES as readonly string[]).includes(v);
 /** Textura 2048 em WebP fica bem abaixo disso. */
 export const SKIN_MAX_FILE_BYTES = 6 * 1024 * 1024;
 
@@ -27,6 +32,8 @@ export interface PublishedSkinDef {
   costDashiCoins: number;
   texture: string;
   thumb: string;
+  /** Ausente: o jogo mantém o metal/rugosidade do modelo. */
+  finish?: SkinFinishId;
 }
 
 /** Item de loja de uma skin publicada (o resto da loja já entende kind "skin"). */
@@ -85,6 +92,7 @@ export function skinsFromRows(rows: Row[]): { skins: PublishedSkinDef[]; rejecte
       costDashiCoins: cost,
       texture: String(r.texture_url),
       thumb: String(r.thumb_url),
+      ...(isSkinFinishId(r.finish) ? { finish: r.finish } : {}),
     });
   }
   skins.sort((a, b) => a.aircraft - b.aircraft || a.name.localeCompare(b.name));

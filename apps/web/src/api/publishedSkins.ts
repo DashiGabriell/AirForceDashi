@@ -4,7 +4,7 @@
  * sozinho quando a lista muda. Guardadas no localStorage para aparecerem já
  * na próxima abertura, mesmo antes da resposta (ou sem rede).
  */
-import { JET_SKINS, removeJetSkins, upsertJetSkins, type JetSkin } from "@afd/game-core";
+import { JET_SKINS, removeJetSkins, skinFinishPbr, upsertJetSkins, type JetSkin } from "@afd/game-core";
 import type { Aircraft } from "@afd/shared-types";
 
 const API_BASE = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? "/api" : "");
@@ -18,6 +18,8 @@ interface PublishedSkin {
   costDashiCoins: number;
   texture: string;
   thumb: string;
+  /** Acabamento: matte | satin | gloss | metallic (ausente = o do modelo). */
+  finish?: string;
 }
 
 /** URL da API relativa (/skin-files/… em dev) → absoluta para o loader. */
@@ -31,6 +33,7 @@ function toJetSkin(s: PublishedSkin): JetSkin {
     aircraft: s.aircraft as Aircraft,
     texture: skinAssetUrl(s.texture),
     thumb: skinAssetUrl(s.thumb),
+    ...skinFinishPbr(s.finish),
   };
 }
 

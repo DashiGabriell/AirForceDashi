@@ -51,6 +51,7 @@ uma nova versão; a anterior não muda.
 | Controle | Para quê |
 | --- | --- |
 | Modelo de composição | Trocar entre Estampa, Dividida, Cor + logo, Faixa e Pintura completa |
+| Acabamento da pintura | **Fosco**, **Acetinado** (padrão), **Brilhante** ou **Metálico**: como a tinta reflete a luz no jogo. Muda a prévia na hora, sem repintar. |
 | Cor base | Cor principal do avião (os quadradinhos são a paleta da imagem) |
 | Linhas de painel | Força das linhas de painel da fábrica sobre a pintura |
 | Manter o vidro da cabine | Não pinta o vidro |
@@ -86,7 +87,9 @@ uma nova versão; a anterior não muda.
 
 ## 5. Depois de publicada
 
-- **Publicadas na loja:** **Editar** (nome, raridade e preço) e **Ligar/Desligar** (tira da loja sem apagar).
+- **Publicadas na loja:** **Editar** (nome, raridade, preço e acabamento) e **Ligar/Desligar** (tira da loja sem apagar).
+- O acabamento publicado é o da versão confirmada; em **Editar** dá para trocar depois (ou voltar ao "Original do modelo").
+- **Itens da loja** (menu do painel) lista todos os itens à venda, inclusive as skins publicadas.
 - **Trocar a pintura:** abra o projeto, confirme outra versão aprovada e use **Atualizar na loja**. Quem já
   comprou recebe a pintura nova.
 - **Projetos no estúdio:** **Abrir** volta ao projeto; **Arquivar** esconde da lista. Os arquivos ficam em

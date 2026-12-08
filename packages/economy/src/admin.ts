@@ -42,9 +42,17 @@ import {
   SKIN_ID_RE,
   SKIN_MAX_PRICE,
   SKIN_RARITIES,
+  isSkinFinishId,
   isWebp,
   skinsFromRows,
 } from "./skins";
+import {
+  adminShopItems,
+  normalizeShopItemRow,
+  shopItemDefault,
+  shopItemsFromRows,
+  type AdminShopItem,
+} from "./shopItems";
 import type { EconomyStore } from "./store";
 
 // ── Tabelas e linhas ────────────────────────────────────────────────
@@ -58,7 +66,8 @@ export type AdminTable =
   | "event_missions"
   | "mail"
   | "shop_offers"
-  | "skins";
+  | "skins"
+  | "shop_items";
 
 export const ADMIN_TABLES: AdminTable[] = [
   "seasons",
@@ -70,14 +79,17 @@ export const ADMIN_TABLES: AdminTable[] = [
   "mail",
   "shop_offers",
   "skins",
+  "shop_items",
 ];
 
 export type Row = Record<string, unknown>;
+/** Tabelas em que o painel apaga linhas. */
+export type RemovableTable = "season_rewards" | "event_missions" | "shop_items";
 export type AdminRows = Record<AdminTable, Row[]>;
 
 /** Tabelas com coluna `active` (desligar sem apagar). */
-export type ToggleEntity = "mission_pool" | "events" | "mail" | "shop_offers" | "skins";
-export const TOGGLE_ENTITIES: ToggleEntity[] = ["mission_pool", "events", "mail", "shop_offers", "skins"];
+export type ToggleEntity = "mission_pool" | "events" | "mail" | "shop_offers" | "skins" | "shop_items";
+export const TOGGLE_ENTITIES: ToggleEntity[] = ["mission_pool", "events", "mail", "shop_offers", "skins", "shop_items"];
 
 export const ADMIN_MODES: MatchMode[] = [
   "checkpoint",
@@ -204,8 +216,8 @@ export interface AdminStore {
   rows(): Promise<AdminRows>;
   /** Upsert pela chave primária da tabela. */
   upsert(table: AdminTable, rows: Row[]): Promise<void>;
-  /** Apaga as linhas cujas colunas batem com `match` (só filhas: recompensas, missões de evento). */
-  remove(table: "season_rewards" | "event_missions", match: Row): Promise<void>;
+  /** Apaga as linhas cujas colunas batem com `match` (filhas e item da loja restaurado ao padrão). */
+  remove(table: RemovableTable, match: Row): Promise<void>;
   playerExists(playerId: string): Promise<boolean>;
   findPlayers(query: PlayerListQuery): Promise<{ players: AdminPlayerRow[]; total: number }>;
   audit(entry: AuditEntry): Promise<void>;
@@ -522,7 +534,7 @@ export function catalogFromRows(
     AdminRows,
     "seasons" | "season_rewards" | "mission_pool" | "liveops_settings" | "events" | "event_missions" | "shop_offers"
   > &
-    Partial<Pick<AdminRows, "skins">>,
+    Partial<Pick<AdminRows, "skins" | "shop_items">>,
   now = new Date(),
 ): { catalog: LiveOpsCatalog; rejected: string[] } {
   const t = now.getTime();
@@ -586,6 +598,7 @@ export function catalogFromRows(
   const st = rows.liveops_settings.find((r) => Number(r.id) === 1);
   const daily = dailyConfigFromSettings(st);
   const skins = skinsFromRows(rows.skins ?? []);
+  const shopItems = shopItemsFromRows(rows.shop_items ?? []);
 
   const result = sanitizeCatalog({
     seasons,
@@ -595,10 +608,11 @@ export function catalogFromRows(
     shopOffers: shop.offers,
     ...(daily.daily ? { daily: daily.daily } : {}),
     skins: skins.skins,
+    shopItems: shopItems.overrides,
   });
   return {
     catalog: result.catalog,
-    rejected: [...result.rejected, ...events.rejected, ...shop.rejected, ...daily.rejected, ...skins.rejected],
+    rejected: [...result.rejected, ...events.rejected, ...shop.rejected, ...daily.rejected, ...skins.rejected, ...shopItems.rejected],
   };
 }
 
@@ -679,6 +693,7 @@ export function rowsFromCatalog(catalog: LiveOpsCatalog = DEFAULT_LIVEOPS_CATALO
     mail: [],
     shop_offers: [],
     skins: [],
+    shop_items: [],
   };
 }
 
@@ -798,7 +813,7 @@ export class MemoryAdminStore implements AdminStore {
     }
   }
 
-  async remove(table: "season_rewards" | "event_missions", match: Row) {
+  async remove(table: RemovableTable, match: Row) {
     this.tables[table] = this.tables[table].filter(
       (r) => !Object.entries(match).every(([k, v]) => r[k] === v),
     );
@@ -867,6 +882,7 @@ const PK: Record<AdminTable, string[]> = {
   mail: ["id"],
   shop_offers: ["id"],
   skins: ["id"],
+  shop_items: ["id"],
 };
 
 function samePk(table: AdminTable, a: Row, b: Row): boolean {
@@ -899,6 +915,8 @@ export interface AdminState {
     firstWinCap: number;
   };
   defaults: { daily: DailyConfig };
+  /** Todos os itens de loja do código, com o que o painel mudou (página Itens da loja). */
+  shopItems: AdminShopItem[];
 }
 
 export class AdminService {
@@ -942,6 +960,7 @@ export class AdminService {
         firstWinCap: FIRST_WIN_CAP,
       },
       defaults: { daily: DEFAULT_DAILY_CONFIG },
+      shopItems: adminShopItems(rows.shop_items ?? []),
     };
   }
 
@@ -1038,6 +1057,30 @@ export class AdminService {
     return row;
   }
 
+  /** Edita um item da loja do código (nome, raridade, preço, pacote, à venda). */
+  async saveShopItem(actor: AdminActor, input: Row): Promise<Row> {
+    const res = normalizeShopItemRow(input);
+    if ("bad" in res) bad(res.bad);
+    const row = res.row;
+    const def = shopItemDefault(String(row.id))!;
+    const rows = await this.store.rows();
+    const existed = rows.shop_items.some((r) => r.id === row.id);
+    await this.store.upsert("shop_items", [row]);
+    await this.done(actor, existed ? "update" : "create", "shop_items", String(row.id),
+      `Item "${String(row.name ?? def.name)}" editado${row.active === false ? " (fora da loja)" : ""}`);
+    return row;
+  }
+
+  /** Volta o item aos valores do código (apaga a linha de afd_shop_items). */
+  async resetShopItem(actor: AdminActor, id: unknown): Promise<void> {
+    const def = typeof id === "string" ? shopItemDefault(id) : undefined;
+    if (!def) bad("id");
+    const rows = await this.store.rows();
+    if (!rows.shop_items.some((r) => r.id === def.id)) throw new EconomyError("not_found", 404);
+    await this.store.remove("shop_items", { id: def.id });
+    await this.done(actor, "reset", "shop_items", def.id, `Item "${def.name}" restaurado ao padrão`);
+  }
+
   async sendMail(actor: AdminActor, input: Row): Promise<Row> {
     const id = `m_${randomHex(16)}`;
     const row = validateMail(input, this.now(), id);
@@ -1053,6 +1096,17 @@ export class AdminService {
     if (typeof active !== "boolean") bad("active");
     const table = entity as ToggleEntity;
     const rows = await this.store.rows();
+    if (table === "shop_items") {
+      // Item do código sem linha ainda: ligar/desligar cria a linha.
+      const prev = rows.shop_items.find((r) => r.id === id);
+      const res = normalizeShopItemRow({ ...(prev ?? { id }), active });
+      if ("bad" in res) bad(res.bad === "id" ? "id" : res.bad);
+      await this.store.upsert("shop_items", [res.row]);
+      const def = shopItemDefault(String(id))!;
+      await this.done(actor, "toggle", table, def.id,
+        `Item "${String(res.row.name ?? def.name)}" ${active ? "de volta à loja" : "fora da loja"}`);
+      return res.row;
+    }
     const row = rows[table].find((r) => r.id === id);
     if (!row) throw new EconomyError("not_found", 404);
     if (table === "mission_pool" && active && row.is_bonus) {
@@ -1112,6 +1166,7 @@ const ENTITY_LABEL: Record<ToggleEntity, string> = {
   mail: "Carta",
   shop_offers: "Oferta",
   skins: "Skin",
+  shop_items: "Item da loja",
 };
 
 /**
@@ -1131,6 +1186,8 @@ function validateSkin(input: Row, prev: Row | undefined): Row {
   const cost = Number(input.cost_dc);
   if (!Number.isInteger(cost) || cost < 0 || cost > SKIN_MAX_PRICE) bad("cost_dc");
   if (input.active !== undefined && typeof input.active !== "boolean") bad("active");
+  if (input.finish != null && input.finish !== "" && !isSkinFinishId(input.finish)) bad("finish");
+  const finish = input.finish === undefined ? (prev?.finish ?? null) : isSkinFinishId(input.finish) ? input.finish : null;
   const project = input.project_id == null ? (prev?.project_id ?? null) : String(input.project_id).slice(0, 80);
   return {
     id,
@@ -1141,6 +1198,7 @@ function validateSkin(input: Row, prev: Row | undefined): Row {
     texture_url: prev?.texture_url ?? null,
     thumb_url: prev?.thumb_url ?? null,
     project_id: project,
+    finish,
     active: input.active ?? prev?.active ?? true,
   };
 }

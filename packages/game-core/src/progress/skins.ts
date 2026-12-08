@@ -22,6 +22,32 @@ export interface JetSkin {
   thumb?: string;
 }
 
+/** Acabamento da pintura de uma skin de textura (escolhido no estúdio). */
+export type SkinFinish = "matte" | "satin" | "gloss" | "metallic";
+export const SKIN_FINISHES: readonly SkinFinish[] = ["matte", "satin", "gloss", "metallic"];
+export const SKIN_FINISH_LABEL: Record<SkinFinish, string> = {
+  matte: "Fosco",
+  satin: "Acetinado",
+  gloss: "Brilhante",
+  metallic: "Metálico",
+};
+/** Metal e rugosidade de cada acabamento (PBR do three.js). */
+export const SKIN_FINISH_PBR: Record<SkinFinish, { metalness: number; roughness: number }> = {
+  matte: { metalness: 0.04, roughness: 0.92 },
+  satin: { metalness: 0.3, roughness: 0.5 },
+  gloss: { metalness: 0.12, roughness: 0.14 },
+  metallic: { metalness: 0.92, roughness: 0.26 },
+};
+
+export function isSkinFinish(v: unknown): v is SkinFinish {
+  return typeof v === "string" && (SKIN_FINISHES as readonly string[]).includes(v);
+}
+
+/** Metal/rugosidade do acabamento; sem acabamento (ou inválido) mantém o do modelo. */
+export function skinFinishPbr(finish: unknown): { metalness?: number; roughness?: number } {
+  return isSkinFinish(finish) ? { ...SKIN_FINISH_PBR[finish] } : {};
+}
+
 /** Tintas do código. As skins de textura chegam do servidor (`upsertJetSkins`). */
 const BUILT_IN_SKINS: readonly JetSkin[] = [
   { id: "factory", label: "FACTORY", tint: 0xffffff, metalness: 0.4, roughness: 0.48 },

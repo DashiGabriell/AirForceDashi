@@ -66,6 +66,10 @@ export const opsApi = {
   /** Skin de textura: arquivos (WebP em data URL) só na criação ou ao trocar a pintura. */
   saveSkin: (row: Row, files: { texture?: string; thumb?: string } = {}) =>
     call<SavedResult>("/admin/skins", { method: "POST", body: { row, ...files } }),
+  /** Item da loja do código: só o que mudou é gravado (afd_shop_items). */
+  saveShopItem: (row: Row) => call<SavedResult>("/admin/shop-items", { method: "PUT", body: row }),
+  resetShopItem: (id: string) =>
+    call<{ ok: true; state: AdminState }>(`/admin/shop-items/${encodeURIComponent(id)}`, { method: "DELETE" }),
   toggle: (entity: ToggleEntity, id: string, active: boolean) =>
     call<SavedResult>("/admin/toggle", { method: "POST", body: { entity, id, active } }),
 };
@@ -111,6 +115,10 @@ const FIELD_LABEL: Record<string, string> = {
   cost_dc: "Preço (DC)",
   texture: "Textura (WebP)",
   thumb: "Miniatura (WebP)",
+  finish: "Acabamento",
+  dashi_coins: "Dashi Coin entregues",
+  price_brl: "Preço (R$, até 2 casas)",
+  active: "Na loja",
 };
 
 /** Campo inválido (para destacar no formulário) ou null. */

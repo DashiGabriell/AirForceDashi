@@ -7,7 +7,7 @@
  * na loja (POST /admin/skins). Sem IA: composição por geometria e cor.
  */
 import { createJetPreview, type JetPreviewHandle } from "@afd/game-render";
-import { removeJetSkins, upsertJetSkins } from "@afd/game-core";
+import { removeJetSkins, SKIN_FINISH_LABEL, SKIN_FINISHES, skinFinishPbr, upsertJetSkins } from "@afd/game-core";
 import type { Aircraft } from "@afd/shared-types";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { apiUrl, invalidField, opsApi, opsErrorText, type Row } from "./api";
@@ -92,12 +92,14 @@ function Stage({
   thumb,
   skinId,
   busy,
+  finish,
 }: {
   aircraftId: number;
   texture: string | null;
   thumb: string | null;
   skinId: string | null;
   busy: { label: string; since: number } | null;
+  finish?: string | undefined;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const handle = useRef<JetPreviewHandle | null>(null);
@@ -126,9 +128,11 @@ function Stage({
       handle.current.setSkin("factory");
       return;
     }
-    upsertJetSkins([{ id: skinId, label: "Prévia", tint: 0xffffff, aircraft: aircraftId as Aircraft, texture, ...(thumb ? { thumb } : {}) }]);
+    upsertJetSkins([
+      { id: skinId, label: "Prévia", tint: 0xffffff, aircraft: aircraftId as Aircraft, texture, ...(thumb ? { thumb } : {}), ...skinFinishPbr(finish ?? "satin") },
+    ]);
     handle.current.setSkin(skinId);
-  }, [aircraftId, texture, thumb, skinId, factory]);
+  }, [aircraftId, texture, thumb, skinId, factory, finish]);
 
   // Cronômetro do "pintando".
   useEffect(() => {
@@ -400,6 +404,15 @@ function Adjust({
       </FieldGroup>
 
       {!gab ? <ColorIn label="Cor base" value={draft.base} palette={palette} onChange={(v) => set((p) => (p.base = v))} /> : null}
+      <FieldGroup label="Acabamento da pintura" hint="Como a tinta reflete a luz no jogo. Muda na prévia na hora; não precisa repintar.">
+        <div className="ops-chips" style={{ padding: 0 }}>
+          {SKIN_FINISHES.map((f) => (
+            <button key={f} type="button" className={`ops-chip${(draft.finish ?? "satin") === f ? " is-on" : ""}`} onClick={() => set((p) => (p.finish = f))}>
+              {SKIN_FINISH_LABEL[f]}
+            </button>
+          ))}
+        </div>
+      </FieldGroup>
       <Slider label="Linhas de painel" value={draft.detail} min={0} max={1} step={0.05} onChange={(v) => set((p) => (p.detail = v))} />
       <Switch on={draft.keep_canopy} onChange={(v) => set((p) => (p.keep_canopy = v))} label="Manter o vidro da cabine" />
 
@@ -652,6 +665,7 @@ function PublishDrawer({
           project_id: project.id,
         },
   );
+  const finish = version.params.finish ?? "satin";
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [bad, setBad] = useState<string | null>(null);
@@ -680,7 +694,7 @@ function PublishDrawer({
             fetchAsDataUrl(versionFile(project, version.texture)),
             fetchAsDataUrl(versionFile(project, version.thumb)),
           ]);
-          const res = await opsApi.saveSkin({ ...row, project_id: project.id }, { texture, thumb });
+          const res = await opsApi.saveSkin({ ...row, project_id: project.id, finish }, { texture, thumb });
           ctx.setState(res.state);
           const { project: p } = await studio.published(project.id, String(res.row.id));
           ctx.toast(existing ? "Skin atualizada na loja." : "Skin publicada na loja.");
@@ -712,6 +726,9 @@ function PublishDrawer({
           <FieldGroup label="Na loja">
             <Switch on={row.active !== false} onChange={(v) => set("active", v)} label={row.active !== false ? "À venda" : "Fora da loja"} />
           </FieldGroup>
+          <FieldGroup label="Acabamento">
+            <span className="ops-field__hint">{SKIN_FINISH_LABEL[finish]} (da versão {version.n})</span>
+          </FieldGroup>
         </div>
       </div>
     </Drawer>
@@ -735,7 +752,7 @@ function EditPublished({ ctx, row, onClose }: { ctx: Ctx; row: Row; onClose: () 
         setSaving(true);
         setError(null);
         try {
-          const res = await opsApi.saveSkin({ id: d.id, aircraft: d.aircraft, name: d.name, rarity: d.rarity, cost_dc: d.cost_dc, active: d.active });
+          const res = await opsApi.saveSkin({ id: d.id, aircraft: d.aircraft, name: d.name, rarity: d.rarity, cost_dc: d.cost_dc, active: d.active, finish: d.finish ?? null });
           ctx.setState(res.state);
           ctx.toast("Skin salva.");
           onClose();
@@ -762,6 +779,13 @@ function EditPublished({ ctx, row, onClose }: { ctx: Ctx; row: Row; onClose: () 
           <FieldGroup label="Na loja">
             <Switch on={d.active !== false} onChange={(v) => set("active", v)} label={d.active !== false ? "À venda" : "Fora da loja"} />
           </FieldGroup>
+          <Field label="Acabamento" bad={bad === "finish"} hint="Muda só o brilho no jogo; a pintura continua a mesma.">
+            <Select
+              value={String(d.finish ?? "")}
+              onChange={(v) => set("finish", v || null)}
+              options={[["", "Original do modelo"], ...SKIN_FINISHES.map((f) => [f, SKIN_FINISH_LABEL[f]] as [string, string])]}
+            />
+          </Field>
           <p className="ops-form__full ops-field__hint">Para trocar a pintura, abra o projeto no estúdio, confirme outra versão e use “Atualizar na loja”.</p>
         </div>
       </div>
@@ -912,6 +936,7 @@ export function Skins({ ctx }: { ctx: Ctx }) {
               thumb={versionFile(project, version.thumb)}
               skinId={previewSkinId(project, version.n)}
               busy={busy}
+              finish={draft?.finish ?? version.params.finish}
             />
             <div className="sk-versions" role="listbox" aria-label="Versões">
               {project.versions.map((v) => (

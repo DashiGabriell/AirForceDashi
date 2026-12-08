@@ -8,6 +8,7 @@
 
 export const SKINS_URL = (import.meta.env.VITE_SKINS_URL as string | undefined) ?? "http://127.0.0.1:8790";
 
+export type SkinFinish = "matte" | "satin" | "gloss" | "metallic";
 export type TemplateId = "estampa" | "dividida" | "base_logo" | "faixa" | "gabarito";
 export type VersionStatus = "pending" | "approved" | "rejected";
 export type ProjectStatus = "draft" | "confirmed" | "published" | "archived";
@@ -26,6 +27,8 @@ export interface SkinParams {
   base: string;
   detail: number;
   keep_canopy: boolean;
+  /** Acabamento no jogo (ausente em versões antigas = acetinado). */
+  finish?: SkinFinish;
   pattern: {
     enabled: boolean;
     scale: number;

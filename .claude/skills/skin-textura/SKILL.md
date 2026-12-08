@@ -32,6 +32,8 @@ estúdio: a pintura é feita por geometria (vistas, normais, locais do modelo) e
    cores, giro e escala) ou **Ajustar** (cores, camadas, locais do logo/número) → **Gerar com ajustes**.
    O logo pode usar outra imagem (campo "Logo (opcional)" ou Ajustar → Logo → **+ Outra imagem**; servidor:
    `POST /projects/<id>/logos`, parâmetro `logo.image` = `logo-N.png`). Cores aceitam qualquer `#rrggbb`.
+   Acabamento (`params.finish`: matte | satin | gloss | metallic) vai para `afd_skins.finish` ao publicar e vira
+   metal/rugosidade no jogo (`skinFinishPbr` em game-core).
 4. Versão aprovada → **Confirmar** → identificador `skin_...`, nome, raridade, preço em DC → **Publicar**.
    - A textura e a miniatura (WebP) vão para a API, que grava no Storage e na tabela.
    - Editar preço e nome, ou tirar da loja, é feito no painel "Publicadas na loja".
