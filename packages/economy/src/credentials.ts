@@ -52,5 +52,16 @@ export function isValidCallsign(callsign: string): boolean {
   );
 }
 
+/** Nome antigo de todo convidado. A API troca por {@link formatGuestCallsign}. */
+export function isLegacyGuestCallsign(raw: string): boolean {
+  return raw.trim().toLowerCase() === "dashi-1";
+}
+
+/** `P-000001`. O número cresce sem cortar depois de 999999. */
+export function formatGuestCallsign(n: number): string {
+  const i = Math.max(1, Math.floor(n));
+  return `P-${String(i).padStart(6, "0")}`;
+}
+
 /** Retratos de piloto: ids 0..AVATAR_MAX (apps/web/public/avatars/avatar_01..06). */
 export const AVATAR_MAX = 5;

@@ -96,14 +96,41 @@ describe("API routes", () => {
     expect(noAuth.status).toBe(401);
   });
 
-  it("changes the callsign from the profile, also on the leaderboard", async () => {
+  it("names guests P-000001 and leaves them off the ranking", async () => {
     const { app } = testApp();
+    const postGuest = (body: unknown) =>
+      app.request("/auth/guest", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const first = (await (await postGuest({})).json()) as { callsign: string; token: string };
+    const legacy = (await (await postGuest({ callsign: "Dashi-1" })).json()) as { callsign: string };
+    const named = (await (await postGuest({ callsign: "VIPER" })).json()) as { callsign: string };
+    expect(first.callsign).toBe("P-000001");
+    expect(legacy.callsign).toBe("P-000002");
+    expect(named.callsign).toBe("VIPER");
+
+    const grant = await app.request("/rewards/grant", {
+      method: "POST",
+      headers: { authorization: `Bearer ${first.token}`, "content-type": "application/json" },
+      body: JSON.stringify({ matchId: "guest-rank", mode: "checkpoint", level: 1, won: true, timeLeftSec: 20 }),
+    });
+    expect(grant.status).toBe(200);
+    expect(((await grant.json()) as { ranked: boolean }).ranked).toBe(false);
+    const lb = (await (await app.request("/leaderboard?mode=checkpoint&course=lv1")).json()) as { total: number };
+    expect(lb.total).toBe(0);
+  });
+
+  it("changes the callsign from the profile, also on the leaderboard", async () => {
+    const { app, eco } = testApp();
     const auth = await app.request("/auth/guest", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ callsign: "OLD-1" }),
     });
-    const { token } = (await auth.json()) as { token: string };
+    const { token, playerId } = (await auth.json()) as { token: string; playerId: string };
+    eco.store.setCredentials(playerId, "old@ranked.test", "hash");
     const headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
     await app.request("/rewards/grant", {
       method: "POST",
@@ -233,6 +260,7 @@ describe("API routes", () => {
       body: JSON.stringify({ callsign: "M6" }),
     });
     const g = (await auth.json()) as { token: string; playerId: string };
+    eco.store.setCredentials(g.playerId, "m6@ranked.test", "hash");
     // O servidor só ranqueia níveis que viu liberados.
     eco.store.cpUnlocked.set(g.playerId, 3);
     const headers = {
@@ -398,9 +426,11 @@ describe("TvT rewards", () => {
   });
 
   it("ranks TvT by period, with the asking player's own row and patente", async () => {
-    const { app } = createApiApp(undefined, { persist: null, gameServerSecret: SECRET });
+    const { app, eco } = createApiApp(undefined, { persist: null, gameServerSecret: SECRET });
     const a = await guest(app, "ACE");
     const b = await guest(app, "BOB");
+    eco.store.setCredentials(a.playerId, "ace@ranked.test", "hash");
+    eco.store.setCredentials(b.playerId, "bob@ranked.test", "hash");
     expect((await post(app, report(a.playerId, b.playerId))).status).toBe(200);
     type View = {
       mode: string;

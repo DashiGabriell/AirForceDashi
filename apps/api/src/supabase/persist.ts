@@ -470,6 +470,8 @@ export class SupabaseEconomyPersist {
     // (`checkpoint:lv7`), so each course keeps its own row per player.
     for (const [board, entries] of store.leaderboards) {
       for (const e of entries) {
+        const account = store.accounts.get(e.playerId);
+        if (account && !account.email) continue;
         rows.push({
           mode: board,
           player_id: e.playerId,
@@ -502,10 +504,22 @@ export class SupabaseEconomyPersist {
     if (error) throw new Error(`persist_telemetry: ${error.message}`);
   }
 
+  /** Próximo indicativo de convidado, único entre instâncias (`P-000001`). */
+  async nextGuestCallsign(): Promise<string> {
+    const { data, error } = await this.db.rpc("afd_next_guest_callsign");
+    if (error) throw new Error(`guest_callsign: ${error.message}`);
+    if (typeof data !== "string" || !/^P-\d{6,}$/.test(data)) {
+      throw new Error("guest_callsign: empty");
+    }
+    return data;
+  }
+
   async loadLeaderboards(store: EconomyStore): Promise<void> {
+    const guests = await this.guestPlayerIds();
     const { data, error } = await this.db.from("afd_leaderboard_entries").select("*");
     if (error) throw new Error(`load_leaderboard: ${error.message}`);
     for (const row of data ?? []) {
+      if (guests.has(row.player_id as string)) continue;
       const board = row.mode as string;
       const entry: LeaderboardEntry = {
         playerId: row.player_id as string,
@@ -524,6 +538,23 @@ export class SupabaseEconomyPersist {
         store.leaderboards.set(board, list);
       }
     }
+  }
+
+  /** Ids de convidado (sem e-mail), para o ranking ignorá-los. */
+  private async guestPlayerIds(): Promise<Set<string>> {
+    const ids = new Set<string>();
+    const page = 1000;
+    for (let from = 0; ; from += page) {
+      const { data, error } = await this.db
+        .from("afd_player_accounts")
+        .select("player_id")
+        .is("email", null)
+        .range(from, from + page - 1);
+      if (error) throw new Error(`load_guests: ${error.message}`);
+      for (const row of data ?? []) ids.add(row.player_id as string);
+      if (!data || data.length < page) break;
+    }
+    return ids;
   }
 
   /**

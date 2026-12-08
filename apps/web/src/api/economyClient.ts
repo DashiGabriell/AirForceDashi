@@ -275,11 +275,12 @@ export async function restoreSession(): Promise<Session | null> {
   }
 }
 
-/** Conta guest nova (sem e-mail). */
-export async function startGuestSession(callsign: string): Promise<Session> {
+/** Conta guest nova (sem e-mail). Sem nome, ou o antigo DASHI-1, o servidor dá P-000001. */
+export async function startGuestSession(callsign?: string): Promise<Session> {
+  const chosen = callsign?.trim() ?? "";
   const g = await req<{ token: string }>("/auth/guest", {
     method: "POST",
-    body: JSON.stringify({ callsign }),
+    body: JSON.stringify(chosen && chosen.toLowerCase() !== "dashi-1" ? { callsign: chosen } : {}),
   });
   saveApiToken(g.token);
   const snapshot = await req<ApiSnapshot>("/me", {}, g.token);

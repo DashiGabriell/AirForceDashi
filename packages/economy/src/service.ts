@@ -11,6 +11,7 @@ import {
   AVATAR_MAX,
   isValidCallsign,
   isValidEmail,
+  isLegacyGuestCallsign,
   normalizeCallsign,
   normalizeEmail,
 } from "./credentials";
@@ -382,7 +383,11 @@ export class EconomyService {
     callsign: string;
     wallet: PlayerWallet;
   } {
-    const { account, wallet } = this.store.createGuest(callsign);
+    const chosen = callsign?.trim() ?? "";
+    // Sem nome, ou o padrão antigo: o próximo P-000001 desta instância.
+    const { account, wallet } = this.store.createGuest(
+      chosen && !isLegacyGuestCallsign(chosen) ? chosen : undefined,
+    );
     return {
       token: account.token,
       playerId: account.playerId,
@@ -866,9 +871,17 @@ export class EconomyService {
     });
   }
 
+  /** Conta com e-mail. Convidado (sem e-mail) não entra no ranking. */
+  private ranks(playerId: string): boolean {
+    const account = this.store.accounts.get(playerId);
+    // Sem a conta na memória, a linha veio do banco já filtrada.
+    if (!account) return true;
+    return Boolean(account.email);
+  }
+
   /** `board` is a mode, or a CheckPoint course key (see checkpointBoardKey). */
   getLeaderboard(board: string, limit = 20) {
-    const list = [...(this.store.leaderboards.get(board) ?? [])];
+    const list = [...(this.store.leaderboards.get(board) ?? [])].filter((e) => this.ranks(e.playerId));
     list.sort(compareBoardEntries);
     return list.slice(0, limit).map((e, i) => ({ rank: i + 1, ...e }));
   }
@@ -892,6 +905,7 @@ export class EconomyService {
   ): LeaderboardView {
     const key = this.periodBoardKey(board, period);
     const list = [...(this.store.leaderboards.get(key) ?? [])]
+      .filter((e) => this.ranks(e.playerId))
       .sort(compareBoardEntries);
     const row = (e: LeaderboardEntry, i: number): LeaderboardRow => {
       const prog = this.store.progression.get(e.playerId);

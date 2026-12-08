@@ -6,6 +6,7 @@ import {
   isLeaderboardPeriod,
   isValidEmail,
   isValidPassword,
+  isLegacyGuestCallsign,
   normalizeCallsign,
   normalizeEmail,
   type ServerMatchReport,
@@ -149,7 +150,13 @@ export function createApiApp(
   app.post("/auth/guest", async (c) => {
     await ensureBoot();
     const body = (await c.req.json().catch(() => ({}))) as { callsign?: string };
-    const g = eco.authGuest(body.callsign);
+    const wanted = normalizeCallsign(body.callsign);
+    // Sem nome escolhido (ou o padrão antigo DASHI-1): P-000001, P-000002, …
+    let callsign = wanted;
+    if (!wanted || isLegacyGuestCallsign(wanted)) {
+      callsign = persist ? await persist.nextGuestCallsign() : "";
+    }
+    const g = eco.authGuest(callsign);
     await afterWrite(g.playerId);
     return c.json(g);
   });

@@ -17,6 +17,7 @@ import type { PlayerChallengeState } from "./challenges";
 import type { PlayerDailyState } from "./daily";
 import type { MailDef, PlayerMailState } from "./mail";
 import type { PlayerSettingsBlob } from "./settings";
+import { formatGuestCallsign } from "./credentials";
 import { levelFromXp, rankFromLevel } from "./xp";
 
 /** Só a semente de contas novas; a temporada em vigor vem de EconomyService.currentSeason(). */
@@ -83,14 +84,24 @@ export class EconomyStore {
     starterPackClaims: 0,
   };
 
-  createGuest(callsign = "DASHI-1"): { account: PlayerAccount; wallet: PlayerWallet } {
+  /** Próximo indicativo de convidado quando não há banco (testes e dev). */
+  private guestSeq = 0;
+
+  /** `P-000001`, `P-000002`, … nesta instância. */
+  allocateGuestCallsign(): string {
+    this.guestSeq += 1;
+    return formatGuestCallsign(this.guestSeq);
+  }
+
+  createGuest(callsign?: string): { account: PlayerAccount; wallet: PlayerWallet } {
     const playerId = `p_${cryptoRandom()}`;
     const token = `t_${cryptoRandom()}`;
     const now = new Date().toISOString();
+    const chosen = callsign?.trim() ?? "";
     const account: PlayerAccount = {
       playerId,
       token,
-      callsign: callsign.slice(0, 16),
+      callsign: (chosen || this.allocateGuestCallsign()).slice(0, 16),
       createdAt: now,
     };
     this.accounts.set(playerId, account);

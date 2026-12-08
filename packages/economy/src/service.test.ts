@@ -13,6 +13,13 @@ import {
   type ServerMatchReport,
 } from "./service";
 
+/** Conta com e-mail: só ela entra no ranking. */
+function registered(eco: EconomyService, callsign?: string) {
+  const g = eco.authGuest(callsign);
+  eco.store.setCredentials(g.playerId, `${g.playerId}@ranked.test`, "hash");
+  return g;
+}
+
 describe("EconomyService", () => {
   it("creates guest with starter F-22 and wallet", () => {
     const eco = new EconomyService();
@@ -117,7 +124,7 @@ describe("EconomyService", () => {
 
     it("ranks a plausible Metropolitan clear on its own board", () => {
       const eco = new EconomyService();
-      const g = eco.authGuest();
+      const g = registered(eco, "METRO");
       const r = eco.grantMatchReward(g.playerId, {
         matchId: "metro-ok",
         mode: "checkpoint",
@@ -158,7 +165,7 @@ describe("EconomyService", () => {
 
     it("accepts a clear at the bound (within tolerance) and caps it there", () => {
       const eco = new EconomyService();
-      const g = eco.authGuest();
+      const g = registered(eco, "EDGE");
       eco.store.cpUnlocked.set(g.playerId, 5);
       const r = eco.grantMatchReward(g.playerId, {
         matchId: "lv5-edge",
@@ -193,7 +200,7 @@ describe("EconomyService", () => {
 
     it("unlocks the next level only after a verified clear", () => {
       const eco = new EconomyService();
-      const g = eco.authGuest();
+      const g = registered(eco, "LEVELS");
       const run = (id: string, level: number, won: boolean, t: number) =>
         eco.grantMatchReward(g.playerId, { matchId: id, mode: "checkpoint", level, won, timeLeftSec: t });
       run("l1-lost", 1, false, 0);
@@ -226,7 +233,7 @@ describe("EconomyService", () => {
 
     it("ranks each level apart and keeps a player's best per level", () => {
       const eco = new EconomyService();
-      const g = eco.authGuest();
+      const g = registered(eco, "LEVELS");
       const grant = (id: string, level: number, t: number) =>
         eco.grantMatchReward(g.playerId, {
           matchId: id,
@@ -240,6 +247,27 @@ describe("EconomyService", () => {
       grant("c", 2, 40);
       expect(eco.getLeaderboard("checkpoint:lv1")[0]?.score).toBe(checkpointScore(20));
       expect(eco.getLeaderboard("checkpoint:lv2")[0]?.score).toBe(checkpointScore(40));
+    });
+
+    it("gives a guest P-000001 and keeps them off the ranking", () => {
+      const eco = new EconomyService();
+      const first = eco.authGuest();
+      const legacy = eco.authGuest("DASHI-1");
+      const named = eco.authGuest("VIPER");
+      expect(first.callsign).toBe("P-000001");
+      expect(legacy.callsign).toBe("P-000002");
+      expect(named.callsign).toBe("VIPER");
+      const r = eco.grantMatchReward(first.playerId, {
+        matchId: "guest-cp",
+        mode: "checkpoint",
+        level: 1,
+        won: true,
+        timeLeftSec: 20,
+      });
+      expect(r.ranked).toBe(false);
+      expect(eco.getLeaderboard("checkpoint:lv1")).toHaveLength(0);
+      expect(eco.leaderboardView("checkpoint:lv1", "all", first.playerId).total).toBe(0);
+      expect(eco.checkpointUnlocked(first.playerId)).toBe(2);
     });
 
     it("does not rank a run with no known course, a bad time or a defeat", () => {
@@ -463,7 +491,7 @@ describe("EconomyService", () => {
 
   it("unlocks medals and exposes leaderboard from granted matches", () => {
     const eco = new EconomyService();
-    const g = eco.authGuest();
+    const g = registered(eco, "MEDALS");
     eco.grantMatchReward(g.playerId, {
       matchId: "lb1",
       mode: "checkpoint",
@@ -674,8 +702,8 @@ describe("EconomyService", () => {
 
     it("adds up TvT matches on every period, ranks by points and K/D", () => {
       const eco = new EconomyService();
-      const a = eco.authGuest("ACE");
-      const b = eco.authGuest("BOB");
+      const a = registered(eco, "ACE");
+      const b = registered(eco, "BOB");
       eco.grantServerMatch(tvtReport("t1", a.playerId, b.playerId));
       eco.grantServerMatch(tvtReport("t2", a.playerId, b.playerId, { winner: 1 }));
       eco.grantServerMatch(tvtReport("t2", a.playerId, b.playerId, { winner: 1 })); // repeat
@@ -692,8 +720,8 @@ describe("EconomyService", () => {
 
     it("leaves matches with bots, abandons and bot kills off the TvT ranking", () => {
       const eco = new EconomyService();
-      const a = eco.authGuest("ACE");
-      const b = eco.authGuest("BOB");
+      const a = registered(eco, "ACE");
+      const b = registered(eco, "BOB");
       eco.grantServerMatch(tvtReport("bots", a.playerId, b.playerId, { bots: 2 }));
       expect(eco.leaderboardView("tvt").total).toBe(0);
       eco.grantServerMatch(
@@ -710,8 +738,8 @@ describe("EconomyService", () => {
 
     it("keeps a week ranking apart from the all-time one", () => {
       const eco = new EconomyService();
-      const a = eco.authGuest("ACE");
-      const b = eco.authGuest("BOB");
+      const a = registered(eco, "ACE");
+      const b = registered(eco, "BOB");
       eco.now = () => new Date("2026-11-30T12:00:00Z"); // week 49
       eco.grantServerMatch(tvtReport("old", a.playerId, b.playerId));
       eco.now = () => new Date("2026-12-08T12:00:00Z"); // week 50
@@ -724,7 +752,7 @@ describe("EconomyService", () => {
 
     it("ranks a CheckPoint best time on the week, season and all-time boards", () => {
       const eco = new EconomyService();
-      const g = eco.authGuest("CP");
+      const g = registered(eco, "CP");
       eco.grantMatchReward(g.playerId, { matchId: "cp-1", mode: "checkpoint", level: 1, won: true, timeLeftSec: 20 });
       for (const period of LEADERBOARD_PERIODS) {
         const v = eco.leaderboardView("checkpoint:lv1", period, g.playerId);
@@ -737,7 +765,7 @@ describe("EconomyService", () => {
 
     it("gives the player's own row even below the rows returned, and none to a stranger", () => {
       const eco = new EconomyService();
-      const ids = Array.from({ length: 5 }, (_, i) => eco.authGuest(`P${i}`).playerId);
+      const ids = Array.from({ length: 5 }, (_, i) => registered(eco, `P${i}`).playerId);
       ids.forEach((id, i) =>
         eco.grantMatchReward(id, { matchId: `ad-${i}`, mode: "antidrone", won: true, score: 100 * (i + 1) }),
       );
