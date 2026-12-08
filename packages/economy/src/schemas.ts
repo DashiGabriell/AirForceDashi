@@ -218,4 +218,14 @@ export interface LeaderboardEntry {
   score: number;
   matchId: string;
   updatedAt: string;
+  /** TvT only: what the score adds up (the ranking shows each column). */
+  stats?: TvtBoardStats;
+}
+
+/** Running TvT totals of one player on one board (period). */
+export interface TvtBoardStats {
+  matches: number;
+  wins: number;
+  kills: number;
+  deaths: number;
 }

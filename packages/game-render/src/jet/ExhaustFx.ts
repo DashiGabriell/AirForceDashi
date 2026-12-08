@@ -11,7 +11,8 @@ export type NozzleLayout = { twin: boolean; x: number; z: number; y?: number };
 
 /** Same offsets as JetModel nozzles — local aft = +Z. */
 export const EXHAUST_NOZZLES: Record<Aircraft, NozzleLayout> = {
-  [Aircraft.F22_RAPTOR]: { twin: true, x: 0.42, z: 4.15, y: 0 },
+  // Meshy model (2026-12): exits sit low and well ahead of the stabilators.
+  [Aircraft.F22_RAPTOR]: { twin: true, x: 0.3, z: 3.45, y: -0.48 },
   [Aircraft.F15_EAGLE]: { twin: true, x: 0.7, z: 4.2, y: 0 },
   [Aircraft.F16_FALCON]: { twin: false, x: 0, z: 4.05, y: 0 },
   [Aircraft.FA18_SUPER_HORNET]: { twin: true, x: 0.55, z: 4.15, y: 0 },

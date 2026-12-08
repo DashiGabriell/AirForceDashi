@@ -7239,3 +7239,60 @@ button.car-bp-node:focus-visible { outline: 2px solid var(--car-gold, #f5c24b); 
   text-transform: uppercase;
   color: var(--car-gold, #f5c24b);
 }
+
+/* ── Ranking v2: período, TvT, patente, avatar e percentil ─────────────── */
+.car-board__filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.car-table__avatar {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  object-fit: cover;
+  border: 1px solid var(--car-line);
+  background: rgba(0, 0, 0, 0.4);
+  clip-path: polygon(0 0, 100% 0, 100% 78%, 78% 100%, 0 100%);
+}
+.car-table tr.is-top-1 .car-table__avatar { border-color: var(--car-gold); }
+.car-table tbody tr.is-me .car-table__avatar { border-color: var(--car-red-hot); }
+.car-table__who { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.car-table__name { display: inline-flex; align-items: center; gap: 8px; line-height: 1; }
+.car-table__rank {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 9px/1 var(--font-mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--c-grey);
+}
+.car-insignia--row { width: 16px; height: 13px; color: var(--car-gold); }
+.car-table__stat { font: 600 12px/1 var(--font-mono); color: rgba(245, 245, 247, 0.82); font-variant-numeric: tabular-nums; width: 92px; }
+.car-table--tvt .car-table__num { width: 92px; }
+.car-table__sep td {
+  padding: 4px 16px !important;
+  text-align: center;
+  font: 700 12px/1 var(--font-mono);
+  letter-spacing: 0.4em;
+  color: var(--c-grey);
+}
+.car-mypos__pct {
+  font: 700 9px/1 var(--font-mono);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--car-gold);
+}
+.car-mypos__score em { font-style: normal; font-size: 0.7em; color: rgba(245, 245, 247, 0.72); }
+@media (max-width: 760px) {
+  .car-board__filters { justify-content: flex-start; }
+  .car-table__opt { display: none; }
+  .car-table__avatar { width: 28px; height: 28px; }
+  .car-table--tvt thead th,
+  .car-table--tvt td { padding-left: 6px; padding-right: 6px; }
+  .car-table--tvt .car-table__pos { width: 40px; padding-left: 10px; }
+  .car-table--tvt .car-table__num { width: auto; }
+  .car-table--tvt thead th { letter-spacing: 0.12em; }
+  .car-table--tvt .car-table__pilot { font-size: 1rem; gap: 6px; }
+  .car-table--tvt .car-table__rank { letter-spacing: 0.08em; }
+}
+@media (max-width: 460px) {
+  .car-table__avatar { display: none; }
+}

@@ -3,6 +3,7 @@ import {
   EconomyService,
   PASSWORD_MAX,
   isAircraftId,
+  isLeaderboardPeriod,
   isValidEmail,
   isValidPassword,
   normalizeCallsign,
@@ -733,13 +734,23 @@ export function createApiApp(
       modeRaw === "tvt"
         ? modeRaw
         : "checkpoint";
+    let board: string = mode;
     if (mode === "checkpoint") {
       // CheckPoint ranks each course apart: ?course=lv7 or ?course=metropolitan.
-      const board = `checkpoint:${c.req.query("course") ?? "lv1"}`;
+      board = `checkpoint:${c.req.query("course") ?? "lv1"}`;
       if (!parseCheckpointBoardKey(board)) return c.json({ error: "invalid_course" }, 400);
-      return c.json({ mode, board, entries: eco.getLeaderboard(board) });
     }
-    return c.json({ mode, board: mode, entries: eco.getLeaderboard(mode) });
+    const periodRaw = c.req.query("period") ?? "all";
+    if (!isLeaderboardPeriod(periodRaw)) return c.json({ error: "invalid_period" }, 400);
+    const limitRaw = Number(c.req.query("limit") ?? 50);
+    const limit = Number.isFinite(limitRaw) ? limitRaw : 50;
+    // Logged in: the answer also carries the player's own row ("Sua posição").
+    // A bad or missing token just leaves it out; the ranking itself is public.
+    const playerId = c.req.header("Authorization")
+      ? await resolvePlayer(c.req.header("Authorization")).catch(() => null)
+      : null;
+    const view = eco.leaderboardView(board, periodRaw, playerId, limit);
+    return c.json({ mode, ...view });
   });
 
   app.get("/shop/premium", async (c) => {

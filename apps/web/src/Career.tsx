@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { LocalProgress } from "@afd/game-core";
+import { avatarPublicPath, type LocalProgress } from "@afd/game-core";
 import { LEVELS_PER_RANK, RANKS, rankLadder, xpProgress, xpToReachLevel } from "@afd/economy";
 import {
   CP_LEVEL_COUNT,
@@ -21,6 +21,8 @@ import {
   buyPassWithDcApi,
   claimSeasonReward,
   type LeaderboardEntry,
+  type LeaderboardPeriod,
+  type LeaderboardView,
   type PassOffer,
   type Remote,
   type OperationRow,
@@ -31,7 +33,7 @@ import type { HubId } from "./HubNav";
 import { MenuTop } from "./MenuTop";
 
 type Tab = "ops" | "rank" | "season" | "board" | "events";
-type BoardMode = "checkpoint" | "antidrone";
+type BoardMode = "checkpoint" | "antidrone" | "tvt";
 
 interface Props {
   progress: LocalProgress;
@@ -575,27 +577,56 @@ function SeasonTab({
   );
 }
 
+const BOARD_MODES: ReadonlyArray<readonly [BoardMode, string]> = [
+  ["checkpoint", "Checkpoint"],
+  ["antidrone", "Anti-Drone"],
+  ["tvt", "TvT"],
+];
+const BOARD_PERIODS: ReadonlyArray<readonly [LeaderboardPeriod, string]> = [
+  ["week", "Semana"],
+  ["season", "Temporada"],
+  ["all", "Geral"],
+];
+const PERIOD_HINT: Record<LeaderboardPeriod, string> = {
+  week: "Ranking desta semana · reinicia toda segunda (UTC)",
+  season: "Ranking da temporada atual · reinicia com a próxima temporada",
+  all: "Ranking geral · todas as temporadas",
+};
+
+/** Rank index (0-based patente) of a career level. */
+const rankIndexOf = (level: number) => Math.max(0, Math.floor((Math.max(1, level) - 1) / LEVELS_PER_RANK));
+/** "Top 12%": share of the ranking at or above `pos` (1% at most precise). */
+const topPercent = (pos: number, total: number) => Math.max(1, Math.ceil((pos / Math.max(1, total)) * 100));
+const kdOf = (s: { kills: number; deaths: number }) =>
+  (s.kills / Math.max(1, s.deaths)).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 function BoardTab({
   mode,
+  period,
   course,
   state,
   selfId,
   selfCallsign,
   onMode,
+  onPeriod,
   onCourse,
   onRetry,
 }: {
   mode: BoardMode;
+  period: LeaderboardPeriod;
   /** CheckPoint course shown (`lv7`, `metropolitan`). */
   course: string;
-  state: Remote<LeaderboardEntry[]>;
+  state: Remote<LeaderboardView>;
   selfId: string | null;
   selfCallsign: string;
   onMode: (m: BoardMode) => void;
+  onPeriod: (p: LeaderboardPeriod) => void;
   onCourse: (c: string) => void;
   onRetry: () => void;
 }) {
-  const entries = state.status === "ready" ? state.data : [];
+  const view = state.status === "ready" ? state.data : null;
+  const entries = view?.entries ?? [];
+  const tvt = mode === "tvt";
   // A CheckPoint course ranks clear times: show the time, not the points.
   const limit = mode === "checkpoint" ? cpTimeLimit(course) : null;
   const timeOf = (e: LeaderboardEntry) => checkpointClearTime(e.score, limit ?? 0);
@@ -604,13 +635,17 @@ function BoardTab({
     limit != null
       ? `+${(timeOf(e) - timeOf(lead)).toFixed(1)} s`
       : `−${fmt(lead.score - e.score)}`;
-  const boardKey = mode === "checkpoint" ? `${mode}-${course}` : mode;
+  const boardKey = `${mode}-${period}${mode === "checkpoint" ? `-${course}` : ""}`;
   const isMe = (e: LeaderboardEntry) =>
     selfId ? e.playerId === selfId : e.callsign.toLowerCase() === selfCallsign.toLowerCase();
-  const meIdx = entries.findIndex(isMe);
-  const me = meIdx >= 0 ? entries[meIdx]! : null;
-  const above = meIdx > 0 ? entries[meIdx - 1]! : null;
   const posOf = (e: LeaderboardEntry, i: number) => (e.rank > 0 ? e.rank : i + 1);
+  const meIdx = entries.findIndex(isMe);
+  // The API sends our own row even below the rows shown (COD: pinned at the bottom).
+  const me = meIdx >= 0 ? entries[meIdx]! : (view?.me ?? null);
+  const mePos = me ? (meIdx >= 0 ? posOf(me, meIdx) : me.rank) : 0;
+  const total = Math.max(view?.total ?? 0, entries.length);
+  const above = me && mePos > 1 ? (entries[mePos - 2] ?? null) : null;
+  const pinned = me && meIdx < 0 ? me : null;
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const goToMe = (smooth: boolean) => {
@@ -624,20 +659,92 @@ function BoardTab({
     goToMe(false);
   }, [boardKey, entries]);
 
+  const meDetail = (): string => {
+    if (!me) {
+      if (limit != null) return "Você ainda não completou este percurso neste período. Complete-o para entrar no ranking.";
+      if (tvt) return "Você ainda não jogou TvT contra pessoas neste período. Partidas com bots não entram no ranking.";
+      return "Você ainda não pontuou neste modo neste período. Jogue uma partida para entrar no ranking.";
+    }
+    if (mePos === 1) return "Você lidera este ranking";
+    if (!above) return `Fora dos ${fmt(entries.length)} primeiros · ${fmt(total)} pilotos no ranking`;
+    const pass = `para passar ${above.callsign.toUpperCase()} (#${mePos - 1})`;
+    if (limit != null) return `Faltam ${Math.max(0.1, timeOf(me) - timeOf(above)).toFixed(1)} s ${pass}`;
+    return `Faltam ${fmt(Math.max(1, above.score - me.score))} pts ${pass}`;
+  };
+
+  const pilotCell = (e: LeaderboardEntry, mine: boolean) => {
+    const level = e.level ?? 1;
+    return (
+      <span className="car-table__pilot">
+        <img
+          className="car-table__avatar"
+          src={avatarPublicPath(e.avatarId ?? 0)}
+          alt=""
+          loading="lazy"
+          decoding="async"
+        />
+        <span className="car-table__who">
+          <span className="car-table__name">
+            {e.callsign.toUpperCase()}
+            {mine ? <span className="car-board__me">VOCÊ</span> : null}
+          </span>
+          {e.rankName ? (
+            <span className="car-table__rank">
+              <Insignia index={rankIndexOf(level)} className="car-insignia--row" />
+              {e.rankName} · Nv {level}
+            </span>
+          ) : null}
+        </span>
+      </span>
+    );
+  };
+
+  const rowOf = (e: LeaderboardEntry, i: number, pos: number) => {
+    const mine = isMe(e);
+    const cls = [pos <= 3 ? `is-top is-top-${pos}` : "", mine ? "is-me" : ""].filter(Boolean).join(" ");
+    const st = e.stats;
+    return (
+      <tr
+        key={e.playerId}
+        className={cls || undefined}
+        style={{ animationDelay: `${Math.min(i, 14) * 35}ms` }}
+        aria-current={mine ? "true" : undefined}
+      >
+        <td className="car-table__pos">
+          <span className="car-table__badge">{pad(pos)}</span>
+        </td>
+        <td>{pilotCell(e, mine)}</td>
+        {tvt ? (
+          <>
+            <td className="car-table__num car-table__stat car-table__opt">{st ? fmt(st.matches) : "—"}</td>
+            <td className="car-table__num car-table__stat">{st ? fmt(st.wins) : "—"}</td>
+            <td className="car-table__num car-table__stat car-table__opt">{st ? fmt(st.kills) : "—"}</td>
+            <td className="car-table__num car-table__stat">{st ? kdOf(st) : "—"}</td>
+            <td className="car-table__num car-table__score">{fmt(e.score)}</td>
+          </>
+        ) : (
+          <>
+            <td className="car-table__num car-table__score">{valueOf(e)}</td>
+            <td className="car-table__num car-table__gap">
+              {pos === 1 || !entries[0] ? "—" : gapTo(entries[0], e)}
+            </td>
+          </>
+        )}
+      </tr>
+    );
+  };
+
+  const cols = tvt ? 7 : 4;
+
   return (
     <>
       <SectionHead
         kicker="Melhores pilotos"
         title="Ranking"
         aside={
-          <>
+          <div className="car-board__filters">
             <div className="car-seg" role="tablist" aria-label="Modo">
-              {(
-                [
-                  ["checkpoint", "Checkpoint"],
-                  ["antidrone", "Anti-Drone"],
-                ] as const
-              ).map(([id, label]) => (
+              {BOARD_MODES.map(([id, label]) => (
                 <button
                   key={id}
                   type="button"
@@ -646,6 +753,21 @@ function BoardTab({
                   className={mode === id ? "is-on" : undefined}
                   data-sfx="select"
                   onClick={() => onMode(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="car-seg" role="tablist" aria-label="Período">
+              {BOARD_PERIODS.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={period === id}
+                  className={period === id ? "is-on" : undefined}
+                  data-sfx="select"
+                  onClick={() => onPeriod(id)}
                 >
                   {label}
                 </button>
@@ -666,7 +788,7 @@ function BoardTab({
                 ))}
               </select>
             ) : null}
-          </>
+          </div>
         }
       />
 
@@ -676,94 +798,89 @@ function BoardTab({
         </RemoteGate>
       ) : (
         <>
-      <section className={`car-card car-mypos${me ? "" : " is-none"}`} key={`me-${boardKey}`}>
-        <div className="car-mypos__rank">
-          <small>Sua posição</small>
-          <strong>{me ? `#${posOf(me, meIdx)}` : "—"}</strong>
-        </div>
-        <div className="car-mypos__info">
-          <span className="car-mypos__name">{(me?.callsign ?? selfCallsign).toUpperCase()}</span>
-          <span className="car-mypos__detail">
-            {me
-              ? above
-                ? limit != null
-                  ? `Faltam ${Math.max(0.1, timeOf(me) - timeOf(above)).toFixed(1)} s para passar ${above.callsign.toUpperCase()} (#${posOf(above, meIdx - 1)})`
-                  : `Faltam ${fmt(Math.max(1, above.score - me.score))} pts para passar ${above.callsign.toUpperCase()} (#${posOf(above, meIdx - 1)})`
-                : "Você lidera este ranking"
-              : limit != null
-                ? "Você ainda não completou este percurso. Complete-o para entrar no ranking."
-                : "Você ainda não pontuou neste modo. Jogue uma partida para entrar no ranking."}
-          </span>
-        </div>
-        {me ? (
-          <div className="car-mypos__score">
-            <small>{limit != null ? "Tempo" : "Pontos"}</small>
-            <strong>{valueOf(me)}</strong>
-          </div>
-        ) : null}
-        {me ? (
-          <button type="button" className="car-btn car-btn--ghost" data-sfx="select" onClick={() => goToMe(true)}>
-            Ver na tabela
-          </button>
-        ) : null}
-      </section>
+          <section className={`car-card car-mypos${me ? "" : " is-none"}`} key={`me-${boardKey}`}>
+            <div className="car-mypos__rank">
+              <small>Sua posição</small>
+              <strong>{me ? `#${mePos}` : "—"}</strong>
+              {me && total > 1 ? <span className="car-mypos__pct">Top {topPercent(mePos, total)}%</span> : null}
+            </div>
+            <div className="car-mypos__info">
+              <span className="car-mypos__name">{(me?.callsign ?? selfCallsign).toUpperCase()}</span>
+              {me?.rankName ? (
+                <span className="car-table__rank">
+                  <Insignia index={rankIndexOf(me.level ?? 1)} className="car-insignia--row" />
+                  {me.rankName} · Nv {me.level ?? 1}
+                </span>
+              ) : null}
+              <span className="car-mypos__detail">{meDetail()}</span>
+            </div>
+            {me ? (
+              <div className="car-mypos__score">
+                <small>{limit != null ? "Tempo" : tvt ? "Pontos · K/D" : "Pontos"}</small>
+                <strong>
+                  {valueOf(me)}
+                  {tvt && me.stats ? <em> · {kdOf(me.stats)}</em> : null}
+                </strong>
+              </div>
+            ) : null}
+            {me && meIdx >= 0 ? (
+              <button type="button" className="car-btn car-btn--ghost" data-sfx="select" onClick={() => goToMe(true)}>
+                Ver na tabela
+              </button>
+            ) : null}
+          </section>
 
-      {entries.length === 0 ? (
-        <p className="car-empty car-card">
-          {limit != null
-            ? "Ninguém completou este percurso ainda. Seja o primeiro."
-            : "Ainda não há pontuações neste modo. Seja o primeiro."}
-        </p>
-      ) : (
-        <div className="car-card car-table-wrap" key={boardKey}>
-          <div className="car-table-scroll" ref={scrollRef}>
-            <table className="car-table">
-              <thead>
-                <tr>
-                  <th className="car-table__pos">Pos.</th>
-                  <th>Piloto</th>
-                  <th className="car-table__num">{limit != null ? "Tempo" : "Pontos"}</th>
-                  <th className="car-table__num car-table__gap">Dif. p/ líder</th>
-                </tr>
-              </thead>
-              <tbody>
-                {entries.map((e, i) => {
-                  const pos = posOf(e, i);
-                  const mine = isMe(e);
-                  const cls = [pos <= 3 ? `is-top is-top-${pos}` : "", mine ? "is-me" : ""]
-                    .filter(Boolean)
-                    .join(" ");
-                  return (
-                    <tr
-                      key={e.playerId}
-                      className={cls || undefined}
-                      style={{ animationDelay: `${Math.min(i, 14) * 35}ms` }}
-                      aria-current={mine ? "true" : undefined}
-                    >
-                      <td className="car-table__pos">
-                        <span className="car-table__badge">{pad(pos)}</span>
-                      </td>
-                      <td>
-                        <span className="car-table__pilot">
-                          {e.callsign.toUpperCase()}
-                          {mine ? <span className="car-board__me">VOCÊ</span> : null}
-                        </span>
-                      </td>
-                      <td className="car-table__num car-table__score">{valueOf(e)}</td>
-                      <td className="car-table__num car-table__gap">
-                        {i === 0 ? "—" : gapTo(entries[0]!, e)}
-                      </td>
+          {entries.length === 0 ? (
+            <p className="car-empty car-card">
+              {limit != null
+                ? "Ninguém completou este percurso neste período ainda. Seja o primeiro."
+                : tvt
+                  ? "Nenhuma partida TvT entre pilotos neste período ainda. Seja o primeiro."
+                  : "Ainda não há pontuações neste modo neste período. Seja o primeiro."}
+            </p>
+          ) : (
+            <div className="car-card car-table-wrap" key={boardKey}>
+              <div className="car-table-scroll" ref={scrollRef}>
+                <table className={`car-table${tvt ? " car-table--tvt" : ""}`}>
+                  <thead>
+                    <tr>
+                      <th className="car-table__pos">Pos.</th>
+                      <th>Piloto</th>
+                      {tvt ? (
+                        <>
+                          <th className="car-table__num car-table__stat car-table__opt">Partidas</th>
+                          <th className="car-table__num car-table__stat">Vitórias</th>
+                          <th className="car-table__num car-table__stat car-table__opt">Abates</th>
+                          <th className="car-table__num car-table__stat">K/D</th>
+                          <th className="car-table__num">Pontos</th>
+                        </>
+                      ) : (
+                        <>
+                          <th className="car-table__num">{limit != null ? "Tempo" : "Pontos"}</th>
+                          <th className="car-table__num car-table__gap">Dif. p/ líder</th>
+                        </>
+                      )}
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <p className="car-table__foot">
-            {fmt(entries.length)} piloto{entries.length === 1 ? "" : "s"} no ranking
-          </p>
-        </div>
-      )}
+                  </thead>
+                  <tbody>
+                    {entries.map((e, i) => rowOf(e, i, posOf(e, i)))}
+                    {pinned ? (
+                      <>
+                        <tr className="car-table__sep" aria-hidden="true">
+                          <td colSpan={cols}>⋯</td>
+                        </tr>
+                        {rowOf(pinned, entries.length, pinned.rank)}
+                      </>
+                    ) : null}
+                  </tbody>
+                </table>
+              </div>
+              <p className="car-table__foot">
+                {fmt(total)} piloto{total === 1 ? "" : "s"} no ranking · {PERIOD_HINT[period]}
+                {tvt ? " · vitória 100 pts, abate 25 pts; partidas com bots não contam" : ""}
+              </p>
+            </div>
+          )}
         </>
       )}
     </>
@@ -840,7 +957,8 @@ export function Career({
   const [boardMode, setBoardMode] = useState<BoardMode>("checkpoint");
   // Open on the furthest level the player reached: the course they care about.
   const [cpCourse, setCpCourse] = useState(() => `lv${Math.min(CP_LEVEL_COUNT, progress.cpUnlocked)}`);
-  const [board, setBoard] = useState<Remote<LeaderboardEntry[]>>({ status: "loading" });
+  const [boardPeriod, setBoardPeriod] = useState<LeaderboardPeriod>("season");
+  const [board, setBoard] = useState<Remote<LeaderboardView>>({ status: "loading" });
   const [season, setSeason] = useState<Remote<SeasonSnapshot>>(
     apiToken ? { status: "loading" } : { status: "signedout" },
   );
@@ -924,9 +1042,9 @@ export function Career({
     if (tab !== "board") return;
     let cancelled = false;
     setBoard({ status: "loading" });
-    fetchLeaderboard(boardMode, cpCourse)
-      .then((entries) => {
-        if (!cancelled) setBoard({ status: "ready", data: entries });
+    fetchLeaderboard(boardMode, cpCourse, boardPeriod, apiToken)
+      .then((view) => {
+        if (!cancelled) setBoard({ status: "ready", data: view });
       })
       .catch((e: unknown) => {
         if (!cancelled) setBoard({ status: "error", message: loadErrorMessage(e) });
@@ -934,7 +1052,7 @@ export function Career({
     return () => {
       cancelled = true;
     };
-  }, [tab, boardMode, cpCourse, retry]);
+  }, [tab, boardMode, boardPeriod, cpCourse, apiToken, retry]);
 
   const reload = () => setRetry((n) => n + 1);
 
@@ -1108,11 +1226,13 @@ export function Career({
           {tab === "board" ? (
             <BoardTab
               mode={boardMode}
+              period={boardPeriod}
               course={cpCourse}
               state={board}
               selfId={playerId ?? null}
               selfCallsign={progress.callsign}
               onMode={setBoardMode}
+              onPeriod={setBoardPeriod}
               onCourse={setCpCourse}
               onRetry={reload}
             />

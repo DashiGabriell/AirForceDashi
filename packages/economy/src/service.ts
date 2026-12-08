@@ -77,6 +77,7 @@ import {
 import type {
   AircraftId,
   EconomyFlags,
+  LeaderboardEntry,
   MatchMode,
   PlayerAccount,
   OperationMetric,
@@ -84,7 +85,7 @@ import type {
   PlayerWallet,
 } from "./schemas";
 import { EconomyStore } from "./store";
-import { CREDITS_TO_XP_RATE, PIONEER_ITEM_ID, PIONEER_MEDAL_ID, xpProgress } from "./xp";
+import { CREDITS_TO_XP_RATE, PIONEER_ITEM_ID, PIONEER_MEDAL_ID, rankFromLevel, xpProgress } from "./xp";
 
 export interface GrantMatchInput {
   matchId: string;
@@ -192,6 +193,37 @@ export function botMatchScale(humans: number, bots: number): number {
     TVT_BOT_MATCH_MAX_SCALE,
     Math.max(TVT_BOT_MATCH_MIN_SCALE, TVT_BOT_MATCH_MAX_SCALE * share),
   );
+}
+
+/** Time window of a ranking: this week (UTC, ISO), this season, or all time. */
+export type LeaderboardPeriod = "week" | "season" | "all";
+export const LEADERBOARD_PERIODS: readonly LeaderboardPeriod[] = ["week", "season", "all"];
+export function isLeaderboardPeriod(v: unknown): v is LeaderboardPeriod {
+  return v === "week" || v === "season" || v === "all";
+}
+
+/** TvT ranking points: a win and each person shot down (bots never count). */
+export const TVT_BOARD_POINTS = { win: 100, kill: 25 } as const;
+/** Most entries one ranking request returns. */
+export const LEADERBOARD_MAX_LIMIT = 100;
+
+/** One row of a ranking as the screen shows it. */
+export interface LeaderboardRow extends LeaderboardEntry {
+  rank: number;
+  level: number;
+  /** Career rank name (patente). */
+  rankName: string;
+  avatarId: number;
+}
+
+export interface LeaderboardView {
+  board: string;
+  period: LeaderboardPeriod;
+  /** Players on this ranking (not only the rows returned). */
+  total: number;
+  entries: LeaderboardRow[];
+  /** The asking player's row, even when it is below the rows returned. */
+  me: LeaderboardRow | null;
 }
 
 /** One finished TvT match as the game server reports it. */
@@ -533,6 +565,16 @@ export class EconomyService {
         ...(scale < 1 ? { rewardScale: scale } : {}),
         ...(p.aircraftId ? { aircraftId: p.aircraftId } : {}),
       });
+      // The TvT ranking only takes matches between people: a match with bots
+      // would turn the ranking into a farm.
+      if (!r.idempotent && !p.abandoned && scale >= 1) {
+        this.addTvtBoardResult(p.playerId, {
+          won,
+          kills: Math.max(0, p.kills - (p.botKills ?? 0)),
+          deaths: Math.max(0, p.deaths),
+          matchId: `tvt:${report.matchId}`,
+        });
+      }
       return {
         playerId: p.playerId,
         status: r.idempotent ? "repeat" : "paid",
@@ -827,8 +869,88 @@ export class EconomyService {
   /** `board` is a mode, or a CheckPoint course key (see checkpointBoardKey). */
   getLeaderboard(board: string, limit = 20) {
     const list = [...(this.store.leaderboards.get(board) ?? [])];
-    list.sort((a, b) => b.score - a.score);
+    list.sort(compareBoardEntries);
     return list.slice(0, limit).map((e, i) => ({ rank: i + 1, ...e }));
+  }
+
+  /** Store key of `board` in a period: the board itself for all time. */
+  periodBoardKey(board: string, period: LeaderboardPeriod): string {
+    if (period === "all") return board;
+    if (period === "week") return `${board}@w:${periodKeyFor("weekly", this.now())}`;
+    return `${board}@s:${this.currentSeason().id}`;
+  }
+
+  /**
+   * A ranking as the screen shows it: the top rows with each pilot's patente
+   * and portrait, how many pilots it has, and the asking player's own row.
+   */
+  leaderboardView(
+    board: string,
+    period: LeaderboardPeriod = "all",
+    playerId: string | null = null,
+    limit = 50,
+  ): LeaderboardView {
+    const key = this.periodBoardKey(board, period);
+    const list = [...(this.store.leaderboards.get(key) ?? [])]
+      .sort(compareBoardEntries);
+    const row = (e: LeaderboardEntry, i: number): LeaderboardRow => {
+      const prog = this.store.progression.get(e.playerId);
+      const level = prog?.level ?? 1;
+      return {
+        ...e,
+        rank: i + 1,
+        level,
+        rankName: rankFromLevel(level),
+        avatarId: this.store.accounts.get(e.playerId)?.avatarId ?? 0,
+      };
+    };
+    const n = Math.max(1, Math.min(LEADERBOARD_MAX_LIMIT, Math.floor(limit)));
+    const meIdx = playerId ? list.findIndex((e) => e.playerId === playerId) : -1;
+    return {
+      board,
+      period,
+      total: list.length,
+      entries: list.slice(0, n).map(row),
+      me: meIdx >= 0 ? row(list[meIdx]!, meIdx) : null,
+    };
+  }
+
+  /** Adds one TvT match to the player's totals on every period of the TvT ranking. */
+  private addTvtBoardResult(
+    playerId: string,
+    r: { won: boolean; kills: number; deaths: number; matchId: string },
+  ): void {
+    const account = this.store.accounts.get(playerId);
+    if (!account?.email) return;
+    const now = this.now().toISOString();
+    for (const period of LEADERBOARD_PERIODS) {
+      const key = this.periodBoardKey("tvt", period);
+      const list = this.store.leaderboards.get(key) ?? [];
+      let e = list.find((x) => x.playerId === playerId);
+      if (!e) {
+        e = {
+          playerId,
+          callsign: account.callsign,
+          mode: "tvt",
+          board: key,
+          score: 0,
+          matchId: r.matchId,
+          updatedAt: now,
+          stats: { matches: 0, wins: 0, kills: 0, deaths: 0 },
+        };
+        list.push(e);
+      }
+      const st = (e.stats ??= { matches: 0, wins: 0, kills: 0, deaths: 0 });
+      st.matches += 1;
+      if (r.won) st.wins += 1;
+      st.kills += r.kills;
+      st.deaths += r.deaths;
+      e.score = st.wins * TVT_BOARD_POINTS.win + st.kills * TVT_BOARD_POINTS.kill;
+      e.callsign = account.callsign;
+      e.matchId = r.matchId;
+      e.updatedAt = now;
+      this.store.leaderboards.set(key, list);
+    }
   }
 
   /**
@@ -1981,28 +2103,33 @@ export class EconomyService {
   ): boolean {
     if (!this.store.grantIds.has(matchId)) return false;
     const account = this.store.accounts.get(playerId);
-    if (!account) return false;
-    const list = this.store.leaderboards.get(board) ?? [];
-    const existing = list.find((e) => e.playerId === playerId);
-    if (existing) {
-      if (score > existing.score) {
-        existing.score = score;
-        existing.matchId = matchId;
-        existing.updatedAt = new Date().toISOString();
-        existing.callsign = account.callsign;
+    if (!account?.email) return false;
+    // The best result counts on the all-time ranking and on this week's and
+    // this season's.
+    for (const period of LEADERBOARD_PERIODS) {
+      const key = this.periodBoardKey(board, period);
+      const list = this.store.leaderboards.get(key) ?? [];
+      const existing = list.find((e) => e.playerId === playerId);
+      if (existing) {
+        if (score > existing.score) {
+          existing.score = score;
+          existing.matchId = matchId;
+          existing.updatedAt = new Date().toISOString();
+          existing.callsign = account.callsign;
+        }
+      } else {
+        list.push({
+          playerId,
+          callsign: account.callsign,
+          mode,
+          board: key,
+          score,
+          matchId,
+          updatedAt: new Date().toISOString(),
+        });
       }
-    } else {
-      list.push({
-        playerId,
-        callsign: account.callsign,
-        mode,
-        board,
-        score,
-        matchId,
-        updatedAt: new Date().toISOString(),
-      });
+      this.store.leaderboards.set(key, list);
     }
-    this.store.leaderboards.set(board, list);
     return true;
   }
 
@@ -2049,4 +2176,16 @@ export class EconomyError extends Error {
     super(code);
     this.name = "EconomyError";
   }
+}
+
+/** Higher score first; on a TvT tie, the better K/D, then fewer matches. */
+function compareBoardEntries(a: LeaderboardEntry, b: LeaderboardEntry): number {
+  if (b.score !== a.score) return b.score - a.score;
+  if (a.stats && b.stats) {
+    const kd = (s: NonNullable<LeaderboardEntry["stats"]>) => s.kills / Math.max(1, s.deaths);
+    const d = kd(b.stats) - kd(a.stats);
+    if (d !== 0) return d;
+    return a.stats.matches - b.stats.matches;
+  }
+  return 0;
 }

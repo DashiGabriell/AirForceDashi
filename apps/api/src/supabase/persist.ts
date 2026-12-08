@@ -9,6 +9,7 @@ import type {
   PlayerOperationProgress,
   PlayerSeason,
   TelemetryCounters,
+  TvtBoardStats,
   WalletTransaction,
 } from "@afd/economy";
 import type { MailDef, PlayerMailState } from "@afd/economy";
@@ -463,6 +464,7 @@ export class SupabaseEconomyPersist {
       score: number;
       match_id: string;
       updated_at: string;
+      stats?: TvtBoardStats | null;
     }[] = [];
     // The `mode` column holds the board key: a mode, or a CheckPoint course
     // (`checkpoint:lv7`), so each course keeps its own row per player.
@@ -475,11 +477,19 @@ export class SupabaseEconomyPersist {
           score: e.score,
           match_id: e.matchId,
           updated_at: e.updatedAt,
+          ...(e.stats ? { stats: e.stats } : {}),
         });
       }
     }
     if (!rows.length) return;
-    const { error } = await this.db.from("afd_leaderboard_entries").upsert(rows);
+    let { error } = await this.db.from("afd_leaderboard_entries").upsert(rows);
+    if (error && /stats/.test(error.message)) {
+      // The `stats` column (20261207140000_afd_leaderboard_stats.sql) is not
+      // there yet: keep the scores, the TvT columns come back once it is.
+      ({ error } = await this.db
+        .from("afd_leaderboard_entries")
+        .upsert(rows.map(({ stats: _stats, ...r }) => r)));
+    }
     if (error) throw new Error(`persist_leaderboard: ${error.message}`);
   }
 
@@ -500,11 +510,13 @@ export class SupabaseEconomyPersist {
       const entry: LeaderboardEntry = {
         playerId: row.player_id as string,
         callsign: row.callsign as string,
-        mode: board.split(":")[0] as MatchMode,
+        // `checkpoint:lv7`, `tvt@w:2026-W49`, `checkpoint:lv7@s:<season>`.
+        mode: board.split(/[:@]/)[0] as MatchMode,
         board,
         score: Number(row.score),
         matchId: (row.match_id as string) ?? "",
         updatedAt: row.updated_at as string,
+        ...(isTvtStats(row.stats) ? { stats: row.stats } : {}),
       };
       const list = store.leaderboards.get(board) ?? [];
       if (!list.some((e) => e.playerId === entry.playerId)) {
@@ -573,4 +585,12 @@ export class SupabaseEconomyPersist {
 /** 42P01 / PGRST205: tabela inexistente (migration ainda não aplicada). */
 function isMissingTable(e: { code?: string } | null): boolean {
   return !!e && (e.code === "42P01" || e.code === "PGRST205");
+}
+
+function isTvtStats(v: unknown): v is TvtBoardStats {
+  if (!v || typeof v !== "object") return false;
+  const o = v as Record<string, unknown>;
+  return ["matches", "wins", "kills", "deaths"].every(
+    (k) => typeof o[k] === "number" && Number.isFinite(o[k]) && (o[k] as number) >= 0,
+  );
 }

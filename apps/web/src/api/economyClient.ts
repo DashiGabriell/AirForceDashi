@@ -175,6 +175,23 @@ export interface LeaderboardEntry {
   callsign: string;
   mode: string;
   score: number;
+  /** Career level and patente of the pilot (older APIs leave them out). */
+  level?: number;
+  rankName?: string;
+  avatarId?: number;
+  /** TvT: totals behind the score. */
+  stats?: { matches: number; wins: number; kills: number; deaths: number };
+}
+
+/** Time window of a ranking. */
+export type LeaderboardPeriod = "week" | "season" | "all";
+
+export interface LeaderboardView {
+  entries: LeaderboardEntry[];
+  /** Pilots on the ranking (also those below the rows returned). */
+  total: number;
+  /** The logged-in player's row, even below the rows returned. */
+  me: LeaderboardEntry | null;
 }
 
 /** Erro de API com o `code` do servidor (`unauthorized`, `email_taken`, `network`…). */
@@ -596,11 +613,18 @@ export async function fetchLeaderboard(
     | "tvt",
   /** CheckPoint course: `lv7` or `metropolitan` (each has its own ranking). */
   course?: string,
-): Promise<LeaderboardEntry[]> {
-  const q = new URLSearchParams({ mode });
+  period: LeaderboardPeriod = "all",
+  /** Logged in: the answer also carries the player's own row. */
+  token?: string | null,
+): Promise<LeaderboardView> {
+  const q = new URLSearchParams({ mode, period, limit: "50" });
   if (mode === "checkpoint" && course) q.set("course", course);
-  const data = await req<{ entries: LeaderboardEntry[] }>(`/leaderboard?${q}`);
-  return data.entries;
+  const data = await req<{ entries: LeaderboardEntry[]; total?: number; me?: LeaderboardEntry | null }>(
+    `/leaderboard?${q}`,
+    {},
+    token,
+  );
+  return { entries: data.entries, total: data.total ?? data.entries.length, me: data.me ?? null };
 }
 
 export async function fetchPremiumShop(token?: string | null): Promise<{

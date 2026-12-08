@@ -63,11 +63,14 @@ const MODEL_URL: Record<Aircraft, string> = {
   [Aircraft.U2]: U2_MODEL_URL,
 };
 
-/** Exhaust centre in the GLB frame; `y` defaults to the bbox centre line. */
-type NozzleLayout = { twin: boolean; x: number; z: number; y?: number };
+/**
+ * Exhaust centre in the GLB frame; `y` defaults to the bbox centre line.
+ * `builtIn`: the model already has its own nozzles, so no ring is added on top.
+ */
+type NozzleLayout = { twin: boolean; x: number; z: number; y?: number; builtIn?: boolean };
 
 const NOZZLES: Record<Aircraft, NozzleLayout> = {
-  [Aircraft.F22_RAPTOR]: { twin: true, x: 0.42, z: 4.15 },
+  [Aircraft.F22_RAPTOR]: { twin: true, x: 0.3, y: -0.48, z: 3.45, builtIn: true },
   [Aircraft.F15_EAGLE]: { twin: true, x: 0.7, z: 4.2 },
   [Aircraft.F16_FALCON]: { twin: false, x: 0, z: 4.05 },
   [Aircraft.FA18_SUPER_HORNET]: { twin: true, x: 0.55, z: 4.15 },
@@ -195,6 +198,7 @@ function alignAirframe(model: Object3D): void {
 
 function addNozzles(root: Group, aircraft: Aircraft): void {
   const layout = NOZZLES[aircraft] ?? NOZZLES[Aircraft.F22_RAPTOR]!;
+  if (layout.builtIn) return;
   const make = (name: string, x: number) => {
     // Dark metal throat ring — never a bright orange card behind the jet.
     const geo = new CylinderGeometry(0.2, 0.24, 0.32, 12, 1, true);
@@ -216,14 +220,28 @@ function addNozzles(root: Group, aircraft: Aircraft): void {
     return mesh;
   };
   if (layout.twin) {
-    root.add(make("nozzleL", -layout.x), make("nozzleR", layout.x));
+    addAirframePart(root, make("nozzleL", -layout.x));
+    addAirframePart(root, make("nozzleR", layout.x));
   } else {
-    root.add(make("nozzleC", 0));
+    addAirframePart(root, make("nozzleC", 0));
   }
 }
 
+/** Marks what this module puts under `root`, so swaps never drop the caller's children. */
+const AIRFRAME_PART = "jetAirframePart";
+
+function addAirframePart(root: Group, child: Object3D): void {
+  child.userData[AIRFRAME_PART] = true;
+  root.add(child);
+}
+
+/**
+ * Removes only the airframe parts. The flight scene hangs its own children on
+ * the same root (exhaust plume): they must survive the procedural → glb swap.
+ */
 function disposeContents(root: Group): void {
   for (const child of [...root.children]) {
+    if (!child.userData[AIRFRAME_PART]) continue;
     root.remove(child);
     child.traverse((obj) => {
       if (!(obj instanceof Mesh)) return;
@@ -237,7 +255,7 @@ function disposeContents(root: Group): void {
 function fillProcedural(root: Group, aircraft: Aircraft): void {
   disposeContents(root);
   const built = createJetMesh(aircraft);
-  for (const child of [...built.children]) root.add(child);
+  for (const child of [...built.children]) addAirframePart(root, child);
 }
 
 export interface FlightJetHandle {
@@ -267,7 +285,7 @@ export function attachFlightJet(
       model.name = "Airframe";
       alignAirframe(model);
       disposeContents(root);
-      root.add(model);
+      addAirframePart(root, model);
       addNozzles(root, aircraft);
       applyJetSkin(root, skin);
       onAirframe?.();

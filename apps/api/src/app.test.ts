@@ -396,4 +396,36 @@ describe("TvT rewards", () => {
     const wallet = await app.request("/wallet", { headers: { authorization: `Bearer ${a.token}` } });
     expect(((await wallet.json()) as { credits: number }).credits).toBe(pa.balance);
   });
+
+  it("ranks TvT by period, with the asking player's own row and patente", async () => {
+    const { app } = createApiApp(undefined, { persist: null, gameServerSecret: SECRET });
+    const a = await guest(app, "ACE");
+    const b = await guest(app, "BOB");
+    expect((await post(app, report(a.playerId, b.playerId))).status).toBe(200);
+    type View = {
+      mode: string;
+      period: string;
+      total: number;
+      entries: { rank: number; callsign: string; rankName: string; avatarId: number; stats: { kills: number } }[];
+      me: { rank: number; callsign: string } | null;
+    };
+    for (const period of ["week", "season", "all"]) {
+      const res = await app.request(`/leaderboard?mode=tvt&period=${period}`, {
+        headers: { authorization: `Bearer ${b.token}` },
+      });
+      expect(res.status).toBe(200);
+      const v = (await res.json()) as View;
+      expect(v).toMatchObject({ mode: "tvt", period, total: 2, me: { rank: 2, callsign: "BOB" } });
+      expect(v.entries[0]).toMatchObject({ rank: 1, callsign: "ACE", stats: { kills: 2 } });
+      expect(typeof v.entries[0]!.rankName).toBe("string");
+    }
+    // Public without a token; a bad token only leaves "me" out.
+    const anon = (await (await app.request("/leaderboard?mode=tvt")).json()) as View;
+    expect(anon.me).toBeNull();
+    const bad = await app.request("/leaderboard?mode=tvt", { headers: { authorization: "Bearer nope" } });
+    expect(bad.status).toBe(200);
+    expect(((await bad.json()) as View).me).toBeNull();
+    expect((await app.request("/leaderboard?mode=tvt&period=month")).status).toBe(400);
+  });
 });
+

@@ -7,6 +7,8 @@ import {
   TVT_ABANDON_PENALTY,
   TVT_MIN_FORFEIT_WIN_SEC,
   botMatchScale,
+  LEADERBOARD_PERIODS,
+  TVT_BOARD_POINTS,
   type GrantMatchInput,
   type ServerMatchReport,
 } from "./service";
@@ -654,6 +656,96 @@ describe("EconomyService", () => {
       );
       expect(out[0]).toMatchObject({ status: "paid", won: false });
       expect(out[1]).toMatchObject({ status: "unknown", balance: null });
+    });
+  });
+
+  describe("ranking v2: periods, TvT and the player's own row", () => {
+    const tvtReport = (id: string, a: string, b: string, over: Partial<ServerMatchReport> = {}): ServerMatchReport => ({
+      matchId: id,
+      winner: 0,
+      reason: "kills",
+      durationSec: 300,
+      players: [
+        { playerId: a, team: 0, kills: 3, deaths: 1, abandoned: false },
+        { playerId: b, team: 1, kills: 1, deaths: 3, abandoned: false },
+      ],
+      ...over,
+    });
+
+    it("adds up TvT matches on every period, ranks by points and K/D", () => {
+      const eco = new EconomyService();
+      const a = eco.authGuest("ACE");
+      const b = eco.authGuest("BOB");
+      eco.grantServerMatch(tvtReport("t1", a.playerId, b.playerId));
+      eco.grantServerMatch(tvtReport("t2", a.playerId, b.playerId, { winner: 1 }));
+      eco.grantServerMatch(tvtReport("t2", a.playerId, b.playerId, { winner: 1 })); // repeat
+      for (const period of LEADERBOARD_PERIODS) {
+        const v = eco.leaderboardView("tvt", period, b.playerId);
+        expect(v.total).toBe(2);
+        const [first, second] = v.entries;
+        expect(first).toMatchObject({ rank: 1, callsign: "ACE", stats: { matches: 2, wins: 1, kills: 6, deaths: 2 } });
+        expect(first!.score).toBe(TVT_BOARD_POINTS.win + 6 * TVT_BOARD_POINTS.kill);
+        expect(second).toMatchObject({ rank: 2, stats: { matches: 2, wins: 1, kills: 2, deaths: 6 } });
+        expect(v.me).toMatchObject({ rank: 2, playerId: b.playerId, rankName: expect.any(String), level: expect.any(Number) });
+      }
+    });
+
+    it("leaves matches with bots, abandons and bot kills off the TvT ranking", () => {
+      const eco = new EconomyService();
+      const a = eco.authGuest("ACE");
+      const b = eco.authGuest("BOB");
+      eco.grantServerMatch(tvtReport("bots", a.playerId, b.playerId, { bots: 2 }));
+      expect(eco.leaderboardView("tvt").total).toBe(0);
+      eco.grantServerMatch(
+        tvtReport("left", a.playerId, b.playerId, {
+          players: [
+            { playerId: a.playerId, team: 0, kills: 2, deaths: 0, abandoned: false },
+            { playerId: b.playerId, team: 1, kills: 0, deaths: 2, abandoned: true },
+          ],
+        }),
+      );
+      const v = eco.leaderboardView("tvt");
+      expect(v.entries.map((e) => e.callsign)).toEqual(["ACE"]);
+    });
+
+    it("keeps a week ranking apart from the all-time one", () => {
+      const eco = new EconomyService();
+      const a = eco.authGuest("ACE");
+      const b = eco.authGuest("BOB");
+      eco.now = () => new Date("2026-11-30T12:00:00Z"); // week 49
+      eco.grantServerMatch(tvtReport("old", a.playerId, b.playerId));
+      eco.now = () => new Date("2026-12-08T12:00:00Z"); // week 50
+      eco.grantServerMatch(tvtReport("new", b.playerId, a.playerId));
+      expect(eco.leaderboardView("tvt", "all").entries[0]!.stats!.matches).toBe(2);
+      const week = eco.leaderboardView("tvt", "week");
+      expect(week.entries.every((e) => e.stats!.matches === 1)).toBe(true);
+      expect(week.entries[0]!.playerId).toBe(b.playerId);
+    });
+
+    it("ranks a CheckPoint best time on the week, season and all-time boards", () => {
+      const eco = new EconomyService();
+      const g = eco.authGuest("CP");
+      eco.grantMatchReward(g.playerId, { matchId: "cp-1", mode: "checkpoint", level: 1, won: true, timeLeftSec: 20 });
+      for (const period of LEADERBOARD_PERIODS) {
+        const v = eco.leaderboardView("checkpoint:lv1", period, g.playerId);
+        expect(v.total).toBe(1);
+        expect(v.me?.score).toBe(checkpointScore(20));
+      }
+      // The old call still reads the all-time board.
+      expect(eco.getLeaderboard("checkpoint:lv1")).toHaveLength(1);
+    });
+
+    it("gives the player's own row even below the rows returned, and none to a stranger", () => {
+      const eco = new EconomyService();
+      const ids = Array.from({ length: 5 }, (_, i) => eco.authGuest(`P${i}`).playerId);
+      ids.forEach((id, i) =>
+        eco.grantMatchReward(id, { matchId: `ad-${i}`, mode: "antidrone", won: true, score: 100 * (i + 1) }),
+      );
+      const v = eco.leaderboardView("antidrone", "all", ids[0]!, 2);
+      expect(v.entries).toHaveLength(2);
+      expect(v.total).toBe(5);
+      expect(v.me).toMatchObject({ rank: 5, playerId: ids[0] });
+      expect(eco.leaderboardView("antidrone", "all", "nobody").me).toBeNull();
     });
   });
 });
