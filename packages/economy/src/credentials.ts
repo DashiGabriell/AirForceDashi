@@ -14,6 +14,7 @@ export type AuthErrorCode =
   | "invalid_email"
   | "weak_password"
   | "invalid_callsign"
+  | "callsign_taken"
   | "invalid_avatar"
   | "email_taken"
   | "already_registered"

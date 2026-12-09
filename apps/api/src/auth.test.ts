@@ -205,4 +205,56 @@ describe("POST /auth/login", () => {
     expect(blocked.status).toBe(429);
     expect(((await blocked.json()) as { error: string }).error).toBe("rate_limited");
   });
+
+  it("rejects duplicate callsigns on register and rename (case-insensitive)", async () => {
+    const { app } = testApp();
+    const first = await post(app, "/auth/register", OK);
+    expect(first.status).toBe(201);
+    const firstBody = (await first.json()) as { token: string; callsign: string };
+
+    const dupReg = await post(app, "/auth/register", {
+      email: "outro@afd.test",
+      password: OK.password,
+      callsign: "viper-1",
+    });
+    expect(dupReg.status).toBe(409);
+    expect(((await dupReg.json()) as { error: string }).error).toBe("callsign_taken");
+
+    const second = await post(app, "/auth/register", {
+      email: "outro@afd.test",
+      password: OK.password,
+      callsign: "FALCON-2",
+    });
+    expect(second.status).toBe(201);
+    const secondBody = (await second.json()) as { token: string };
+
+    const dupRename = await app.request("/me/callsign", {
+      method: "PUT",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${secondBody.token}`,
+      },
+      body: JSON.stringify({ callsign: "ViPeR-1" }),
+    });
+    expect(dupRename.status).toBe(409);
+    expect(((await dupRename.json()) as { error: string }).error).toBe("callsign_taken");
+
+    // Trocar apenas maiúsculas/minúsculas do próprio nome continua permitido.
+    const selfCase = await app.request("/me/callsign", {
+      method: "PUT",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${firstBody.token}`,
+      },
+      body: JSON.stringify({ callsign: "viper-1" }),
+    });
+    expect(selfCase.status).toBe(200);
+    expect(await selfCase.json()).toEqual({ callsign: "viper-1" });
+
+    // Convidado pedindo um nome já ocupado recebe P-XXXXXX em vez de duplicar.
+    const guest = await post(app, "/auth/guest", { callsign: "VIPER-1" });
+    expect(guest.status).toBe(200);
+    const guestBody = (await guest.json()) as { callsign: string };
+    expect(guestBody.callsign).toMatch(/^P-\d{6}$/);
+  });
 });

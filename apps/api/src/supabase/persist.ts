@@ -51,6 +51,26 @@ export class SupabaseEconomyPersist {
     if (error) throw new Error(`persist_settings: ${error.message}`);
   }
 
+  /** Verifica no banco se o callsign já pertence a outro jogador (case-insensitive). */
+  async isCallsignTaken(callsign: string, excludePlayerId?: string): Promise<boolean> {
+    const wanted = callsign.trim();
+    if (!wanted) return false;
+    // Escapa curingas LIKE (callsign pode conter `_`).
+    const escaped = wanted.replace(/[\\%_]/g, "\\$&");
+    const { data, error } = await this.db
+      .from("afd_player_accounts")
+      .select("player_id, callsign")
+      .ilike("callsign", escaped);
+    if (error) throw new Error(`check_callsign: ${error.message}`);
+    const lower = wanted.toLowerCase();
+    return (data ?? []).some(
+      (r) =>
+        typeof r.callsign === "string" &&
+        r.callsign.toLowerCase() === lower &&
+        r.player_id !== excludePlayerId,
+    );
+  }
+
   /**
    * Grava o callsign novo na conta e em todas as entradas de ranking do jogador
    * (incluindo modos que ainda não foram carregados nesta instância).

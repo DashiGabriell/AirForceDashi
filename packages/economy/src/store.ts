@@ -167,6 +167,17 @@ export class EconomyStore {
     return id ? (this.accounts.get(id) ?? null) : null;
   }
 
+  /** Busca conta pelo callsign (sem diferenciar maiúsculas/minúsculas). */
+  accountByCallsign(callsign: string, excludePlayerId?: string): PlayerAccount | null {
+    const key = callsign.trim().toLowerCase();
+    if (!key) return null;
+    for (const a of this.accounts.values()) {
+      if (excludePlayerId && a.playerId === excludePlayerId) continue;
+      if (a.callsign.toLowerCase() === key) return a;
+    }
+    return null;
+  }
+
   /** Liga e-mail + hash a uma conta existente (guest → conta registrada). */
   setCredentials(
     playerId: string,

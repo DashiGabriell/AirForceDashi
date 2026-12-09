@@ -147,13 +147,23 @@ export function createApiApp(
     }),
   );
 
+  const isUniqueCallsignError = (e: unknown): boolean => {
+    const msg = e instanceof Error ? e.message : String(e ?? "");
+    return msg.includes("afd_player_accounts_callsign_uidx") || msg.includes("duplicate key");
+  };
+
   app.post("/auth/guest", async (c) => {
     await ensureBoot();
     const body = (await c.req.json().catch(() => ({}))) as { callsign?: string };
     const wanted = normalizeCallsign(body.callsign);
-    // Sem nome escolhido (ou o padrão antigo DASHI-1): P-000001, P-000002, …
+    // Sem nome escolhido, padrão antigo (DASHI-1) ou nome já em uso: P-000001, P-000002, …
     let callsign = wanted;
-    if (!wanted || isLegacyGuestCallsign(wanted)) {
+    const taken =
+      wanted && !isLegacyGuestCallsign(wanted)
+        ? Boolean(eco.store.accountByCallsign(wanted)) ||
+          (persist ? await persist.isCallsignTaken(wanted) : false)
+        : false;
+    if (!wanted || isLegacyGuestCallsign(wanted) || taken) {
       callsign = persist ? await persist.nextGuestCallsign() : "";
     }
     const g = eco.authGuest(callsign);
@@ -192,11 +202,18 @@ export function createApiApp(
         );
       }
 
+      const wantedCallsign = normalizeCallsign(body.callsign);
+      if (persist && wantedCallsign) {
+        if (await persist.isCallsignTaken(wantedCallsign, upgradePlayerId ?? undefined)) {
+          throw new EconomyError("callsign_taken", 409);
+        }
+      }
+
       const passwordHash = await hashPassword(body.password);
       const result = eco.registerAccount({
         email,
         passwordHash,
-        callsign: normalizeCallsign(body.callsign),
+        callsign: wantedCallsign,
         upgradePlayerId,
       });
 
@@ -206,6 +223,9 @@ export function createApiApp(
         } catch (e) {
           // Sem persistir a conta sumiria no próximo cold start — desfaz e avisa.
           eco.store.clearCredentials(result.playerId, { callsign: result.prevCallsign });
+          if (isUniqueCallsignError(e)) {
+            throw new EconomyError("callsign_taken", 409);
+          }
           console.error("[afd-api] register persist failed", e);
           throw new EconomyError("persist_failed", 503);
         }
@@ -292,12 +312,19 @@ export function createApiApp(
     try {
       const playerId = await resolvePlayer(c.req.header("Authorization"));
       const body = (await c.req.json().catch(() => null)) as { callsign?: unknown } | null;
+      const wanted = normalizeCallsign(body?.callsign);
+      if (persist && wanted && (await persist.isCallsignTaken(wanted, playerId))) {
+        throw new EconomyError("callsign_taken", 409);
+      }
       const { callsign, prevCallsign } = eco.setCallsign(playerId, body?.callsign);
       if (persist) {
         try {
           await persist.persistCallsign(eco.store, playerId);
         } catch (e) {
           eco.revertCallsign(playerId, prevCallsign);
+          if (isUniqueCallsignError(e)) {
+            throw new EconomyError("callsign_taken", 409);
+          }
           console.error("[afd-api] supabase callsign persist failed", e);
           throw new EconomyError("persist_failed", 503);
         }

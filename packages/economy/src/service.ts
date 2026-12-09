@@ -468,10 +468,12 @@ export class EconomyService {
     wallet: PlayerWallet;
   } {
     const chosen = callsign?.trim() ?? "";
-    // Sem nome, ou o padrão antigo: o próximo P-000001 desta instância.
-    const { account, wallet } = this.store.createGuest(
-      chosen && !isLegacyGuestCallsign(chosen) ? chosen : undefined,
-    );
+    const usable =
+      chosen && !isLegacyGuestCallsign(chosen) && !this.store.accountByCallsign(chosen)
+        ? chosen
+        : undefined;
+    // Sem nome, padrão antigo, ou nome já em uso: o próximo P-000001 desta instância.
+    const { account, wallet } = this.store.createGuest(usable);
     return {
       token: account.token,
       playerId: account.playerId,
@@ -514,6 +516,9 @@ export class EconomyService {
       : undefined;
     if (upgrade?.email) throw new EconomyError("already_registered", 409);
     if (!upgrade && !wanted) throw new EconomyError("invalid_callsign", 400);
+    if (wanted && this.store.accountByCallsign(wanted, upgrade?.playerId)) {
+      throw new EconomyError("callsign_taken", 409);
+    }
 
     let account = upgrade;
     const created = !account;
@@ -592,6 +597,9 @@ export class EconomyService {
     if (!account) throw new EconomyError("not_found", 404);
     const callsign = normalizeCallsign(raw);
     if (!isValidCallsign(callsign)) throw new EconomyError("invalid_callsign", 400);
+    if (this.store.accountByCallsign(callsign, playerId)) {
+      throw new EconomyError("callsign_taken", 409);
+    }
     const prevCallsign = account.callsign;
     this.renameEverywhere(playerId, callsign);
     return { callsign, prevCallsign };

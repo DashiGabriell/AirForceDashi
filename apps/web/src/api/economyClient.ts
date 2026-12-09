@@ -333,6 +333,8 @@ export function authErrorMessage(e: unknown): string {
       return "A senha precisa ter de 8 a 128 caracteres.";
     case "invalid_callsign":
       return "Callsign: 3 a 16 caracteres (letras, números, _ ou -).";
+    case "callsign_taken":
+      return "Este nome de piloto já está em uso. Escolha outro.";
     case "email_taken":
       return "Este e-mail já tem conta. Use “Entrar”.";
     case "already_registered":
