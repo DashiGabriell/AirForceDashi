@@ -142,48 +142,30 @@ function SectionHead({
   );
 }
 
-/** Rank insignia drawn by tier: chevrons → bars → stars → winged star. */
+const RANK_ICONS = [
+  "/icons/ranks/00-recruta.png",
+  "/icons/ranks/01-cadete.png",
+  "/icons/ranks/02-aspirante.png",
+  "/icons/ranks/03-segundo-tenente.png",
+  "/icons/ranks/04-primeiro-tenente.png",
+  "/icons/ranks/05-capitao.png",
+  "/icons/ranks/06-major.png",
+  "/icons/ranks/07-tenente-coronel.png",
+  "/icons/ranks/08-coronel.png",
+  "/icons/ranks/09-brigadeiro.png",
+] as const;
+
+/** Rank insignia PNG by tier (0 = Recruta .. 9 = Brigadeiro). */
 export function Insignia({ index, className = "" }: { index: number; className?: string }) {
-  const chevron = (y: number) => (
-    <path key={y} d={`M8 ${y}l16 9 16-9v6l-16 9-16-9z`} />
-  );
-  let body: ReactNode;
-  if (index <= 5) {
-    const n = Math.min(index + 1, 4);
-    const top = 30 - n * 5;
-    body = (
-      <>
-        {Array.from({ length: n }, (_, i) => chevron(top + i * 10))}
-        {index >= 4 ? <path d="M14 14h20l-10-8z" /> : null}
-        {index === 5 ? <circle cx="24" cy="6" r="3" /> : null}
-      </>
-    );
-  } else if (index <= 7) {
-    const n = index - 5;
-    body = Array.from({ length: n }, (_, i) => (
-      <rect key={i} x="10" y={18 + i * 10 - (n - 1) * 5} width="28" height="6" rx="1" />
-    ));
-  } else if (index <= 9) {
-    const n = index - 7;
-    body = Array.from({ length: n }, (_, i) => (
-      <path
-        key={i}
-        transform={`translate(${n === 1 ? 0 : i === 0 ? -9 : 9} 0)`}
-        d="m24 11 3.5 7.6 8.3.9-6.2 5.6 1.8 8.2L24 29.1l-7.4 4.2 1.8-8.2-6.2-5.6 8.3-.9z"
-      />
-    ));
-  } else {
-    body = (
-      <>
-        <path d="m24 9 3.8 8.2 9 1-6.7 6 1.9 8.9L24 28.6l-8 4.5 1.9-8.9-6.7-6 9-1z" />
-        <path d="M2 18c6 1 10 4 12 9-5-1-9-4-12-9zM46 18c-6 1-10 4-12 9 5-1 9-4 12-9z" opacity="0.7" />
-      </>
-    );
-  }
+  const i = Math.min(RANK_ICONS.length - 1, Math.max(0, Math.floor(index)));
   return (
-    <svg className={`car-insignia ${className}`} viewBox="0 0 48 40" aria-hidden="true">
-      {body}
-    </svg>
+    <img
+      className={`car-insignia ${className}`}
+      src={RANK_ICONS[i]}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+    />
   );
 }
 

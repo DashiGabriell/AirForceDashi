@@ -4706,11 +4706,11 @@ body.tela.tela--config {
   animation: car-spin 40s linear infinite;
 }
 @keyframes car-spin { to { rotate: 360deg; } }
-.car-insignia { width: 44px; height: 36px; fill: currentColor; }
+.car-insignia { width: 44px; height: 44px; object-fit: contain; display: block; }
 .car-insignia--hero {
   position: relative;
   width: 132px;
-  height: 110px;
+  height: 132px;
   color: var(--car-gold);
   filter: drop-shadow(0 0 18px rgba(245, 194, 75, 0.55)) drop-shadow(0 4px 0 rgba(0, 0, 0, 0.5));
   animation: car-emblem 800ms cubic-bezier(0.34, 1.56, 0.64, 1) 150ms both;
@@ -4823,6 +4823,8 @@ body.tela.tela--config {
   white-space: nowrap;
   color: var(--c-white);
 }
+.car-ladder__step.is-locked .car-insignia { filter: grayscale(1) brightness(0.45); opacity: 0.65; }
+.car-ladder__step.is-done .car-insignia { opacity: 0.85; }
 .car-ladder__step.is-locked .car-ladder__name { color: var(--c-grey); }
 .car-ladder__lv { font: 600 9px/1 var(--font-mono); letter-spacing: 0.14em; color: var(--c-grey); }
 
@@ -6617,7 +6619,7 @@ body.tela.tela--config {
 .pf-edit__hint { margin: 6px 0 0; font-size: 0.78rem; color: var(--c-grey); }
 
 .pf-rank { display: flex; align-items: center; gap: 12px; margin: 18px 0 12px; }
-.pf-rank__ins { width: 48px; height: 40px; color: var(--car-gold); filter: drop-shadow(0 0 10px rgba(245, 194, 75, 0.45)); }
+.pf-rank__ins { width: 48px; height: 48px; color: var(--car-gold); filter: drop-shadow(0 0 10px rgba(245, 194, 75, 0.45)); }
 .pf-rank__body { display: flex; flex-direction: column; gap: 3px; }
 .pf-rank__name { font-family: var(--font-display); font-size: 1.7rem; line-height: 1; letter-spacing: 0.06em; text-transform: uppercase; color: var(--car-gold); }
 .pf-rank__sub { font: 600 10px/1.2 var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--c-grey); }
@@ -7435,7 +7437,7 @@ button.car-bp-node:focus-visible { outline: 2px solid var(--car-gold, #f5c24b); 
   text-transform: uppercase;
   color: var(--c-grey);
 }
-.car-insignia--row { width: 16px; height: 13px; color: var(--car-gold); }
+.car-insignia--row { width: 18px; height: 18px; color: var(--car-gold); }
 .car-table__stat { font: 600 12px/1 var(--font-mono); color: rgba(245, 245, 247, 0.82); font-variant-numeric: tabular-nums; width: 92px; }
 .car-table--tvt .car-table__num { width: 92px; }
 .car-table__sep td {
