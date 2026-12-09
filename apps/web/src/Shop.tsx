@@ -774,7 +774,7 @@ export function Shop({
   };
 
   const TABS: { id: Tab; label: string }[] = [
-    { id: "offers", label: "Ofertas do dia" },
+    { id: "offers", label: "Destaques" },
     { id: "credits", label: "Cosméticos" },
     { id: "premium", label: "Dashi Coins" },
     { id: "pass", label: "Passe" },
@@ -808,13 +808,18 @@ export function Shop({
         </nav>
 
         <section className="hub-main">
-          {/* ============================ OFERTAS DO DIA ============================ */}
+          {/* ============================ DESTAQUES ============================ */}
           <div className={`hub-panel${tab === "offers" ? " is-on" : ""}`} hidden={tab !== "offers"}>
-            {tab === "offers" ? (
+            {tab === "offers" ? (() => {
+              const SEVEN_DAYS_MS = 7 * 86_400_000;
+              const newItems = (items ?? [])
+                .filter((i) => i.createdAt && now - Date.parse(i.createdAt) <= SEVEN_DAYS_MS)
+                .sort((a, b) => Date.parse(b.createdAt!) - Date.parse(a.createdAt!));
+              return (
               <div className="car-main">
                 <SectionHead
                   kicker="Loja · Vitrine"
-                  title="Ofertas do dia"
+                  title="Destaques"
                   aside={
                     rotation.status === "ready" ? (
                       <span className="shp-wallet shp-renew" title="Hora UTC">
@@ -824,6 +829,7 @@ export function Shop({
                     ) : undefined
                   }
                 />
+                <p className="car-sub">Ofertas do dia</p>
                 <RemoteGate
                   state={rotation}
                   what="a vitrine"
@@ -853,8 +859,39 @@ export function Shop({
                     )
                   }
                 </RemoteGate>
+
+                <p className="car-sub" style={{ marginTop: 28 }}>Novidades · últimos 7 dias</p>
+                {newItems.length === 0 ? (
+                  <p className="car-empty">Nenhum lançamento nos últimos 7 dias.</p>
+                ) : (
+                  <div className="shp-grid">
+                    {newItems.map((item, i) => {
+                      const dcl = item.kind === "decal" ? publishedDecal(item.id) : null;
+                      const dclMeta = dcl ? decalMetaText(dcl.slot) : null;
+                      return (
+                        <ItemCard
+                          key={item.id}
+                          name={item.name}
+                          kind={item.kind}
+                          rarity={item.rarity}
+                          price={item.costDashiCoins}
+                          currency="dc"
+                          balance={dashiCoins}
+                          owned={item.owned === true}
+                          delay={Math.min(i, 10) * 40}
+                          onBuy={() => ask({ kind: "item", item })}
+                          thumb={item.thumb}
+                          aircraft={item.aircraft}
+                          subtitle={dclMeta ? `Ponto: ${dclMeta.slotLabel} · Serve em: ${dclMeta.fitsText}` : undefined}
+                          onView={viewable(item) ? () => setViewing(item) : undefined}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            ) : null}
+              );
+            })() : null}
           </div>
 
           {/* ========================== COSMÉTICOS (DC) ========================== */}

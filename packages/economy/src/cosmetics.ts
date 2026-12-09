@@ -126,9 +126,11 @@ export interface PublishedCosmeticDef {
   tintable?: boolean;
   /** False quando tirado da loja (mantido para quem já comprou). */
   active?: boolean;
+  /** Data de publicação no banco (ISO). */
+  createdAt?: string;
 }
 
-export type CosmeticShopItem = ItemCatalogEntry & { thumb: string };
+export type CosmeticShopItem = ItemCatalogEntry & { thumb: string; createdAt?: string };
 
 export function cosmeticShopItem(c: PublishedCosmeticDef): CosmeticShopItem {
   return {
@@ -140,6 +142,7 @@ export function cosmeticShopItem(c: PublishedCosmeticDef): CosmeticShopItem {
     costDashiCoins: c.costDashiCoins,
     combatEffect: false,
     thumb: c.thumb,
+    ...(c.createdAt ? { createdAt: c.createdAt } : {}),
   };
 }
 
@@ -211,6 +214,7 @@ export function cosmeticsFromRows(rows: Row[]): { cosmetics: PublishedCosmeticDe
       thumb: String(r.thumb_url),
       version,
       active,
+      ...(typeof r.created_at === "string" && Number.isFinite(Date.parse(r.created_at)) ? { createdAt: r.created_at } : {}),
       ...(kind === "frame" ? { opening: meta.opening as number, shape: meta.shape === "square" ? "square" : "round" } : {}),
       ...(kind === "decal" ? { slot: meta.slot as DecalSlotId, tintable: meta.tintable === true } : {}),
     });

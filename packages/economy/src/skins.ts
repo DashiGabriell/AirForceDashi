@@ -34,10 +34,12 @@ export interface PublishedSkinDef {
   thumb: string;
   /** Ausente: o jogo mantém o metal/rugosidade do modelo. */
   finish?: SkinFinishId;
+  /** Data de publicação no banco (ISO). */
+  createdAt?: string;
 }
 
 /** Item de loja de uma skin publicada (o resto da loja já entende kind "skin"). */
-export type SkinShopItem = ItemCatalogEntry & { aircraft: number; thumb: string; texture: string };
+export type SkinShopItem = ItemCatalogEntry & { aircraft: number; thumb: string; texture: string; createdAt?: string };
 
 export function skinShopItem(s: PublishedSkinDef): SkinShopItem {
   return {
@@ -51,6 +53,7 @@ export function skinShopItem(s: PublishedSkinDef): SkinShopItem {
     aircraft: s.aircraft,
     thumb: s.thumb,
     texture: s.texture,
+    ...(s.createdAt ? { createdAt: s.createdAt } : {}),
   };
 }
 
@@ -93,6 +96,7 @@ export function skinsFromRows(rows: Row[]): { skins: PublishedSkinDef[]; rejecte
       texture: String(r.texture_url),
       thumb: String(r.thumb_url),
       ...(isSkinFinishId(r.finish) ? { finish: r.finish } : {}),
+      ...(typeof r.created_at === "string" && Number.isFinite(Date.parse(r.created_at)) ? { createdAt: r.created_at } : {}),
     });
   }
   skins.sort((a, b) => a.aircraft - b.aircraft || a.name.localeCompare(b.name));

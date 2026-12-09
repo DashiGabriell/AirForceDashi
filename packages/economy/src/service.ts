@@ -1278,7 +1278,7 @@ export class EconomyService {
   }
 
   /** Cosméticos à venda: catálogo do código + skins e molduras publicadas. */
-  itemCatalog(): (ItemCatalogEntry & { aircraft?: number; thumb?: string; texture?: string })[] {
+  itemCatalog(): (ItemCatalogEntry & { aircraft?: number; thumb?: string; texture?: string; createdAt?: string })[] {
     return [...ITEM_CATALOG, ...this.publishedSkins().map(skinShopItem), ...this.publishedCosmetics().map(cosmeticShopItem)];
   }
 

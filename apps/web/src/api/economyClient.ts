@@ -73,6 +73,8 @@ export interface ShopItem {
   aircraft?: number;
   thumb?: string;
   texture?: string;
+  /** Data de publicação no banco (ISO), presente apenas em itens publicados. */
+  createdAt?: string;
 }
 
 export interface DcPack {
