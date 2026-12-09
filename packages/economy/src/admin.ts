@@ -535,13 +535,13 @@ export function validateEvent(input: Row): { event: Row; missions: Row[] } {
   return { event, missions };
 }
 
-export function validateShopOffer(input: Row): Row {
+export function validateShopOffer(input: Row, extraIds?: ReadonlySet<string>): Row {
   const startsAt = iso(input.starts_at, "starts_at");
   const endsAt = iso(input.ends_at, "ends_at");
   checkWindow(startsAt, endsAt);
   const itemId = typeof input.item_id === "string" ? input.item_id.trim() : "";
   // Só item da loja entra na vitrine (o emblema do login não se vende).
-  if (!rotationItems().some((i) => i.id === itemId)) bad("item_id");
+  if (!extraIds?.has(itemId) && !rotationItems().some((i) => i.id === itemId)) bad("item_id");
   return {
     id: slug(input.id),
     item_id: itemId,
@@ -688,14 +688,19 @@ export function catalogFromRows(
     rows.events.filter((r) => r.active !== false && Date.parse(String(r.ends_at)) >= since),
     rows.event_missions,
   );
-  const shop = sanitizeShopOffers(
-    rows.shop_offers.filter((r) => r.active !== false && Date.parse(String(r.ends_at)) >= t),
-  );
   const st = rows.liveops_settings.find((r) => Number(r.id) === 1);
   const daily = dailyConfigFromSettings(st);
   const skins = skinsFromRows(rows.skins ?? []);
   const cosmetics = cosmeticsFromRows(rows.cosmetics ?? []);
   const shopItems = shopItemsFromRows(rows.shop_items ?? []);
+  const publishedIds = new Set<string>([
+    ...skins.skins.map((s) => s.id),
+    ...cosmetics.cosmetics.filter((c) => c.active !== false && isCosmeticSellable(c.kind)).map((c) => c.id),
+  ]);
+  const shop = sanitizeShopOffers(
+    rows.shop_offers.filter((r) => r.active !== false && Date.parse(String(r.ends_at)) >= t),
+    publishedIds,
+  );
 
   const result = sanitizeCatalog({
     seasons,
@@ -1038,13 +1043,7 @@ export class AdminService {
     return {
       rows,
       rejected: [...rejected, ...mail.rejected],
-      items: rotationItems().map((i) => ({
-        id: i.id,
-        name: i.name,
-        currency: i.currency,
-        basePrice: i.basePrice,
-        rarity: i.rarity,
-      })),
+      items: dbOfferItems(rows),
       rewardItems: [
         ...rotationItems().map((i) => ({ id: i.id, name: i.name })),
         { id: LOGIN_CYCLE_ITEM_ID, name: "Emblema Assíduo (login)" },
@@ -1119,12 +1118,14 @@ export class AdminService {
   }
 
   async saveShopOffer(actor: AdminActor, input: Row): Promise<Row> {
-    const row = validateShopOffer(input);
     const rows = await this.store.rows();
+    const extraIds = new Set(dbOfferItems(rows).map((i) => i.id));
+    const row = validateShopOffer(input, extraIds);
     const existed = rows.shop_offers.some((o) => o.id === row.id);
     await this.store.upsert("shop_offers", [row]);
+    const label = dbOfferItems(rows).find((i) => i.id === row.item_id)?.name ?? itemName(String(row.item_id));
     await this.done(actor, existed ? "update" : "create", "shop_offers", String(row.id),
-      `Oferta ${itemName(String(row.item_id))} -${row.discount_pct}% ${existed ? "editada" : "agendada"}`);
+      `Oferta ${label} -${row.discount_pct}% ${existed ? "editada" : "agendada"}`);
     return row;
   }
 
@@ -1413,6 +1414,42 @@ function validateCosmetic(input: Row, prev: Row | undefined): Row {
 
 function itemName(id: string): string {
   return rotationItems().find((i) => i.id === id)?.name ?? id;
+}
+
+/**
+ * Itens reais existentes e ativos no banco de dados (skins publicadas,
+ * cosméticos à venda e itens explicitamente gravados em afd_shop_items).
+ */
+function dbOfferItems(rows: AdminRows): AdminState["items"] {
+  const out: AdminState["items"] = [];
+  const seen = new Set<string>();
+  const add = (item: AdminState["items"][number]) => {
+    if (seen.has(item.id)) return;
+    seen.add(item.id);
+    out.push(item);
+  };
+  for (const s of skinsFromRows(rows.skins ?? []).skins) {
+    add({ id: s.id, name: s.name, currency: "dc", basePrice: s.costDashiCoins, rarity: s.rarity });
+  }
+  for (const c of cosmeticsFromRows(rows.cosmetics ?? []).cosmetics) {
+    if (c.active === false || !isCosmeticSellable(c.kind)) continue;
+    add({ id: c.id, name: c.name, currency: "dc", basePrice: c.costDashiCoins, rarity: c.rarity });
+  }
+  for (const o of shopItemsFromRows(rows.shop_items ?? []).overrides) {
+    if (o.active === false) continue;
+    const def = shopItemDefault(o.id);
+    if (!def || def.kind === "pack") continue;
+    const price = o.costDashiCoins ?? def.costDashiCoins;
+    if (price == null) continue;
+    add({
+      id: def.id,
+      name: o.name ?? def.name,
+      currency: "dc",
+      basePrice: price,
+      rarity: o.rarity ?? def.rarity ?? "common",
+    });
+  }
+  return out;
 }
 
 function randomHex(bytes: number): string {

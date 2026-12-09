@@ -1363,6 +1363,24 @@ export class EconomyService {
   /** Ofertas da vitrine agora (mesmas para todos). */
   shopRotation(): RotationOffer[] {
     const now = this.now();
+    const extraItems = [
+      ...this.publishedSkins().map((s) => ({
+        id: s.id,
+        name: s.name,
+        kind: "skin" as const,
+        rarity: s.rarity,
+        currency: "dc" as const,
+        basePrice: s.costDashiCoins,
+      })),
+      ...this.publishedCosmetics().map((c) => ({
+        id: c.id,
+        name: c.name,
+        kind: c.kind === "frame" ? ("frame" as const) : c.kind === "decal" ? ("decal" as const) : ("emblem" as const),
+        rarity: c.rarity,
+        currency: "dc" as const,
+        basePrice: c.costDashiCoins,
+      })),
+    ];
     return buildRotation({
       dayKey: periodKeyFor("daily", now),
       now,
@@ -1370,6 +1388,7 @@ export class EconomyService {
       scheduled: this.liveOps.shopOffers,
       prices: this.flags.prices,
       ...(this.liveOps.shopItems ? { overrides: this.liveOps.shopItems } : {}),
+      extraItems,
     });
   }
 

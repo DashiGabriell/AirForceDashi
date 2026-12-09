@@ -846,11 +846,17 @@ function OfferEditor({ ctx, row, onClose }: { ctx: Ctx; row: Row | null; onClose
               </optgroup>
             ) : null}
             <optgroup label="Dashi Coins">
-              {items.filter((i) => i.currency === "dc").map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.name} · {fmt(i.basePrice)} DC
+              {items.filter((i) => i.currency === "dc").length ? (
+                items.filter((i) => i.currency === "dc").map((i) => (
+                  <option key={i.id} value={i.id}>
+                    {i.name} · {fmt(i.basePrice)} DC
+                  </option>
+                ))
+              ) : (
+                <option value="" disabled>
+                  Nenhum item ativo no banco de dados
                 </option>
-              ))}
+              )}
             </optgroup>
           </select>
         </Field>

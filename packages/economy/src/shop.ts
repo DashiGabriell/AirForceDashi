@@ -145,9 +145,12 @@ export function buildRotation(opts: {
   scheduled: ShopOfferDef[];
   prices?: Record<string, number>;
   overrides?: ShopItemOverride[];
+  /** Itens publicados no banco (skins e cosméticos) que podem entrar em oferta agendada. */
+  extraItems?: RotationItem[];
 }): RotationOffer[] {
   const items = rotationItems(opts.prices, opts.overrides);
   const byId = new Map(items.map((i) => [i.id, i]));
+  for (const extra of opts.extraItems ?? []) byId.set(extra.id, extra);
   const t = opts.now.getTime();
   const out: RotationOffer[] = [];
 
@@ -194,11 +197,15 @@ export function buildRotation(opts: {
  * Linhas de afd_shop_offers → ShopOfferDef. Item inexistente, desconto fora
  * de [MIN_DISCOUNT, MAX_DISCOUNT] ou janela inválida descartam a linha.
  */
-export function sanitizeShopOffers(rows: Record<string, unknown>[]): {
+export function sanitizeShopOffers(
+  rows: Record<string, unknown>[],
+  extraIds?: ReadonlySet<string>,
+): {
   offers: ShopOfferDef[];
   rejected: string[];
 } {
   const known = new Set(rotationItems().map((i) => i.id));
+  if (extraIds) for (const id of extraIds) known.add(id);
   const offers: ShopOfferDef[] = [];
   const rejected: string[] = [];
   for (const r of rows) {
