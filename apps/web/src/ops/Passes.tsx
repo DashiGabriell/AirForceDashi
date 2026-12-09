@@ -1,6 +1,5 @@
 import {
   DEFAULT_LIVEOPS_CATALOG,
-  PASS_OFFERS,
   SEASON_LEVELS,
   SEASON_WEEKS,
   SEASON_XP_PER_LEVEL,
@@ -16,7 +15,6 @@ import { invalidField, opsApi, opsErrorText, type Row, type SavedResult } from "
 import type { Ctx } from "./Sections";
 import { DateIn, Empty, Field, NumIn, PageHead, Panel, PhasePill, TextIn, fmt, fmtDateTime, phaseOf } from "./ui";
 
-const OFFER = PASS_OFFERS[0]!;
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 
 interface PassDraft {
@@ -399,8 +397,14 @@ function Desk({
         <Fact label="Curva" value={`${fmt(levels)} × ${fmt(xpPer)}`} hint={`${fmt(levels * xpPer)} XP para fechar`} />
         <Fact
           label="Premium"
-          value={brl.format(ctx.state.shopItems?.find((i) => i.id === "premium_pass")?.effective.priceBrl ?? OFFER.priceBrl)}
-          hint={`ou ${fmt(ctx.state.shopItems?.find((i) => i.id === "premium_pass")?.effective.costDashiCoins ?? OFFER.priceDc)} DC · o preço fica em Preços`}
+          value={(() => {
+            const pass = ctx.state.shopItems?.find((i) => i.id === "premium_pass");
+            return pass ? brl.format(pass.effective.priceBrl ?? 0) : "Fora da loja";
+          })()}
+          hint={(() => {
+            const pass = ctx.state.shopItems?.find((i) => i.id === "premium_pass");
+            return pass ? `ou ${fmt(pass.effective.costDashiCoins ?? 0)} DC · o preço fica em Preços` : "O preço fica em Preços";
+          })()}
         />
         <Fact label="Trilha" value={custom ? `${rewards.length}` : "Gerada"} hint={custom ? "linhas gravadas no painel" : "cosmético gerado não entra no inventário"} />
       </div>

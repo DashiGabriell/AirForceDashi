@@ -75,6 +75,9 @@ export const opsApi = {
   saveShopItem: (row: Row) => call<SavedResult>("/admin/shop-items", { method: "PUT", body: row }),
   resetShopItem: (id: string) =>
     call<{ ok: true; state: AdminState }>(`/admin/shop-items/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  saveBundle: (row: Row) => call<SavedResult>("/admin/bundles", { method: "PUT", body: row }),
+  deleteBundle: (id: string) =>
+    call<{ ok: true; state: AdminState }>(`/admin/bundles/${encodeURIComponent(id)}`, { method: "DELETE" }),
   toggle: (entity: ToggleEntity, id: string, active: boolean) =>
     call<SavedResult>("/admin/toggle", { method: "POST", body: { entity, id, active } }),
 };
@@ -123,6 +126,7 @@ const FIELD_LABEL: Record<string, string> = {
   finish: "Acabamento",
   dashi_coins: "Dashi Coin entregues",
   price_brl: "Preço (R$, até 2 casas)",
+  one_time: "Uma vez por conta",
   active: "Na loja",
   image: "Imagem",
   image_not_png: "Imagem (precisa ser PNG)",

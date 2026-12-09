@@ -11,6 +11,7 @@ import type { DailyConfig } from "./daily";
 import type { EventDef } from "./events";
 import type { PassRewardDef } from "./monetization";
 import type { PublishedSkinDef } from "./skins";
+import type { PublishedBundleDef } from "./bundles";
 import type { PublishedCosmeticDef } from "./cosmetics";
 import type { ShopItemOverride } from "./shopItems";
 import type { ShopOfferDef } from "./shop";
@@ -64,6 +65,8 @@ export interface LiveOpsCatalog {
   cosmetics?: PublishedCosmeticDef[];
   /** Itens da loja editados no painel (nome, raridade, preço, à venda). */
   shopItems?: ShopItemOverride[];
+  /** Pacotes de skins e cosméticos publicados no painel (ausente = nenhum). */
+  bundles?: PublishedBundleDef[];
   /** Calendário de login e 1ª vitória editados no painel (ausente = padrão do código). */
   daily?: DailyConfig;
 }
@@ -281,6 +284,7 @@ export function sanitizeCatalog(raw: {
   skins?: PublishedSkinDef[];
   cosmetics?: PublishedCosmeticDef[];
   shopItems?: ShopItemOverride[];
+  bundles?: PublishedBundleDef[];
 }): { catalog: LiveOpsCatalog; rejected: string[] } {
   const rejected: string[] = [];
   const seasons = raw.seasons.filter((s) => {
@@ -319,6 +323,7 @@ export function sanitizeCatalog(raw: {
       ...(raw.skins?.length ? { skins: raw.skins } : {}),
       ...(raw.cosmetics?.length ? { cosmetics: raw.cosmetics } : {}),
       ...(raw.shopItems?.length ? { shopItems: raw.shopItems } : {}),
+      ...(raw.bundles?.length ? { bundles: raw.bundles } : {}),
     },
     rejected,
   };

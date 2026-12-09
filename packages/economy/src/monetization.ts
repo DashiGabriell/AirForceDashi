@@ -1,44 +1,24 @@
-/** Dashi Coins packs + Battle Pass — economia-v1.md §9 / §11. */
+/**
+ * Formato do que a loja cobra em reais. O catálogo em si não fica aqui:
+ * pacotes de Dashi Coin e o passe premium são linhas de afd_shop_items.
+ */
 
 export interface DcPack {
   id: string;
   name: string;
   dashiCoins: number;
   priceBrl: number;
-  /** One-time offer */
+  /** Oferta de uma vez por conta. */
   oneTime?: boolean;
 }
 
-export const DC_PACKS: DcPack[] = [
-  { id: "dc_100", name: "100 DC", dashiCoins: 100, priceBrl: 4.9 },
-  { id: "dc_250", name: "250 DC", dashiCoins: 250, priceBrl: 9.9 },
-  { id: "dc_600", name: "600 DC", dashiCoins: 600, priceBrl: 19.9 },
-  { id: "dc_1500", name: "1.500 DC", dashiCoins: 1500, priceBrl: 39.9 },
-  { id: "dc_3500", name: "3.500 DC", dashiCoins: 3500, priceBrl: 79.9 },
-  {
-    id: "starter_pack",
-    name: "Starter Pack",
-    dashiCoins: 200,
-    priceBrl: 9.9,
-    oneTime: true,
-  },
-];
-
 export interface PassOffer {
-  id: "premium_pass";
+  id: string;
   name: string;
   priceBrl: number;
   /** Mesmo passe pago em Dashi Coins. */
   priceDc: number;
 }
-
-/**
- * Passe premium (economia ideal §9): um preço só, sem nível avulso nem pacote
- * com níveis de brinde. Só visual.
- */
-export const PASS_OFFERS: PassOffer[] = [
-  { id: "premium_pass", name: "Passe Premium", priceBrl: 24.9, priceDc: 800 },
-];
 
 /** Níveis do passe e XP por nível: o mesmo XP da carreira enche o passe. */
 export const SEASON_LEVELS = 40;

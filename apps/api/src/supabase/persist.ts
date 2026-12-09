@@ -680,7 +680,7 @@ export class SupabaseEconomyPersist {
 
     // Eventos (20261204160000) e vitrine (20261204180000): sem as tabelas, ficam vazios.
     const since = new Date(Date.now() - 86_400_000).toISOString();
-    const [eventsRes, eventMissionsRes, offersRes, skinsRes, itemsRes, cosmeticsRes] = await Promise.all([
+    const [eventsRes, eventMissionsRes, offersRes, skinsRes, itemsRes, cosmeticsRes, bundlesRes, bundleItemsRes] = await Promise.all([
       this.db.from("afd_events").select("*").eq("active", true).gte("ends_at", since),
       this.db.from("afd_event_missions").select("*"),
       this.db.from("afd_shop_offers").select("*").eq("active", true).gte("ends_at", new Date().toISOString()),
@@ -691,6 +691,9 @@ export class SupabaseEconomyPersist {
       // Molduras/emblemas/decalques publicados (20261209120000): carrega também
       // inativos para desenhar o que o piloto já comprou (loja filtra por active).
       this.db.from("afd_cosmetics").select("*"),
+      // Pacotes de skins e cosméticos (20261209190000): sem a tabela, nenhum.
+      this.db.from("afd_bundles").select("*"),
+      this.db.from("afd_bundle_items").select("*"),
     ]);
     const eventsOk = !isMissingTable(eventsRes.error) && !isMissingTable(eventMissionsRes.error);
     if (eventsOk) {
@@ -705,6 +708,11 @@ export class SupabaseEconomyPersist {
     if (itemsOk && itemsRes.error) throw new Error(`load_shop_items: ${itemsRes.error.message}`);
     const cosmeticsOk = !isMissingTable(cosmeticsRes.error);
     if (cosmeticsOk && cosmeticsRes.error) throw new Error(`load_cosmetics: ${cosmeticsRes.error.message}`);
+    const bundlesOk = !isMissingTable(bundlesRes.error) && !isMissingTable(bundleItemsRes.error);
+    if (bundlesOk) {
+      if (bundlesRes.error) throw new Error(`load_bundles: ${bundlesRes.error.message}`);
+      if (bundleItemsRes.error) throw new Error(`load_bundle_items: ${bundleItemsRes.error.message}`);
+    }
 
     // Mesmo caminho do painel (packages/economy/src/admin.ts): banco e painel nunca discordam.
     return catalogFromRows({
@@ -718,6 +726,8 @@ export class SupabaseEconomyPersist {
       skins: skinsOk ? (skinsRes.data ?? []) : [],
       shop_items: itemsOk ? (itemsRes.data ?? []) : [],
       cosmetics: cosmeticsOk ? (cosmeticsRes.data ?? []) : [],
+      bundles: bundlesOk ? (bundlesRes.data ?? []) : [],
+      bundle_items: bundlesOk ? (bundleItemsRes.data ?? []) : [],
     });
   }
 

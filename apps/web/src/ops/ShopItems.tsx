@@ -11,13 +11,14 @@ import type { Ctx } from "./Sections";
 import { Drawer, Empty, Field, FieldGroup, NumIn, PageHead, Panel, Select, Switch, TextIn, fmt, priceSuggestionHint } from "./ui";
 
 type AdminShopItem = Ctx["state"]["shopItems"][number];
-type Section = "all" | "cosmetic" | "premium" | "pack" | "skin" | "frame";
+type Section = "all" | "cosmetic" | "premium" | "pack" | "pass" | "skin" | "frame";
 type Status = "all" | "on" | "off" | "edited";
 
 const SECTION_LABEL: Record<Exclude<Section, "all">, string> = {
   cosmetic: "Cosméticos",
   premium: "Premium",
   pack: "Pacotes de DC",
+  pass: "Passe",
   skin: "Skins publicadas",
   frame: "Molduras e emblemas",
 };
@@ -29,6 +30,7 @@ const KIND_LABEL: Record<string, string> = {
   frame: "Moldura",
   effect: "Efeito",
   pack: "Pacote de DC",
+  pass: "Passe",
 };
 
 const RARITY: [string, string][] = [
@@ -51,6 +53,7 @@ interface ListItem {
   price: string;
   active: boolean;
   edited: boolean;
+  custom: boolean;
   source: AdminShopItem | Row;
 }
 
@@ -67,7 +70,8 @@ function fromCode(i: AdminShopItem): ListItem {
         ? `${fmt(e.dashiCoins ?? 0)} DC · ${brl.format(e.priceBrl ?? 0)}`
         : `${fmt(e.costDashiCoins ?? 0)} DC`,
     active: e.active,
-    edited: !!i.override && (Object.entries(i.override).some(([k, v]) => !["id", "active", "created_at"].includes(k) && v != null) || i.override.active === false),
+    edited: i.section !== "pack" && !!i.override && (Object.entries(i.override).some(([k, v]) => !["id", "active", "created_at"].includes(k) && v != null) || i.override.active === false),
+    custom: i.section === "pack",
     source: i,
   };
 }
@@ -82,6 +86,7 @@ function fromFrame(r: Row): ListItem {
     price: `${fmt(Number(r.cost_dc))} DC`,
     active: r.active !== false,
     edited: false,
+    custom: false,
     source: r,
   };
 }
@@ -96,6 +101,7 @@ function fromSkin(r: Row): ListItem {
     price: `${fmt(Number(r.cost_dc))} DC`,
     active: r.active !== false,
     edited: false,
+    custom: false,
     source: r,
   };
 }
@@ -110,7 +116,7 @@ export function ShopItems({ ctx }: { ctx: Ctx }) {
 
   const all = useMemo<ListItem[]>(
     () => [
-      ...(ctx.state.shopItems ?? []).map(fromCode),
+      ...(ctx.state.shopItems ?? []).filter((i) => i.section !== "pass").map(fromCode),
       ...(ctx.state.rows.skins ?? []).map(fromSkin),
       ...(ctx.state.rows.cosmetics ?? []).map(fromFrame),
     ],
@@ -148,7 +154,7 @@ export function ShopItems({ ctx }: { ctx: Ctx }) {
     try {
       const res = await opsApi.resetShopItem(i.id);
       ctx.setState(res.state);
-      ctx.toast(`"${i.name}" voltou ao padrão.`);
+      ctx.toast(i.custom ? `"${i.name}" apagado.` : `"${i.name}" voltou ao padrão.`);
     } catch (e) {
       ctx.toast(opsErrorText(e), true);
     } finally {
@@ -273,9 +279,15 @@ export function ShopItems({ ctx }: { ctx: Ctx }) {
                       <button type="button" className="ops-link ops-link--danger" disabled={busy === i.id} onClick={() => void toggle(i)}>
                         {i.active ? "Tirar da loja" : "Pôr à venda"}
                       </button>
-                      {i.section !== "skin" && i.section !== "frame" && (i.source as AdminShopItem).override ? (
-                        <button type="button" className="ops-link" disabled={busy === i.id} onClick={() => void reset(i)} onBlur={() => setConfirmReset(null)}>
-                          {confirmReset === i.id ? "Confirmar?" : "Restaurar"}
+                      {i.section !== "skin" && i.section !== "frame" && (i.custom || (i.source as AdminShopItem).override) ? (
+                        <button
+                          type="button"
+                          className={`ops-link${i.custom ? " ops-link--danger" : ""}`}
+                          disabled={busy === i.id}
+                          onClick={() => void reset(i)}
+                          onBlur={() => setConfirmReset(null)}
+                        >
+                          {confirmReset === i.id ? (i.custom ? "Apagar?" : "Confirmar?") : i.custom ? "Apagar" : "Restaurar"}
                         </button>
                       ) : null}
                     </td>
@@ -315,7 +327,7 @@ function ItemEditor({ ctx, item, onClose }: { ctx: Ctx; item: AdminShopItem; onC
     setBad(null);
     try {
       const body: Row = pack
-        ? { id: d.id, name: d.name, dashi_coins: d.dashi_coins, price_brl: d.price_brl, active: d.active }
+        ? { id: d.id, kind: "pack", name: d.name, dashi_coins: d.dashi_coins, price_brl: d.price_brl, one_time: item.oneTime === true, active: d.active }
         : { id: d.id, name: d.name, rarity: d.rarity, cost_dc: d.cost_dc, active: d.active };
       const res = await opsApi.saveShopItem(body);
       ctx.setState(res.state);
@@ -341,16 +353,16 @@ function ItemEditor({ ctx, item, onClose }: { ctx: Ctx; item: AdminShopItem; onC
       onSave={() => void save()}
     >
       <div className="ops-form">
-        <Field label="Nome na loja" bad={bad === "name"} hint={def(item.name)} full>
+        <Field label="Nome na loja" bad={bad === "name"} hint={item.section === "pack" ? "Como o pacote aparece para o jogador." : def(item.name)} full>
           <TextIn value={d.name} maxLength={40} onChange={(v) => set("name", v)} />
         </Field>
         {pack ? (
           <>
-            <Field label="Dashi Coin entregues" bad={bad === "dashi_coins"} hint={def(fmt(item.dashiCoins ?? 0))}>
+            <Field label="Dashi Coin entregues" bad={bad === "dashi_coins"} hint="Quantidade creditada no pagamento.">
               <NumIn value={d.dashi_coins} min={1} max={100000} onChange={(v) => set("dashi_coins", v === "" ? "" : Math.round(v))} />
             </Field>
-            <Field label="Preço (R$)" bad={bad === "price_brl"} hint={def(brl.format(item.priceBrl ?? 0))}>
-              <NumIn value={d.price_brl} min={0.5} max={2000} step={0.01} onChange={(v) => set("price_brl", v === "" ? "" : Math.round(v * 100) / 100)} />
+            <Field label="Preço (R$)" bad={bad === "price_brl"} hint="Mínimo R$ 1,00. É o valor que a InfinitePay cobra.">
+              <NumIn value={d.price_brl} min={1} max={2000} step={0.01} onChange={(v) => set("price_brl", v === "" ? "" : Math.round(v * 100) / 100)} />
             </Field>
           </>
         ) : (
@@ -369,7 +381,7 @@ function ItemEditor({ ctx, item, onClose }: { ctx: Ctx; item: AdminShopItem; onC
         {item.section !== "pack" ? (
           <p className="ops-form__full ops-field__hint">O preço vale na loja e é a base dos descontos da vitrine do dia.</p>
         ) : (
-          <p className="ops-form__full ops-field__hint">O preço em reais abre o checkout da InfinitePay. Este painel só muda o valor e a quantidade.</p>
+          <p className="ops-form__full ops-field__hint">O preço em reais abre o checkout da InfinitePay. O pacote só existe enquanto esta linha estiver no banco.</p>
         )}
       </div>
     </Drawer>

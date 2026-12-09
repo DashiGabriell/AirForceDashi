@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { installMoneyShop } from "@afd/economy";
 import { createApiApp } from "./app";
 import { brlToCents, normalizeHandle } from "./payments/checkout";
 
@@ -26,7 +27,7 @@ function scriptedFetch(steps: Array<{ match: string; status?: number; json: unkn
 }
 
 function liveApp(fetchImpl: typeof fetch) {
-  return createApiApp(undefined, {
+  const created = createApiApp(undefined, {
     persist: null,
     checkout: {
       apiKey: KEY,
@@ -36,6 +37,8 @@ function liveApp(fetchImpl: typeof fetch) {
       fetchImpl,
     },
   });
+  installMoneyShop(created.eco);
+  return created;
 }
 
 async function buyer(app: ReturnType<typeof liveApp>["app"], eco: ReturnType<typeof liveApp>["eco"]) {

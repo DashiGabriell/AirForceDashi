@@ -57,8 +57,6 @@ import {
 } from "./mail";
 import { sanitizeSettings, type PlayerSettingsBlob } from "./settings";
 import {
-  DC_PACKS,
-  PASS_OFFERS,
   PREMIUM_CATALOG,
   buildSeasonRewards,
   seasonLevelFromXp,
@@ -1317,17 +1315,30 @@ export class EconomyService {
     return overrideMap(this.liveOps.shopItems).get(itemId)?.active === false;
   }
 
-  /** Pacote de DC com o que o painel mudou (undefined se não existe). */
+  /** Pacote de DC gravado no banco. Sem a linha, ou com ela incompleta, não vende. */
   private dcPack(packId: string) {
-    const pack = DC_PACKS.find((p) => p.id === packId);
-    if (!pack) return undefined;
     const o = overrideMap(this.liveOps.shopItems).get(packId);
+    if (o?.product !== "pack" || o.name == null || o.dashiCoins == null || o.priceBrl == null) return undefined;
     return {
-      ...pack,
-      name: o?.name ?? pack.name,
-      dashiCoins: o?.dashiCoins ?? pack.dashiCoins,
-      priceBrl: o?.priceBrl ?? pack.priceBrl,
-      hidden: o?.active === false,
+      id: packId,
+      name: o.name,
+      dashiCoins: o.dashiCoins,
+      priceBrl: o.priceBrl,
+      ...(o.oneTime ? { oneTime: true as const } : {}),
+      hidden: o.active === false,
+    };
+  }
+
+  /** Passe premium gravado no banco (undefined se a linha não existe). */
+  private passOffer(offerId: string) {
+    const o = overrideMap(this.liveOps.shopItems).get(offerId);
+    if (o?.product !== "pass" || o.name == null || o.priceBrl == null || o.costDashiCoins == null) return undefined;
+    return {
+      id: offerId,
+      name: o.name,
+      priceBrl: o.priceBrl,
+      priceDc: o.costDashiCoins,
+      hidden: o.active === false,
     };
   }
 
@@ -1359,6 +1370,82 @@ export class EconomyService {
     this.store.inventory.set(playerId, inv);
     this.store.telemetry.purchases += 1;
     return { ok: true, cost, wallet: this.store.getWallet(playerId)!, inventory: inv };
+  }
+
+  /** Pacotes de skins e cosméticos à venda na loja (sempre em Dashi Coin). */
+  listBundles(playerId?: string) {
+    const inv = playerId ? (this.store.inventory.get(playerId) ?? []) : [];
+    const catalog = new Map(this.itemCatalog().map((i) => [i.id, i]));
+    const ov = overrideMap(this.liveOps.shopItems);
+    return (this.liveOps.bundles ?? []).flatMap((b) => {
+      if (!b.active) return [];
+      const pieces = b.items.map((id) => catalog.get(id));
+      if (pieces.some((p) => !p)) return [];
+      const items = pieces.map((p) => {
+        const item = p!;
+        const o = ov.get(item.id);
+        return {
+          id: item.id,
+          name: o?.name ?? item.name,
+          kind: item.kind,
+          rarity: o?.rarity ?? item.rarity,
+          costDashiCoins: this.itemPrice(item.id, item.costDashiCoins),
+          ...(item.thumb ? { thumb: item.thumb } : {}),
+          ...(item.aircraft !== undefined ? { aircraft: item.aircraft } : {}),
+          owned: inv.some((i) => i.itemId === item.id),
+        };
+      });
+      const totalDc = items.reduce((s, i) => s + i.costDashiCoins, 0);
+      return [
+        {
+          id: b.id,
+          name: b.name,
+          rarity: b.rarity,
+          costDashiCoins: b.costDashiCoins,
+          totalDc,
+          owned: items.every((i) => i.owned),
+          items,
+          ...(b.createdAt ? { createdAt: b.createdAt } : {}),
+        },
+      ];
+    });
+  }
+
+  /** Compra um pacote com Dashi Coins: debita uma vez e entrega as peças que faltam. */
+  purchaseBundle(playerId: string, bundleId: string) {
+    if (!this.flags.shopEnabled) throw new EconomyError("shop_disabled", 403);
+    const bundle = (this.liveOps.bundles ?? []).find((b) => b.id === bundleId);
+    if (!bundle) throw new EconomyError("unknown_bundle", 404);
+    if (!bundle.active) throw new EconomyError("item_unavailable", 410);
+    const catalog = new Map(this.itemCatalog().map((i) => [i.id, i]));
+    if (bundle.items.some((id) => !catalog.has(id))) {
+      throw new EconomyError("item_unavailable", 410);
+    }
+    const inv = this.store.inventory.get(playerId) ?? [];
+    const missing = bundle.items.filter((id) => !inv.some((i) => i.itemId === id));
+    if (missing.length === 0) throw new EconomyError("already_owned", 409);
+    const refId = `buy_bundle_${bundle.id}_${playerId}`;
+    if (this.store.grantIds.has(refId)) throw new EconomyError("already_owned", 409);
+    try {
+      this.store.appendTx(playerId, 0, "bundle_purchase", refId, -bundle.costDashiCoins);
+    } catch {
+      throw new EconomyError("insufficient_dc", 402);
+    }
+    this.store.grantIds.add(refId);
+    const nowIso = new Date().toISOString();
+    for (const itemId of missing) {
+      inv.push({ playerId, itemId, equipped: false, acquiredAt: nowIso });
+    }
+    this.store.inventory.set(playerId, inv);
+    this.store.telemetry.purchases += 1;
+    return {
+      ok: true as const,
+      bundleId: bundle.id,
+      cost: bundle.costDashiCoins,
+      granted: missing,
+      wallet: this.store.getWallet(playerId)!,
+      inventory: inv,
+    };
   }
 
   // ── Vitrine do dia (loja rotativa) ───────────────────────────────
@@ -1560,9 +1647,9 @@ export class EconomyService {
 
   listDcPacks(playerId?: string) {
     const season = playerId ? this.store.getSeason(playerId) : null;
-    return DC_PACKS.flatMap((raw) => {
-      const p = this.dcPack(raw.id)!;
-      if (p.hidden) return [];
+    const listed = (packId: string) => {
+      const p = this.dcPack(packId);
+      if (!p || p.hidden) return [];
       const { hidden: _h, ...pack } = p;
       return [
         {
@@ -1571,7 +1658,12 @@ export class EconomyService {
           available: !(pack.oneTime && season?.starterPackOwned),
         },
       ];
-    });
+    };
+    return (this.liveOps.shopItems ?? [])
+      .filter((o) => o.product === "pack")
+      .slice()
+      .sort((a, b) => (a.priceBrl ?? 0) - (b.priceBrl ?? 0) || (a.dashiCoins ?? 0) - (b.dashiCoins ?? 0) || a.id.localeCompare(b.id))
+      .flatMap((o) => listed(o.id));
   }
 
   listPremiumShop() {
@@ -1583,7 +1675,16 @@ export class EconomyService {
   }
 
   listPassOffers() {
-    return PASS_OFFERS.map((o) => ({ ...o }));
+    return (this.liveOps.shopItems ?? [])
+      .filter((o) => o.product === "pass")
+      .slice()
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .flatMap((raw) => {
+        const offer = this.passOffer(raw.id);
+        if (!offer || offer.hidden) return [];
+        const { hidden: _h, ...rest } = offer;
+        return [rest];
+      });
   }
 
   /** Preço em reais de um pacote ou do passe, antes de abrir o checkout. */
@@ -1603,8 +1704,9 @@ export class EconomyService {
         dashiCoins: pack.dashiCoins,
       };
     }
-    const offer = PASS_OFFERS.find((o) => o.id === productId);
+    const offer = this.passOffer(productId);
     if (!offer) throw new EconomyError("unknown_offer", 404);
+    if (offer.hidden) throw new EconomyError("item_unavailable", 410);
     const season = this.ensureSeason(playerId);
     if (season.hasPremium) throw new EconomyError("already_premium", 409);
     return {
@@ -1699,13 +1801,14 @@ export class EconomyService {
             ? season.claimedFree.includes(r.level)
             : season.claimedPremium.includes(r.level),
       })),
-      offers: PASS_OFFERS,
+      offers: this.listPassOffers(),
     };
   }
 
   stubBuyPass(playerId: string, offerId: string) {
-    const offer = PASS_OFFERS.find((o) => o.id === offerId);
+    const offer = this.passOffer(offerId);
     if (!offer) throw new EconomyError("unknown_offer", 404);
+    if (offer.hidden) throw new EconomyError("item_unavailable", 410);
     const season = this.ensureSeason(playerId);
     if (season.hasPremium) throw new EconomyError("already_premium", 409);
     season.hasPremium = true;
@@ -1841,8 +1944,9 @@ export class EconomyService {
 
   /** Passe premium pago com Dashi Coins (mesmo passe, sem nível de brinde). */
   buyPassWithDc(playerId: string, offerId: string) {
-    const offer = PASS_OFFERS.find((o) => o.id === offerId);
+    const offer = this.passOffer(offerId);
     if (!offer) throw new EconomyError("unknown_offer", 404);
+    if (offer.hidden) throw new EconomyError("item_unavailable", 410);
     const season = this.ensureSeason(playerId);
     if (season.hasPremium) throw new EconomyError("already_premium", 409);
     const wallet = this.store.getWallet(playerId);

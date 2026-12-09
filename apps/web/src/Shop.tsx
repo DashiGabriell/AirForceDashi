@@ -12,9 +12,10 @@ import { Aircraft, aircraftForDecalSlot, type DecalSlotId } from "@afd/shared-ty
 import { DECAL_SLOTS, SEASON_LEVELS } from "@afd/economy";
 import {
   fetchPremiumShop,
-  fetchShop,
+  fetchShopCatalogFull,
   fetchShopRotation,
   loadErrorMessage,
+  purchaseBundleApi,
   purchaseItemApi,
   purchasePremiumApi,
   purchaseRotationApi,
@@ -25,6 +26,7 @@ import {
   type PremiumItem,
   type Remote,
   type RotationOfferRow,
+  type ShopBundle,
   type ShopItem,
   type ShopRotation,
 } from "./api/economyClient";
@@ -59,6 +61,7 @@ interface Props {
 type Pending =
   | { kind: "deal"; deal: RotationOfferRow }
   | { kind: "item"; item: ShopItem }
+  | { kind: "bundle"; bundle: ShopBundle }
   | { kind: "premium"; item: PremiumItem }
   | { kind: "pack"; pack: DcPack }
   | { kind: "pass"; offer: PassOffer; pay: "brl" | "dc" };
@@ -591,6 +594,7 @@ export function Shop({
   const now = useNow(1000);
   const [filter, setFilter] = useState<KindFilter>("all");
   const [items, setItems] = useState<ShopItem[] | null>(null);
+  const [bundles, setBundles] = useState<ShopBundle[]>([]);
   /** Skin aberta na prévia 3D. */
   const [viewing, setViewing] = useState<ShopItem | null>(null);
   const [packs, setPacks] = useState<DcPack[] | null>(null);
@@ -612,9 +616,11 @@ export function Shop({
     const fail = (e: unknown) => {
       if (!cancelled) setLoadError(loadErrorMessage(e));
     };
-    fetchShop(apiToken)
-      .then((list) => {
-        if (!cancelled) setItems(list);
+    fetchShopCatalogFull(apiToken)
+      .then((data) => {
+        if (cancelled) return;
+        setItems(data.items);
+        setBundles(data.bundles);
       })
       .catch(fail);
     fetchPremiumShop(apiToken)
@@ -749,7 +755,25 @@ export function Shop({
         onDashiCoins(res.wallet.dashiCoins);
         const boughtId = pending.item.id;
         setItems((list) => list?.map((i) => (i.id === boughtId ? { ...i, owned: true } : i)) ?? list);
+        setBundles((list) =>
+          list.map((b) => {
+            const nextItems = b.items.map((p) => (p.id === boughtId ? { ...p, owned: true } : p));
+            return { ...b, items: nextItems, owned: nextItems.every((p) => p.owned) };
+          }),
+        );
         setToast(done(pending.item.name));
+      } else if (pending.kind === "bundle") {
+        const res = await purchaseBundleApi(apiToken, pending.bundle.id);
+        onDashiCoins(res.wallet.dashiCoins);
+        const granted = new Set(res.granted);
+        setItems((list) => list?.map((i) => (granted.has(i.id) ? { ...i, owned: true } : i)) ?? list);
+        setBundles((list) =>
+          list.map((b) => {
+            const nextItems = b.items.map((p) => (granted.has(p.id) ? { ...p, owned: true } : p));
+            return { ...b, items: nextItems, owned: nextItems.every((p) => p.owned) };
+          }),
+        );
+        setToast(done(pending.bundle.name));
       } else if (pending.kind === "premium") {
         const res = await purchasePremiumApi(apiToken, pending.item.id);
         onDashiCoins(res.wallet.dashiCoins);
@@ -777,15 +801,19 @@ export function Shop({
       const name =
         pending.kind === "pack"
           ? pending.pack.name
-          : pending.kind === "pass"
-            ? pending.offer.name
-            : pending.kind === "deal"
-              ? pending.deal.name
-              : pending.item.name;
+          : pending.kind === "bundle"
+            ? pending.bundle.name
+            : pending.kind === "pass"
+              ? pending.offer.name
+              : pending.kind === "deal"
+                ? pending.deal.name
+                : pending.item.name;
       const meter =
         f.code === "insufficient_dc" && pending.kind === "item"
           ? { have: dashiCoins, need: pending.item.costDashiCoins, unit: "DC" }
-          : f.code === "insufficient_dc" && pending.kind === "premium"
+          : f.code === "insufficient_dc" && pending.kind === "bundle"
+            ? { have: dashiCoins, need: pending.bundle.costDashiCoins, unit: "DC" }
+            : f.code === "insufficient_dc" && pending.kind === "premium"
             ? { have: dashiCoins, need: pending.item.costDashiCoins, unit: "DC" }
             : f.code === "insufficient_dc" && pending.kind === "pass"
               ? { have: dashiCoins, need: pending.offer.priceDc, unit: "DC" }
@@ -999,6 +1027,61 @@ export function Shop({
                       </div>
                     </div>
                   </article>
+                ) : null}
+
+                {bundles.length > 0 ? (
+                  <section className="shp-bundles" aria-label="Pacotes">
+                    <p className="car-sub">Pacotes</p>
+                    <div className="shp-bundles__grid">
+                      {bundles.map((b) => {
+                        const off = b.totalDc > b.costDashiCoins ? Math.round((1 - b.costDashiCoins / b.totalDc) * 100) : 0;
+                        const can = dashiCoins >= b.costDashiCoins;
+                        return (
+                          <article key={b.id} className={`shp-bundle rarity-${b.rarity}${b.owned ? " is-owned" : ""}`}>
+                            <div className="shp-bundle__head">
+                              <span className="shp-bundle__tag">
+                                {RARITY_LABEL[b.rarity] ?? b.rarity} · {b.items.length} peças
+                              </span>
+                              {off > 0 ? <span className="shp-bundle__off">-{off}%</span> : null}
+                            </div>
+                            <h3 className="shp-bundle__name">{b.name}</h3>
+                            <div className="shp-bundle__thumbs">
+                              {b.items.map((p) => (
+                                <div key={p.id} className={`shp-bundle__piece${p.owned ? " is-owned" : ""}`} title={p.name}>
+                                  {p.thumb ? (
+                                    <img src={skinAssetUrl(p.thumb)} alt={p.name} />
+                                  ) : (
+                                    <span>{KIND_LABEL[p.kind] ?? p.kind}</span>
+                                  )}
+                                  <small>{p.name}</small>
+                                </div>
+                              ))}
+                            </div>
+                            <div className="shp-bundle__foot">
+                              <div className="shp-bundle__price">
+                                <Cur c="dc" />
+                                <strong>{fmt(b.costDashiCoins)}</strong>
+                                {b.totalDc > b.costDashiCoins ? <s className="shp-deal__was">{fmt(b.totalDc)}</s> : null}
+                              </div>
+                              {b.owned ? (
+                                <span className="shp-bundle__owned">Possuído</span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="hg-cta"
+                                  data-sfx="confirm"
+                                  disabled={!can}
+                                  onClick={() => ask({ kind: "bundle", bundle: b })}
+                                >
+                                  Comprar
+                                </button>
+                              )}
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  </section>
                 ) : null}
 
                 <div className="shp-bar">
@@ -1298,11 +1381,13 @@ export function Shop({
                 <h3 id="shp-confirm-title" className="hg-dialog__title">
                   {pending.kind === "item" || pending.kind === "premium"
                     ? pending.item.name
-                    : pending.kind === "deal"
-                      ? pending.deal.name
-                      : pending.kind === "pack"
-                        ? pending.pack.name
-                        : pending.offer.name}
+                    : pending.kind === "bundle"
+                      ? pending.bundle.name
+                      : pending.kind === "deal"
+                        ? pending.deal.name
+                        : pending.kind === "pack"
+                          ? pending.pack.name
+                          : pending.offer.name}
                 </h3>
               </div>
               <button
@@ -1350,6 +1435,25 @@ export function Shop({
                     <dt>Saldo após</dt>
                     <dd className={dashiCoins < pending.item.costDashiCoins ? "is-neg" : ""}>
                       <Cur c="dc" /> {fmt(dashiCoins - pending.item.costDashiCoins)}
+                    </dd>
+                  </div>
+                </>
+              ) : pending.kind === "bundle" ? (
+                <>
+                  <div>
+                    <dt>Peças</dt>
+                    <dd>{pending.bundle.items.map((p) => p.name).join(", ")}</dd>
+                  </div>
+                  <div>
+                    <dt>Preço</dt>
+                    <dd>
+                      <Cur c="dc" /> {fmt(pending.bundle.costDashiCoins)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Saldo após</dt>
+                    <dd className={dashiCoins < pending.bundle.costDashiCoins ? "is-neg" : ""}>
+                      <Cur c="dc" /> {fmt(dashiCoins - pending.bundle.costDashiCoins)}
                     </dd>
                   </div>
                 </>

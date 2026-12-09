@@ -551,6 +551,44 @@ export async function fetchShop(token?: string | null): Promise<ShopItem[]> {
   return data.items;
 }
 
+export interface ShopBundlePiece {
+  id: string;
+  name: string;
+  kind: string;
+  rarity: string;
+  costDashiCoins: number;
+  thumb?: string;
+  aircraft?: number;
+  owned: boolean;
+}
+
+export interface ShopBundle {
+  id: string;
+  name: string;
+  rarity: string;
+  costDashiCoins: number;
+  totalDc: number;
+  owned: boolean;
+  items: ShopBundlePiece[];
+  createdAt?: string;
+}
+
+export async function fetchShopCatalogFull(token?: string | null): Promise<{ items: ShopItem[]; bundles: ShopBundle[] }> {
+  const data = await req<{ items: ShopItem[]; bundles?: ShopBundle[] }>("/shop/catalog", {}, token);
+  return { items: data.items, bundles: data.bundles ?? [] };
+}
+
+export async function purchaseBundleApi(
+  token: string,
+  bundleId: string,
+): Promise<{ ok: boolean; bundleId: string; cost: number; granted: string[]; wallet: { credits: number; dashiCoins: number } }> {
+  return req(
+    "/shop/bundles/purchase",
+    { method: "POST", body: JSON.stringify({ bundleId }) },
+    token,
+  );
+}
+
 export async function purchaseItemApi(
   token: string,
   itemId: string,

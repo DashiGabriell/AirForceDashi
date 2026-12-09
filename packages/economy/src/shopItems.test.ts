@@ -32,7 +32,7 @@ describe("itens da loja editáveis", () => {
     const all = shopItemDefaults();
     expect(all.some((d) => d.section === "cosmetic" && d.id === "emb_star")).toBe(true);
     expect(all.some((d) => d.section === "premium" && d.id === "skin_midnight")).toBe(true);
-    expect(all.some((d) => d.section === "pack" && d.id === "dc_600")).toBe(true);
+    expect(all.some((d) => d.section === "pack" || d.section === "pass")).toBe(false);
     expect(new Set(all.map((d) => d.id)).size).toBe(all.length);
   });
 
@@ -71,13 +71,20 @@ describe("itens da loja editáveis", () => {
     const p = fund(500);
     expect(eco.purchasePremiumItem(p, "skin_aurora").costDc).toBe(450);
 
-    await admin.saveShopItem(actor, { id: "dc_600", name: "Pacote 700", dashi_coins: 700, price_brl: 21.9 });
+    await admin.saveShopItem(actor, { id: "dc_600", kind: "pack", name: "Pacote 700", dashi_coins: 700, price_brl: 21.9 });
     expect(eco.listDcPacks().find((i) => i.id === "dc_600")).toMatchObject({ name: "Pacote 700", dashiCoins: 700, priceBrl: 21.9 });
     expect(eco.stubCheckoutDc(fund(0), "dc_600").creditedDc).toBe(700);
 
+    await admin.saveShopItem(actor, { id: "dc_100", kind: "pack", name: "100 DC", dashi_coins: 100, price_brl: 4.9 });
     await admin.setActive(actor, "shop_items", "dc_100", false);
     expect(eco.listDcPacks().some((i) => i.id === "dc_100")).toBe(false);
     expect(() => eco.stubCheckoutDc(fund(0), "dc_100")).toThrow("item_unavailable");
+
+    await admin.saveShopItem(actor, { id: "premium_pass", kind: "pass", name: "Passe Ouro", price_brl: 29.9, cost_dc: 900 });
+    expect(eco.listPassOffers()[0]).toMatchObject({ name: "Passe Ouro", priceBrl: 29.9, priceDc: 900 });
+    const buyer = fund(900);
+    expect(eco.buyPassWithDc(buyer, "premium_pass").priceDc).toBe(900);
+    expect(eco.store.getWallet(buyer)!.dashiCoins).toBe(0);
   });
 
   it("restaurar o padrão apaga a linha e volta aos valores do código", async () => {
@@ -94,14 +101,14 @@ describe("itens da loja editáveis", () => {
     const { admin, actor } = setup();
     const bad = async (row: Record<string, unknown>, field: string) =>
       expect(admin.saveShopItem(actor, row)).rejects.toThrow(`invalid:${field}`);
-    await bad({ id: "nao_existe" }, "id");
+    await bad({ id: "X" }, "id");
     await bad({ id: "emb_star", name: "X" }, "name");
     await bad({ id: "emb_star", rarity: "mythic" }, "rarity");
     await bad({ id: "emb_star", cost_dc: -1 }, "cost_dc");
     await bad({ id: "emb_star", cost_dc: 1.5 }, "cost_dc");
-    await bad({ id: "dc_100", price_brl: 0.1 }, "price_brl");
-    await bad({ id: "dc_100", price_brl: 4.999 }, "price_brl");
-    await bad({ id: "dc_100", cost_dc: 10 }, "cost_dc");
+    await bad({ id: "dc_100", kind: "pack", name: "100 DC", dashi_coins: 100, price_brl: 0.1 }, "price_brl");
+    await bad({ id: "dc_100", kind: "pack", name: "100 DC", dashi_coins: 100, price_brl: 4.999 }, "price_brl");
+    await bad({ id: "dc_100", kind: "pack", name: "100 DC", dashi_coins: 100, price_brl: 5, cost_dc: 10 }, "cost_dc");
     await bad({ id: "emb_star", dashi_coins: 10 }, "dashi_coins");
 
     await admin.saveShopItem(actor, { id: "decal_num", cost_dc: 65, active: false });
@@ -115,8 +122,63 @@ describe("itens da loja editáveis", () => {
     const res = normalizeShopItemRow({ id: "emb_star", name: "Emblema Estrela", cost_dc: 50, rarity: "common" });
     expect(res).toEqual({ row: { id: "emb_star", name: null, rarity: null, cost_dc: null, dashi_coins: null, price_brl: null, active: true } });
     expect(adminShopItems([]).every((i) => i.override === null && i.effective.active)).toBe(true);
-    expect(shopItemsFromRows([{ id: "dc_100", price_brl: "5.90" }]).overrides[0]).toMatchObject({ priceBrl: 5.9 });
+    expect(shopItemsFromRows([{ id: "dc_100", kind: "pack", name: "100 DC", dashi_coins: 100, price_brl: "5.90", active: true }]).overrides[0]).toMatchObject({
+      priceBrl: 5.9,
+      product: "pack",
+      dashiCoins: 100,
+    });
+    expect(shopItemsFromRows([{ id: "dc_100", price_brl: "5.90" }]).rejected).toEqual(["shop_item:dc_100"]);
     expect(shopItemsFromRows([{ id: "???" }]).rejected).toEqual(["shop_item:???"]);
+  });
+
+  it("cria um pacote de DC que a loja e o checkout passam a vender", async () => {
+    const { eco, admin, actor, fund } = setup();
+    expect(eco.listDcPacks()).toEqual([]);
+    expect(eco.listPassOffers()).toEqual([]);
+    await admin.saveShopItem(actor, {
+      create: true,
+      id: "dc_800",
+      name: "800 DC",
+      dashi_coins: 800,
+      price_brl: 14.9,
+      active: true,
+    });
+    const buyer = fund(0);
+    expect(eco.listDcPacks().find((p) => p.id === "dc_800")).toMatchObject({
+      name: "800 DC",
+      dashiCoins: 800,
+      priceBrl: 14.9,
+      available: true,
+    });
+    expect(eco.quoteBrlCheckout(buyer, "dc_pack", "dc_800")).toMatchObject({ priceBrl: 14.9, dashiCoins: 800 });
+    expect(eco.stubCheckoutDc(buyer, "dc_800").creditedDc).toBe(800);
+
+    const st = await admin.state();
+    const row = st.shopItems.find((i) => i.id === "dc_800");
+    expect(row?.section).toBe("pack");
+    expect(row?.effective).toMatchObject({ name: "800 DC", dashiCoins: 800, priceBrl: 14.9 });
+
+    await admin.setActive(actor, "shop_items", "dc_800", false);
+    expect(eco.listDcPacks().some((p) => p.id === "dc_800")).toBe(false);
+    expect(() => eco.quoteBrlCheckout(fund(0), "dc_pack", "dc_800")).toThrow("item_unavailable");
+
+    await admin.resetShopItem(actor, "dc_800");
+    expect(eco.listDcPacks().some((p) => p.id === "dc_800")).toBe(false);
+    expect(() => eco.quoteBrlCheckout(fund(0), "dc_pack", "dc_800")).toThrow("unknown_pack");
+    await expect(admin.resetShopItem(actor, "dc_800")).rejects.toThrow("not_found");
+  });
+
+  it("recusa pacote novo com id ocupado, preço abaixo de R$ 1 ou slug inválido", async () => {
+    const { admin, actor } = setup();
+    const bad = async (row: Record<string, unknown>, field: string) =>
+      expect(admin.saveShopItem(actor, row)).rejects.toThrow(`invalid:${field}`);
+    await bad({ create: true, id: "emb_star", kind: "pack", name: "Outro 100", dashi_coins: 100, price_brl: 5 }, "id");
+    await bad({ create: true, id: "dc-100", kind: "pack", name: "Pacote", dashi_coins: 100, price_brl: 5 }, "id");
+    await bad({ create: true, id: "dc_800", name: "X", dashi_coins: 800, price_brl: 10 }, "name");
+    await bad({ create: true, id: "dc_800", name: "800 DC", dashi_coins: 800, price_brl: 0.5 }, "price_brl");
+    await bad({ create: true, id: "dc_800", name: "800 DC", dashi_coins: 0, price_brl: 10 }, "dashi_coins");
+    await admin.saveShopItem(actor, { create: true, id: "dc_800", name: "800 DC", dashi_coins: 800, price_brl: 10 });
+    await bad({ create: true, id: "dc_800", name: "800 DC", dashi_coins: 900, price_brl: 12 }, "id");
   });
 });
 

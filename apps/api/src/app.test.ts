@@ -1,9 +1,12 @@
+import { installMoneyShop } from "@afd/economy";
 import { describe, expect, it } from "vitest";
 import { createApiApp } from "./app";
 
 /** Unit tests always run in-memory (no live Supabase). */
 function testApp() {
-  return createApiApp(undefined, { persist: null, checkout: { apiKey: "" } });
+  const created = createApiApp(undefined, { persist: null, checkout: { apiKey: "" } });
+  installMoneyShop(created.eco);
+  return created;
 }
 
 describe("API routes", () => {

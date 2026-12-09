@@ -1,9 +1,11 @@
+import { installMoneyShop } from "@afd/economy";
 import { describe, expect, it } from "vitest";
 import { createApiApp } from "./app";
 
 describe("season pass routes", () => {
   it("shows 40 levels of 700 XP and sells premium for 800 DC, once", async () => {
     const { app, eco } = createApiApp(undefined, { persist: null });
+    installMoneyShop(eco);
     const auth = await app.request("/auth/guest", {
       method: "POST",
       headers: { "content-type": "application/json" },

@@ -10,6 +10,16 @@
  * Onde as linhas moram é problema do AdminStore: em produção o Supabase
  * (apps/api/src/supabase/admin.ts); em dev/testes a memória (MemoryAdminStore).
  */
+import {
+  BUNDLE_ID_RE,
+  BUNDLE_MAX_ITEMS,
+  BUNDLE_MAX_PRICE,
+  BUNDLE_MIN_ITEMS,
+  BUNDLE_NAME_MAX,
+  BUNDLE_NAME_MIN,
+  BUNDLE_RARITIES,
+  bundlesFromRows,
+} from "./bundles";
 import { AIRCRAFT_CATALOG } from "./catalog";
 import {
   DEFAULT_DAILY_CONFIG,
@@ -87,7 +97,9 @@ export type AdminTable =
   | "shop_offers"
   | "skins"
   | "cosmetics"
-  | "shop_items";
+  | "shop_items"
+  | "bundles"
+  | "bundle_items";
 
 export const ADMIN_TABLES: AdminTable[] = [
   "seasons",
@@ -101,16 +113,18 @@ export const ADMIN_TABLES: AdminTable[] = [
   "skins",
   "cosmetics",
   "shop_items",
+  "bundles",
+  "bundle_items",
 ];
 
 export type Row = Record<string, unknown>;
 /** Tabelas em que o painel apaga linhas. */
-export type RemovableTable = "season_rewards" | "event_missions" | "shop_items";
+export type RemovableTable = "season_rewards" | "event_missions" | "shop_items" | "bundles" | "bundle_items";
 export type AdminRows = Record<AdminTable, Row[]>;
 
 /** Tabelas com coluna `active` (desligar sem apagar). */
-export type ToggleEntity = "mission_pool" | "events" | "mail" | "shop_offers" | "skins" | "cosmetics" | "shop_items";
-export const TOGGLE_ENTITIES: ToggleEntity[] = ["mission_pool", "events", "mail", "shop_offers", "skins", "cosmetics", "shop_items"];
+export type ToggleEntity = "mission_pool" | "events" | "mail" | "shop_offers" | "skins" | "cosmetics" | "shop_items" | "bundles";
+export const TOGGLE_ENTITIES: ToggleEntity[] = ["mission_pool", "events", "mail", "shop_offers", "skins", "cosmetics", "shop_items", "bundles"];
 
 export const ADMIN_MODES: MatchMode[] = [
   "checkpoint",
@@ -504,6 +518,31 @@ export function validateSeason(input: Row, publishedIds: ReadonlySet<string> = n
   return { season, rewards: rewardRows };
 }
 
+export function validateBundle(
+  input: Row,
+  publishedIds: ReadonlySet<string> = new Set(),
+): { bundle: Row; items: Row[] } {
+  const id = String(input.id ?? "").trim();
+  if (!BUNDLE_ID_RE.test(id)) bad("id");
+  const name = text(input.name, "name", BUNDLE_NAME_MIN, BUNDLE_NAME_MAX);
+  const rarity = BUNDLE_RARITIES.includes(input.rarity as ItemRarity) ? (input.rarity as ItemRarity) : bad("rarity");
+  const costDc = int(input.cost_dc, "cost_dc", 1, BUNDLE_MAX_PRICE);
+  const active = bool(input.active, true);
+  const rawItems = input.items;
+  if (!Array.isArray(rawItems) || rawItems.length < BUNDLE_MIN_ITEMS || rawItems.length > BUNDLE_MAX_ITEMS) bad("items");
+  const seen = new Set<string>();
+  const items: Row[] = rawItems.map((raw, position) => {
+    const itemId = String(raw ?? "").trim();
+    if (!itemId || seen.has(itemId) || !publishedIds.has(itemId)) bad("items");
+    seen.add(itemId);
+    return { bundle_id: id, item_id: itemId, position };
+  });
+  return {
+    bundle: { id, name, rarity, cost_dc: costDc, active },
+    items,
+  };
+}
+
 export function validateSettings(input: Row): Row {
   const calendar = input.login_calendar;
   if (!Array.isArray(calendar) || calendar.length !== LOGIN_CYCLE_DAYS) bad("login_calendar");
@@ -659,7 +698,7 @@ export function catalogFromRows(
     AdminRows,
     "seasons" | "season_rewards" | "mission_pool" | "liveops_settings" | "events" | "event_missions" | "shop_offers"
   > &
-    Partial<Pick<AdminRows, "skins" | "cosmetics" | "shop_items">>,
+    Partial<Pick<AdminRows, "skins" | "cosmetics" | "shop_items" | "bundles" | "bundle_items">>,
   now = new Date(),
 ): { catalog: LiveOpsCatalog; rejected: string[] } {
   const t = now.getTime();
@@ -731,6 +770,9 @@ export function catalogFromRows(
     publishedIds,
   );
 
+  const bundlePublished = new Set(passRewardItems({ skins: rows.skins ?? [], cosmetics: rows.cosmetics ?? [] }).map((i) => i.id));
+  const bundles = bundlesFromRows(rows.bundles ?? [], rows.bundle_items ?? [], bundlePublished);
+
   const result = sanitizeCatalog({
     seasons,
     missionPool,
@@ -741,10 +783,20 @@ export function catalogFromRows(
     skins: skins.skins,
     cosmetics: cosmetics.cosmetics,
     shopItems: shopItems.overrides,
+    bundles: bundles.bundles,
   });
   return {
     catalog: result.catalog,
-    rejected: [...result.rejected, ...events.rejected, ...shop.rejected, ...daily.rejected, ...skins.rejected, ...cosmetics.rejected, ...shopItems.rejected],
+    rejected: [
+      ...result.rejected,
+      ...events.rejected,
+      ...shop.rejected,
+      ...daily.rejected,
+      ...skins.rejected,
+      ...cosmetics.rejected,
+      ...shopItems.rejected,
+      ...bundles.rejected,
+    ],
   };
 }
 
@@ -827,6 +879,8 @@ export function rowsFromCatalog(catalog: LiveOpsCatalog = DEFAULT_LIVEOPS_CATALO
     skins: [],
     cosmetics: [],
     shop_items: [],
+    bundles: [],
+    bundle_items: [],
   };
 }
 
@@ -1017,6 +1071,8 @@ const PK: Record<AdminTable, string[]> = {
   skins: ["id"],
   cosmetics: ["id"],
   shop_items: ["id"],
+  bundles: ["id"],
+  bundle_items: ["bundle_id", "item_id"],
 };
 
 function samePk(table: AdminTable, a: Row, b: Row): boolean {
@@ -1230,28 +1286,77 @@ export class AdminService {
     return row;
   }
 
-  /** Edita um item da loja do código (nome, raridade, preço, pacote, à venda). */
+  /**
+   * Edita um item da loja do código, ou cria/atualiza um pacote de DC
+   * (`create: true` recusa id que já existe no código ou no banco).
+   */
   async saveShopItem(actor: AdminActor, input: Row): Promise<Row> {
     const res = normalizeShopItemRow(input);
     if ("bad" in res) bad(res.bad);
     const row = res.row;
-    const def = shopItemDefault(String(row.id))!;
+    const def = shopItemDefault(String(row.id));
     const rows = await this.store.rows();
     const existed = rows.shop_items.some((r) => r.id === row.id);
+    if (input.create === true && (def || existed)) bad("id");
     await this.store.upsert("shop_items", [row]);
-    await this.done(actor, existed ? "update" : "create", "shop_items", String(row.id),
-      `Item "${String(row.name ?? def.name)}" editado${row.active === false ? " (fora da loja)" : ""}`);
+    const off = row.active === false ? " (fora da loja)" : "";
+    const name = String(row.name ?? def?.name ?? row.id);
+    const detail = def
+      ? `Item "${name}" editado${off}`
+      : row.kind === "pass"
+        ? `Passe "${name}" ${existed ? "atualizado" : "criado"} (R$ ${row.price_brl} · ${row.cost_dc} DC)${off}`
+        : `Pacote "${name}" ${existed ? "atualizado" : "criado"} (${row.dashi_coins} DC · R$ ${row.price_brl})${off}`;
+    await this.done(actor, existed ? "update" : "create", "shop_items", String(row.id), detail);
     return row;
   }
 
-  /** Volta o item aos valores do código (apaga a linha de afd_shop_items). */
+  /** Volta o item aos valores do código, ou apaga um pacote criado no painel. */
   async resetShopItem(actor: AdminActor, id: unknown): Promise<void> {
-    const def = typeof id === "string" ? shopItemDefault(id) : undefined;
-    if (!def) bad("id");
+    if (typeof id !== "string" || !id) bad("id");
     const rows = await this.store.rows();
-    if (!rows.shop_items.some((r) => r.id === def.id)) throw new EconomyError("not_found", 404);
+    const row = rows.shop_items.find((r) => r.id === id);
+    if (!row) throw new EconomyError("not_found", 404);
+    const def = shopItemDefault(id);
+    if (!def) {
+      const product = shopItemsFromRows([row]).overrides[0];
+      if (!product?.product) bad("id");
+      await this.store.remove("shop_items", { id });
+      const noun = product.product === "pass" ? "Passe" : "Pacote";
+      await this.done(actor, "delete", "shop_items", id, `${noun} "${product.name ?? id}" apagado`);
+      return;
+    }
     await this.store.remove("shop_items", { id: def.id });
     await this.done(actor, "reset", "shop_items", def.id, `Item "${def.name}" restaurado ao padrão`);
+  }
+
+  /** Cria ou edita um pacote de skins e cosméticos (comprado com Dashi Coins). */
+  async saveBundle(actor: AdminActor, input: Row): Promise<Row> {
+    const rows = await this.store.rows();
+    const published = new Set(passRewardItems(rows).map((i) => i.id));
+    const { bundle, items } = validateBundle(input, published);
+    const existed = rows.bundles.some((b) => b.id === bundle.id);
+    await this.store.upsert("bundles", [bundle]);
+    await this.store.remove("bundle_items", { bundle_id: bundle.id });
+    await this.store.upsert("bundle_items", items);
+    await this.done(
+      actor,
+      existed ? "update" : "create",
+      "bundles",
+      String(bundle.id),
+      `Pacote "${bundle.name}" ${existed ? "editado" : "criado"} (${items.length} peças · ${bundle.cost_dc} DC)`,
+    );
+    return { ...bundle, items: items.map((i) => i.item_id) };
+  }
+
+  /** Apaga um pacote criado no painel (quem já comprou mantém as peças). */
+  async deleteBundle(actor: AdminActor, id: unknown): Promise<void> {
+    if (typeof id !== "string" || !id) bad("id");
+    const rows = await this.store.rows();
+    const prev = rows.bundles.find((b) => b.id === id);
+    if (!prev) throw new EconomyError("not_found", 404);
+    await this.store.remove("bundle_items", { bundle_id: id });
+    await this.store.remove("bundles", { id });
+    await this.done(actor, "delete", "bundles", id, `Pacote "${String(prev.name ?? id)}" apagado`);
   }
 
   async sendMail(actor: AdminActor, input: Row): Promise<Row> {
@@ -1271,13 +1376,16 @@ export class AdminService {
     const rows = await this.store.rows();
     if (table === "shop_items") {
       // Item do código sem linha ainda: ligar/desligar cria a linha.
+      // Pacote criado no painel precisa já existir (não há padrão no código).
       const prev = rows.shop_items.find((r) => r.id === id);
+      const def = typeof id === "string" ? shopItemDefault(id) : undefined;
+      if (!def && !prev) bad("id");
       const res = normalizeShopItemRow({ ...(prev ?? { id }), active });
       if ("bad" in res) bad(res.bad === "id" ? "id" : res.bad);
       await this.store.upsert("shop_items", [res.row]);
-      const def = shopItemDefault(String(id))!;
-      await this.done(actor, "toggle", table, def.id,
-        `Item "${String(res.row.name ?? def.name)}" ${active ? "de volta à loja" : "fora da loja"}`);
+      const label = String(res.row.name ?? def?.name ?? id);
+      await this.done(actor, "toggle", table, String(id),
+        `Item "${label}" ${active ? "de volta à loja" : "fora da loja"}`);
       return res.row;
     }
     const row = rows[table].find((r) => r.id === id);
@@ -1351,6 +1459,7 @@ const ENTITY_LABEL: Record<ToggleEntity, string> = {
   skins: "Skin",
   cosmetics: "Cosmético",
   shop_items: "Item da loja",
+  bundles: "Pacote",
 };
 
 /**

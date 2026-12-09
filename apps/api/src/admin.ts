@@ -188,6 +188,19 @@ export function registerAdminRoutes(
       return { ok: true, state: await admin.state() };
     }),
   );
+  // Pacotes de skins e cosméticos (página Pacotes).
+  app.put(
+    "/admin/bundles",
+    handle(async (c) => saved(await admin.saveBundle(await actor(c), await body(c)))),
+  );
+  app.delete(
+    "/admin/bundles/:id",
+    handle(async (c) => {
+      const a = await actor(c);
+      await admin.deleteBundle(a, c.req.param("id"));
+      return { ok: true, state: await admin.state() };
+    }),
+  );
   app.post(
     "/admin/mail",
     handle(async (c) => saved(await admin.sendMail(await actor(c), await body(c)))),

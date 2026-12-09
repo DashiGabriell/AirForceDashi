@@ -2,6 +2,7 @@ import { checkpointBounds, checkpointScore } from "@afd/shared-types";
 import { describe, expect, it } from "vitest";
 import { ITEM_CATALOG } from "./catalog";
 import { DEFAULT_LIVEOPS_CATALOG } from "./liveops";
+import { installMoneyShop } from "./moneyShop";
 import {
   EconomyService,
   checkCheckpointRun,
@@ -565,6 +566,7 @@ describe("EconomyService", () => {
 
   it("stub DC checkout and premium purchase without combat", () => {
     const eco = new EconomyService();
+    installMoneyShop(eco);
     const g = eco.authGuest();
     const buy = eco.stubCheckoutDc(g.playerId, "dc_100");
     expect(buy.stub).toBe(true);
@@ -578,6 +580,7 @@ describe("EconomyService", () => {
 
   it("battle pass stub unlock and claim free reward", () => {
     const eco = new EconomyService();
+    installMoneyShop(eco);
     const g = eco.authGuest();
     eco.grantMatchReward(g.playerId, {
       matchId: "s1",
@@ -602,6 +605,7 @@ describe("EconomyService", () => {
 
   it("buys the premium pass with 800 DC and pays the free track DC drip at 20 and 40", () => {
     const eco = new EconomyService();
+    installMoneyShop(eco);
     const g = eco.authGuest();
     expect(() => eco.buyPassWithDc(g.playerId, "premium_pass")).toThrow("insufficient_dc");
     eco.store.appendTx(g.playerId, 0, "fund", "fund_dc", 900);

@@ -572,7 +572,11 @@ export function createApiApp(
       // Sem conta também vê o catálogo (sem marcar o que já tem).
       const token = bearer(c.req.header("Authorization"));
       const playerId = token ? await resolvePlayer(c.req.header("Authorization")) : null;
-      return c.json({ items: eco.listShop(playerId ?? undefined), flags: eco.flags });
+      return c.json({
+        items: eco.listShop(playerId ?? undefined),
+        bundles: eco.listBundles(playerId ?? undefined),
+        flags: eco.flags,
+      });
     } catch (e) {
       return err(c, e);
     }
@@ -584,6 +588,19 @@ export function createApiApp(
       const body = await c.req.json();
       if (!body?.itemId) return c.json({ error: "invalid_body" }, 400);
       const result = eco.purchaseItem(playerId, String(body.itemId));
+      await afterWrite(playerId);
+      return c.json(result);
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
+  app.post("/shop/bundles/purchase", async (c) => {
+    try {
+      const playerId = await resolvePlayer(c.req.header("Authorization"));
+      const body = await c.req.json().catch(() => null);
+      if (!body?.bundleId) return c.json({ error: "invalid_body" }, 400);
+      const result = eco.purchaseBundle(playerId, String(body.bundleId));
       await afterWrite(playerId);
       return c.json(result);
     } catch (e) {
