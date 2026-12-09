@@ -110,6 +110,34 @@ export const DEFAULT_LIVEOPS_CATALOG: LiveOpsCatalog = {
 const inWindow = (startsAt: string | undefined, endsAt: string | undefined, t: number) =>
   (!startsAt || Date.parse(startsAt) <= t) && (!endsAt || t < Date.parse(endsAt));
 
+export interface SeasonScheduleNote {
+  kind: "gap" | "overlap";
+  earlierId: string;
+  laterId: string;
+}
+
+/**
+ * Buraco ou cruzamento entre janelas, em ordem de início. Fim é exclusivo:
+ * a próxima pode começar no instante em que a anterior termina.
+ * Janela inválida fica de fora.
+ */
+export function seasonScheduleNotes(
+  seasons: { id: string; startsAt: string; endsAt: string }[],
+): SeasonScheduleNote[] {
+  const sorted = seasons
+    .map((s) => ({ ...s, start: Date.parse(s.startsAt), end: Date.parse(s.endsAt) }))
+    .filter((s) => Number.isFinite(s.start) && Number.isFinite(s.end) && s.start < s.end)
+    .sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
+  const notes: SeasonScheduleNote[] = [];
+  for (let i = 1; i < sorted.length; i++) {
+    const prev = sorted[i - 1]!;
+    const next = sorted[i]!;
+    if (next.start < prev.end) notes.push({ kind: "overlap", earlierId: prev.id, laterId: next.id });
+    else if (next.start > prev.end) notes.push({ kind: "gap", earlierId: prev.id, laterId: next.id });
+  }
+  return notes;
+}
+
 /**
  * Temporada em vigor em `now`. Entre temporadas (ou depois da última) segue a
  * mais recente já iniciada, para o passe nunca "sumir"; antes da primeira, a

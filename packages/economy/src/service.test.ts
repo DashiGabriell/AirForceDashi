@@ -1,6 +1,7 @@
 import { checkpointBounds, checkpointScore } from "@afd/shared-types";
 import { describe, expect, it } from "vitest";
 import { ITEM_CATALOG } from "./catalog";
+import { DEFAULT_LIVEOPS_CATALOG } from "./liveops";
 import {
   EconomyService,
   checkCheckpointRun,
@@ -621,6 +622,42 @@ describe("EconomyService", () => {
     eco.store.seasons.get(g.playerId)!.xp = 20 * 700;
     const dc = eco.claimPassReward(g.playerId, 20, "free");
     expect(dc.wallet.dashiCoins).toBe(150);
+  });
+
+  it("grants a catalog cosmetic and skips a generated battle pass id", () => {
+    const eco = new EconomyService();
+    const g = eco.authGuest();
+    eco.getSeasonSnapshot(g.playerId);
+    const row = eco.store.seasons.get(g.playerId)!;
+    row.xp = 700;
+    row.hasPremium = true;
+    eco.claimPassReward(g.playerId, 1, "premium");
+    expect(eco.store.inventory.get(g.playerId) ?? []).toEqual([]);
+
+    eco.setLiveOpsCatalog({
+      ...DEFAULT_LIVEOPS_CATALOG,
+      seasons: [
+        {
+          ...DEFAULT_LIVEOPS_CATALOG.seasons[0]!,
+          rewards: [{ level: 1, track: "free", kind: "cosmetic", itemId: "skin_aurora", label: "Aurora" }],
+        },
+      ],
+    });
+    eco.claimPassReward(g.playerId, 1, "free");
+    expect(eco.store.inventory.get(g.playerId)!.some((i) => i.itemId === "skin_aurora")).toBe(true);
+  });
+
+  it("stops season xp outside the window and still grants career xp", () => {
+    const eco = new EconomyService();
+    eco.now = () => new Date("2027-02-01T00:00:00Z");
+    const g = eco.authGuest();
+    const r = eco.grantMatchReward(g.playerId, { matchId: "after", mode: "checkpoint", won: true });
+    expect(r.xp).toBeGreaterThan(0);
+    expect(r.seasonXp).toBe(0);
+    expect(eco.getSnapshot(g.playerId).progression.xp).toBeGreaterThan(0);
+    const season = eco.getSeasonSnapshot(g.playerId);
+    expect(season.xp).toBe(0);
+    expect(season.seasonId).toBe("s1_lake_dusk");
   });
 
   it("refuses a TvT reward claimed by the client", () => {

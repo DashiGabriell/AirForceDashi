@@ -3,6 +3,7 @@ import {
   DEFAULT_LIVEOPS_CATALOG,
   activeSeason,
   rollOperations,
+  seasonScheduleNotes,
   sanitizeCatalog,
   type LiveOpsCatalog,
   type MissionPoolEntry,
@@ -30,6 +31,21 @@ describe("activeSeason", () => {
     expect(activeSeason(withS2, new Date("2027-01-28T00:00:00Z")).id).toBe(S1.id);
     expect(activeSeason(withS2, new Date("2027-06-01T00:00:00Z")).id).toBe(S2.id);
     expect(activeSeason(withS2, new Date("2020-01-01T00:00:00Z")).id).toBe(S1.id);
+  });
+});
+
+describe("seasonScheduleNotes", () => {
+  it("flags a gap and an overlap, and accepts a season that starts when the previous ends", () => {
+    const notes = seasonScheduleNotes([
+      { id: "a", startsAt: "2026-12-01T00:00:00Z", endsAt: "2026-12-14T03:00:00Z" },
+      { id: "b", startsAt: "2026-12-14T03:00:00Z", endsAt: "2027-02-08T03:00:00Z" },
+      { id: "c", startsAt: "2027-02-01T00:00:00Z", endsAt: "2027-03-01T00:00:00Z" },
+      { id: "d", startsAt: "2027-04-01T00:00:00Z", endsAt: "2027-05-01T00:00:00Z" },
+    ]);
+    expect(notes).toEqual([
+      { kind: "overlap", earlierId: "b", laterId: "c" },
+      { kind: "gap", earlierId: "c", laterId: "d" },
+    ]);
   });
 });
 

@@ -323,12 +323,14 @@ export function NumIn({
   min,
   max,
   step = 1,
+  disabled,
 }: {
   value: unknown;
   onChange: (v: number | "") => void;
   min?: number;
   max?: number;
   step?: number;
+  disabled?: boolean;
 }) {
   return (
     <input
@@ -339,6 +341,7 @@ export function NumIn({
       min={min}
       max={max}
       step={step}
+      disabled={disabled}
       onChange={(e) => onChange(e.target.value === "" ? "" : Number(e.target.value))}
     />
   );

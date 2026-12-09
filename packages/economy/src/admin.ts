@@ -431,6 +431,23 @@ export function validateMission(input: Row): Row {
   };
 }
 
+/**
+ * Temporada já iniciada: níveis e XP por nível não mudam (reclassificaria
+ * quem já tem XP). Datas e trilha continuam editáveis. Null se pode gravar.
+ */
+export function seasonCurveField(
+  existing: { starts_at?: unknown; levels?: unknown; xp_per_level?: unknown } | undefined,
+  next: { levels?: unknown; xp_per_level?: unknown },
+  nowMs: number,
+): "levels" | "xp_per_level" | null {
+  if (!existing) return null;
+  const start = Date.parse(String(existing.starts_at ?? ""));
+  if (!Number.isFinite(start) || start > nowMs) return null;
+  if (Number(existing.levels) !== Number(next.levels)) return "levels";
+  if (Number(existing.xp_per_level) !== Number(next.xp_per_level)) return "xp_per_level";
+  return null;
+}
+
 export function validateSeason(input: Row): { season: Row; rewards: Row[] } {
   const startsAt = iso(input.starts_at, "starts_at");
   const endsAt = iso(input.ends_at, "ends_at");
@@ -1082,7 +1099,10 @@ export class AdminService {
   async saveSeason(actor: AdminActor, input: Row): Promise<Row> {
     const { season, rewards } = validateSeason(input);
     const rows = await this.store.rows();
-    const existed = rows.seasons.some((s) => s.id === season.id);
+    const prev = rows.seasons.find((s) => s.id === season.id);
+    const locked = seasonCurveField(prev, season, this.now().getTime());
+    if (locked) bad(locked);
+    const existed = Boolean(prev);
     await this.store.upsert("seasons", [season]);
     // A trilha é substituída inteira (sem linhas = trilha gerada pelo código).
     await this.store.remove("season_rewards", { season_id: season.id });

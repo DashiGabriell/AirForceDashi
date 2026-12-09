@@ -7,6 +7,7 @@ import {
   rowsFromCatalog,
   validateEvent,
   validateMission,
+  seasonCurveField,
   validateSeason,
   validateSettings,
   validateShopOffer,
@@ -107,6 +108,13 @@ describe("validators", () => {
     expect(() =>
       validateSeason({ ...base, rewards: [{ level: 2, track: "free", kind: "cosmetic", item_id: "nope", label: "x" }] }),
     ).toThrow("invalid:rewards");
+    const now = Date.parse("2026-12-09T12:00:00Z");
+    const live = { starts_at: "2026-12-01T00:00:00Z", levels: 40, xp_per_level: 700 };
+    expect(seasonCurveField(undefined, { levels: 30, xp_per_level: 400 }, now)).toBeNull();
+    expect(seasonCurveField({ ...live, starts_at: "2026-12-20T00:00:00Z" }, { levels: 30, xp_per_level: 400 }, now)).toBeNull();
+    expect(seasonCurveField(live, { levels: 40, xp_per_level: 700 }, now)).toBeNull();
+    expect(seasonCurveField(live, { levels: 30, xp_per_level: 700 }, now)).toBe("levels");
+    expect(seasonCurveField(live, { levels: 40, xp_per_level: 400 }, now)).toBe("xp_per_level");
   });
 
   it("requires a 7-day login calendar with valid rewards", () => {
@@ -191,6 +199,25 @@ describe("AdminService", () => {
     for (const day of st.defaults.daily.calendar) {
       for (const r of day) if (r.kind === "cosmetic") expect(ids.has(r.itemId!)).toBe(true);
     }
+  });
+
+  it("keeps the curve of a live season and still saves a new end date", async () => {
+    const { admin, actor } = setup();
+    const base = {
+      id: "s_live",
+      name: "Ao vivo",
+      starts_at: "2026-12-01T00:00:00Z",
+      ends_at: "2027-01-26T00:00:00Z",
+      levels: 40,
+      xp_per_level: 700,
+    };
+    await admin.saveSeason(actor, base);
+    await admin.saveSeason(actor, { ...base, ends_at: "2026-12-14T03:00:00Z" });
+    const saved = (await admin.state()).rows.seasons.find((s) => s.id === "s_live");
+    expect(saved).toMatchObject({ ends_at: "2026-12-14T03:00:00.000Z", levels: 40, xp_per_level: 700 });
+    await expect(admin.saveSeason(actor, { ...base, levels: 30 })).rejects.toThrow("invalid:levels");
+    await expect(admin.saveSeason(actor, { ...base, xp_per_level: 400 })).rejects.toThrow("invalid:xp_per_level");
+    expect((await admin.state()).rows.seasons.find((s) => s.id === "s_live")!.ends_at).toBe("2026-12-14T03:00:00.000Z");
   });
 
   it("refuses non-admins", async () => {

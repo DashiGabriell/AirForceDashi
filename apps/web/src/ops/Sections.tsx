@@ -1,4 +1,4 @@
-import { discountedPrice } from "@afd/economy";
+import { SEASON_LEVELS, SEASON_XP_PER_LEVEL, discountedPrice, seasonScheduleNotes } from "@afd/economy";
 import { useEffect, useMemo, useState } from "react";
 import { fetchShopRotation, type ShopRotation } from "../api/economyClient";
 import {
@@ -295,6 +295,19 @@ interface PassDraft {
   label: string;
 }
 
+function scheduleWarning(seasons: { id: string; startsAt: string; endsAt: string }[]): string | null {
+  const notes = seasonScheduleNotes(seasons);
+  if (!notes.length) return null;
+  const parts: string[] = [];
+  if (notes.some((n) => n.kind === "overlap")) {
+    parts.push("Há janelas que se cruzam. Enquanto as duas estiverem abertas, vale a que começou antes.");
+  }
+  if (notes.some((n) => n.kind === "gap")) {
+    parts.push("Há um intervalo sem temporada. Nesse intervalo o passe não ganha XP.");
+  }
+  return parts.join(" ");
+}
+
 function SeasonEditor({ ctx, row, onClose }: { ctx: Ctx; row: Row | null; onClose: () => void }) {
   const isNew = !row;
   const [d, setD] = useState<Row>(
@@ -303,8 +316,8 @@ function SeasonEditor({ ctx, row, onClose }: { ctx: Ctx; row: Row | null; onClos
       name: "",
       starts_at: isoIn(1),
       ends_at: isoIn(57),
-      levels: 35,
-      xp_per_level: 1000,
+      levels: SEASON_LEVELS,
+      xp_per_level: SEASON_XP_PER_LEVEL,
     },
   );
   const [rewards, setRewards] = useState<PassDraft[]>(() =>
@@ -327,6 +340,13 @@ function SeasonEditor({ ctx, row, onClose }: { ctx: Ctx; row: Row | null; onClos
   const { saving, error, badField, run } = useSave(ctx, onClose);
   const bad = (f: string) => badField === f;
   const items = ctx.state.rewardItems;
+  const curveLocked = row != null && Date.parse(String(row.starts_at)) <= Date.now();
+  const warning = scheduleWarning([
+    ...ctx.state.rows.seasons
+      .filter((s) => s.id !== d.id)
+      .map((s) => ({ id: String(s.id), startsAt: String(s.starts_at ?? ""), endsAt: String(s.ends_at ?? "") })),
+    { id: String(d.id || "nova"), startsAt: String(d.starts_at ?? ""), endsAt: String(d.ends_at ?? "") },
+  ]);
 
   const save = () =>
     run(
@@ -366,16 +386,21 @@ function SeasonEditor({ ctx, row, onClose }: { ctx: Ctx; row: Row | null; onClos
         <Field label="Fim" bad={bad("ends_at")}>
           <DateIn value={d.ends_at} onChange={(v) => set({ ends_at: v })} />
         </Field>
-        <Field label="Níveis do passe" bad={bad("levels")}>
-          <NumIn value={d.levels} min={1} max={100} onChange={(v) => set({ levels: v })} />
+        {warning ? <p className="ops-note ops-note--warn">{warning}</p> : null}
+        <Field
+          label="Níveis do passe"
+          bad={bad("levels")}
+          {...(curveLocked ? { hint: "A temporada já começou. Níveis e XP por nível ficam travados." } : {})}
+        >
+          <NumIn value={d.levels} min={1} max={100} disabled={curveLocked} onChange={(v) => set({ levels: v })} />
         </Field>
         <Field label="XP por nível" bad={bad("xp_per_level")}>
-          <NumIn value={d.xp_per_level} min={100} step={50} onChange={(v) => set({ xp_per_level: v })} />
+          <NumIn value={d.xp_per_level} min={100} step={50} disabled={curveLocked} onChange={(v) => set({ xp_per_level: v })} />
         </Field>
         <div className="ops-form__section">Trilha de recompensas</div>
         <FieldGroup
           label={rewards.length ? `${rewards.length} recompensa(s)` : "Trilha automática"}
-          hint="Sem linhas, o jogo gera a trilha padrão para os níveis. Com linhas, só elas valem."
+          hint="Sem linhas, o jogo gera a trilha padrão. Cosmético dessa trilha que não está no catálogo não entra no inventário. Com linhas, só elas valem."
           bad={bad("rewards")}
         >
           <div className="ops-rewards">
@@ -433,7 +458,13 @@ function SeasonEditor({ ctx, row, onClose }: { ctx: Ctx; row: Row | null; onClos
               onClick={() => {
                 const last = rewards[rewards.length - 1];
                 const level = last ? Math.min(Number(d.levels) || 1, Number(last.level || 0) + 1) : 1;
-                setRewards((l) => [...l, { level, track: "free", kind: "dc", amount: 50, label: "50 Dashi Coins" }]);
+                const item = items[0];
+                setRewards((l) => [
+                  ...l,
+                  item
+                    ? { level, track: "free", kind: "cosmetic", item_id: item.id, label: item.name }
+                    : { level, track: "free", kind: "dc", amount: 50, label: "50 Dashi Coins" },
+                ]);
               }}
             >
               + Recompensa
@@ -449,18 +480,22 @@ export function Seasons({ ctx }: { ctx: Ctx }) {
   const [edit, setEdit] = useState<Row | null | "new">(null);
   const rows = [...ctx.state.rows.seasons].sort((a, b) => Date.parse(String(b.starts_at)) - Date.parse(String(a.starts_at)));
   const count = (id: unknown) => ctx.state.rows.season_rewards.filter((r) => r.season_id === id).length;
+  const warning = scheduleWarning(
+    rows.map((s) => ({ id: String(s.id), startsAt: String(s.starts_at ?? ""), endsAt: String(s.ends_at ?? "") })),
+  );
   return (
     <>
       <PageHead
         kicker="Conteúdo · passe de batalha"
         title="Temporadas"
-        sub="Vale a temporada cujo período inclui hoje. Entre temporadas, o jogo mantém a última que começou."
+        sub="Vale a temporada cujo período inclui hoje. Fora da janela o passe continua visível, mas não ganha XP."
         actions={
           <button type="button" className="ops-btn ops-btn--hot" onClick={() => setEdit("new")}>
             + Nova temporada
           </button>
         }
       />
+      {warning ? <p className="ops-note ops-note--warn">{warning}</p> : null}
       <Panel>
         {rows.length === 0 ? (
           <Empty title="Nenhuma temporada">O jogo usa a temporada padrão do código.</Empty>
@@ -606,10 +641,10 @@ function EventEditor({ ctx, row, onClose }: { ctx: Ctx; row: Row | null; onClose
           <DateIn value={d.ends_at} onChange={(v) => set({ ends_at: v })} />
         </Field>
         <div className="ops-form__section">Multiplicadores (1x a 3x)</div>
-        <Field label="XP" bad={bad("xp_mult")}>
+        <Field label="XP" hint="Carreira e passe." bad={bad("xp_mult")}>
           <NumIn value={d.xp_mult} min={1} max={3} step={0.25} onChange={(v) => set({ xp_mult: v })} />
         </Field>
-        <Field label="XP de temporada" bad={bad("season_xp_mult")}>
+        <Field label="XP de temporada" hint="Só o passe. A carreira usa o multiplicador de XP." bad={bad("season_xp_mult")}>
           <NumIn value={d.season_xp_mult} min={1} max={3} step={0.25} onChange={(v) => set({ season_xp_mult: v })} />
         </Field>
         <Field label="Situação">

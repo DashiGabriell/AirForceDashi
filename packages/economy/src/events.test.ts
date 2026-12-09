@@ -78,6 +78,19 @@ describe("EconomyService events", () => {
     expect(other.eventBoost).toBeUndefined();
   });
 
+  it("applies a season-only multiplier to the pass and keeps career xp on the xp multiplier", () => {
+    const base = setup([]);
+    const plain = base.eco.grantMatchReward(base.playerId, { matchId: "p", mode: "antidrone", won: true, kills: 3 });
+    const passOnly = setup([drone({ multipliers: { credits: 1, xp: 1, seasonXp: 3 } })]);
+    const pass = passOnly.eco.grantMatchReward(passOnly.playerId, { matchId: "s", mode: "antidrone", won: true, kills: 3 });
+    expect(pass.xp).toBe(plain.xp);
+    expect(pass.seasonXp).toBe(plain.seasonXp * 3);
+    const careerOnly = setup([drone({ multipliers: { credits: 1, xp: 2, seasonXp: 1 } })]);
+    const career = careerOnly.eco.grantMatchReward(careerOnly.playerId, { matchId: "c2", mode: "antidrone", won: true, kills: 3 });
+    expect(career.xp).toBe(plain.xp * 2);
+    expect(career.seasonXp).toBe(plain.seasonXp * 2);
+  });
+
   it("tracks event missions, pays each once and mails the final prize", () => {
     const { eco, playerId } = setup([drone()]);
     eco.grantMatchReward(playerId, { matchId: "1", mode: "antidrone", level: 30, won: true, kills: 12 });
