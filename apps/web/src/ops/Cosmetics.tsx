@@ -26,7 +26,7 @@ import { apiUrl, invalidField, opsApi, opsErrorText, type Row } from "./api";
 import { EmblemEditor } from "./EmblemEditor";
 import { detectFrameShape, prepareArt, readArt, type ImageCheck, type PreparedArt, type SourceArt } from "./cosmeticImage";
 import type { Ctx } from "./Sections";
-import { Drawer, Empty, Field, FieldGroup, NumIn, PageHead, Panel, Select, Switch, TextIn, fmt } from "./ui";
+import { Drawer, Empty, Field, FieldGroup, NumIn, PageHead, Panel, Select, Switch, TextIn, fmt, priceSuggestionHint } from "./ui";
 
 type Tab = CosmeticKind;
 type FileKind = Exclude<CosmeticKind, "emblem">;
@@ -428,7 +428,7 @@ function CosmeticEditor({ ctx, kind, row, onClose }: { ctx: Ctx; kind: FileKind;
         <Field label="Raridade" bad={bad === "rarity"}>
           <Select value={String(d.rarity)} onChange={(v) => set("rarity", v)} options={RARITY} />
         </Field>
-        <Field label="Preço (Dashi Coin)" bad={bad === "cost_dc"} hint="0 = grátis.">
+        <Field label="Preço (Dashi Coin)" bad={bad === "cost_dc"} hint={priceSuggestionHint(kind, String(d.rarity))}>
           <NumIn value={d.cost_dc} min={0} max={100000} onChange={(v) => set("cost_dc", v === "" ? "" : Math.round(v))} />
         </Field>
 

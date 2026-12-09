@@ -29,7 +29,7 @@ import {
   type TemplateId,
   type VersionStatus,
 } from "./skinsApi";
-import { Drawer, Empty, Field, FieldGroup, PageHead, Panel, Select, Switch, TextIn, NumIn, fmt, fmtDateTime, relTime } from "./ui";
+import { Drawer, Empty, Field, FieldGroup, PageHead, Panel, Select, Switch, TextIn, NumIn, fmt, fmtDateTime, priceSuggestionHint, relTime } from "./ui";
 
 const RARITY: [string, string][] = [
   ["common", "Comum"],
@@ -720,7 +720,7 @@ function PublishDrawer({
           <Field label="Raridade" bad={bad === "rarity"}>
             <Select value={String(row.rarity)} onChange={(v) => set("rarity", v)} options={RARITY} />
           </Field>
-          <Field label="Preço (Dashi Coin)" bad={bad === "cost_dc"} hint="0 = grátis para todos que abrirem a loja.">
+          <Field label="Preço (Dashi Coin)" bad={bad === "cost_dc"} hint={priceSuggestionHint("skin", String(row.rarity))}>
             <NumIn value={row.cost_dc} min={0} max={100000} onChange={(v) => set("cost_dc", v === "" ? "" : Math.round(v))} />
           </Field>
           <FieldGroup label="Na loja">
@@ -773,7 +773,7 @@ function EditPublished({ ctx, row, onClose }: { ctx: Ctx; row: Row; onClose: () 
           <Field label="Raridade" bad={bad === "rarity"}>
             <Select value={String(d.rarity)} onChange={(v) => set("rarity", v)} options={RARITY} />
           </Field>
-          <Field label="Preço (Dashi Coin)" bad={bad === "cost_dc"}>
+          <Field label="Preço (Dashi Coin)" bad={bad === "cost_dc"} hint={priceSuggestionHint("skin", String(d.rarity))}>
             <NumIn value={d.cost_dc} min={0} max={100000} onChange={(v) => set("cost_dc", v === "" ? "" : Math.round(v))} />
           </Field>
           <FieldGroup label="Na loja">

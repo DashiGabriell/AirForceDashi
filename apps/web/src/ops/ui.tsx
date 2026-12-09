@@ -595,3 +595,17 @@ export function toDrafts(v: unknown): RewardDraft[] {
       }))
     : [];
 }
+
+const PRICE_RANGES: Record<"frame" | "emblem" | "decal" | "skin", Record<string, string>> = {
+  frame: { common: "50–90", rare: "150–180", epic: "250–350", legendary: "450–600" },
+  emblem: { common: "50–90", rare: "150–180", epic: "250–350", legendary: "450–600" },
+  decal: { common: "50–100", rare: "150–200", epic: "300–400", legendary: "500–700" },
+  skin: { common: "80–120", rare: "200–280", epic: "350–450", legendary: "600–800" },
+};
+
+/** Dica de faixa de preço em DC conforme tipo e raridade (100 DC ≈ R$ 4,90). */
+export function priceSuggestionHint(kind: string, rarity: string): string {
+  const k = kind === "skin" || kind === "decal" || kind === "frame" || kind === "emblem" ? kind : "emblem";
+  const range = PRICE_RANGES[k][rarity] ?? PRICE_RANGES[k].common;
+  return `Sugestão: ${range} DC · 0 = grátis.`;
+}

@@ -38,7 +38,7 @@ import {
   type EmblemLayer,
 } from "./emblemArt";
 import type { Ctx } from "./Sections";
-import { Drawer, Field, FieldGroup, NumIn, Select, Switch, TextIn } from "./ui";
+import { Drawer, Field, FieldGroup, NumIn, Select, Switch, TextIn, priceSuggestionHint } from "./ui";
 
 const RARITY: [string, string][] = [
   ["common", "Comum"],
@@ -522,7 +522,7 @@ export function EmblemEditor({ ctx, row, onClose }: { ctx: Ctx; row: Row | null;
             <Field label="Raridade" bad={bad === "rarity"}>
               <Select value={String(d.rarity)} onChange={(v) => set("rarity", v)} options={RARITY} />
             </Field>
-            <Field label="Preço (Dashi Coin)" bad={bad === "cost_dc"} hint="0 = grátis.">
+            <Field label="Preço (Dashi Coin)" bad={bad === "cost_dc"} hint={priceSuggestionHint("emblem", String(d.rarity))}>
               <NumIn value={d.cost_dc} min={0} max={100000} onChange={(v) => set("cost_dc", v === "" ? "" : Math.round(v))} />
             </Field>
             <FieldGroup label="Na loja" hint="Fora da loja: some da vitrine. Quem já comprou continua com o emblema.">

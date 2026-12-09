@@ -8,7 +8,7 @@
 import { useMemo, useState } from "react";
 import { invalidField, opsApi, opsErrorText, type Row } from "./api";
 import type { Ctx } from "./Sections";
-import { Drawer, Empty, Field, FieldGroup, NumIn, PageHead, Panel, Select, Switch, TextIn, fmt } from "./ui";
+import { Drawer, Empty, Field, FieldGroup, NumIn, PageHead, Panel, Select, Switch, TextIn, fmt, priceSuggestionHint } from "./ui";
 
 type AdminShopItem = Ctx["state"]["shopItems"][number];
 type Section = "all" | "cosmetic" | "premium" | "pack" | "skin" | "frame";
@@ -358,7 +358,7 @@ function ItemEditor({ ctx, item, onClose }: { ctx: Ctx; item: AdminShopItem; onC
             <Field label="Raridade" bad={bad === "rarity"} hint={def(RARITY_LABEL[item.rarity ?? ""] ?? "—")}>
               <Select value={String(d.rarity)} onChange={(v) => set("rarity", v)} options={RARITY} />
             </Field>
-            <Field label="Preço (Dashi Coin)" bad={bad === "cost_dc"} hint={`${def(fmt(item.costDashiCoins ?? 0))} · 0 = grátis`}>
+            <Field label="Preço (Dashi Coin)" bad={bad === "cost_dc"} hint={`${def(fmt(item.costDashiCoins ?? 0))} · ${priceSuggestionHint(item.kind, String(d.rarity))}`}>
               <NumIn value={d.cost_dc} min={0} max={100000} onChange={(v) => set("cost_dc", v === "" ? "" : Math.round(v))} />
             </Field>
           </>
