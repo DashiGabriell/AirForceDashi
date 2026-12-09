@@ -600,6 +600,23 @@ export function createApiApp(
     }
   });
 
+  app.post("/inventory/decals", async (c) => {
+    try {
+      const playerId = await resolvePlayer(c.req.header("Authorization"));
+      const body = await c.req.json();
+      const decalLoadout = eco.setDecal(
+        playerId,
+        body?.aircraftId,
+        body?.slot,
+        body?.itemId ?? null,
+      );
+      if (persist) await persist.persistDecals(eco.store, playerId);
+      return c.json({ decalLoadout });
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
   // ── Painel de operações (admin) ──
   registerAdminRoutes(app, {
     eco,
@@ -625,11 +642,11 @@ export function createApiApp(
   });
 
   // Skins de textura publicadas no painel: o jogo baixa ao abrir.
-  // Molduras publicadas no painel: o jogo baixa ao abrir (retratos dos pilotos).
+  // Molduras, emblemas e decalques publicados (inclui inativos para desenhar itens já comprados).
   app.get("/cosmetics", async (c) => {
     await ensureBoot().catch(() => undefined);
     c.header("Cache-Control", "public, max-age=60");
-    return c.json({ cosmetics: eco.publishedCosmetics() });
+    return c.json({ cosmetics: eco.allPublishedCosmetics() });
   });
 
   app.get("/skins", async (c) => {

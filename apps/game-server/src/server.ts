@@ -372,6 +372,7 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
         gunAmmoId: msg.gunAmmoId,
         avatarId: msg.avatarId ?? 0,
         frameId: msg.frameId ?? "",
+        decals: msg.decals ?? [],
         level: msg.level ?? 0,
         send: (m) => send(c, m),
       };

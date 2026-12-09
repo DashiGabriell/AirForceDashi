@@ -35,6 +35,7 @@ export interface ApiSnapshot {
   progression: { xp: number; level: number; rank: string };
   aircraft: Array<{ aircraftId: FleetAircraftId }>;
   inventory: Array<{ itemId: string; equipped: boolean }>;
+  decalLoadout?: Record<string, Partial<Record<string, string>>>;
   mastery?: MasteryRow[];
   medals?: MedalRow[];
   operations?: OperationRow[];
@@ -575,6 +576,20 @@ export async function unequipKindApi(
   kind: "frame" | "emblem",
 ): Promise<{ inventory: Array<{ itemId: string; equipped: boolean }> }> {
   return req("/inventory/unequip", { method: "POST", body: JSON.stringify({ kind }) }, token);
+}
+
+/** Equipa ou remove (itemId = null) um decalque em (aircraftId, slot). */
+export async function setDecalApi(
+  token: string,
+  aircraftId: string,
+  slot: string,
+  itemId: string | null,
+): Promise<{ decalLoadout: Record<string, Partial<Record<string, string>>> }> {
+  return req(
+    "/inventory/decals",
+    { method: "POST", body: JSON.stringify({ aircraftId, slot, itemId }) },
+    token,
+  );
 }
 
 /** Snapshot da conta logada (carteira, progressão…), direto do servidor. */

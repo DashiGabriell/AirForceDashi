@@ -18,8 +18,12 @@ import type { PlayerRecord } from "./record";
 import type { PlayerDailyState } from "./daily";
 import type { MailDef, PlayerMailState } from "./mail";
 import type { PlayerSettingsBlob } from "./settings";
+import type { DecalSlotId } from "./cosmetics";
 import { formatGuestCallsign } from "./credentials";
 import { levelFromXp, rankFromLevel } from "./xp";
+
+/** Decalques equipados por aeronave e ponto (o mesmo decalque pode ir em vários aviões). */
+export type DecalLoadout = Partial<Record<AircraftId, Partial<Record<DecalSlotId, string>>>>;
 
 /** Só a semente de contas novas; a temporada em vigor vem de EconomyService.currentSeason(). */
 export const CURRENT_SEASON_ID = "s1_lake_dusk";
@@ -33,6 +37,8 @@ export class EconomyStore {
   progression = new Map<string, PlayerProgression>();
   aircraft = new Map<string, PlayerAircraft[]>();
   inventory = new Map<string, PlayerInventoryItem[]>();
+  /** playerId → decalques equipados por (aircraftId, slot). */
+  decals = new Map<string, DecalLoadout>();
   /** grant refId → already applied */
   grantIds = new Set<string>();
   /** playerId → operation progress rows */
@@ -126,6 +132,7 @@ export class EconomyStore {
       { playerId, aircraftId: "f22", unlockedAt: now },
     ]);
     this.inventory.set(playerId, []);
+    this.decals.set(playerId, {});
     this.operations.set(playerId, []);
     this.mastery.set(playerId, [
       {

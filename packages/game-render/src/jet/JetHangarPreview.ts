@@ -18,6 +18,7 @@ import {
   WebGLRenderer,
 } from "three";
 import { createWeaponInstance } from "../combat/WeaponModel";
+import type { JetDecalLook } from "./JetDecals";
 import { attachFlightJet, type FlightJetHandle } from "./JetModel";
 
 export interface JetPreviewLook {
@@ -27,6 +28,8 @@ export interface JetPreviewLook {
   emblemImage?: string | null;
   effectId?: string;
   loadout?: AircraftLoadout;
+  /** Decalques aplicados na aeronave atual. */
+  decals?: readonly JetDecalLook[];
 }
 
 export interface JetHangarPreviewHandle {
@@ -36,6 +39,7 @@ export interface JetHangarPreviewHandle {
   setEmblem: (emblemId: string, imageUrl?: string | null) => void;
   setEffect: (effectId: string) => void;
   setLoadout: (loadout: AircraftLoadout) => void;
+  setDecals: (decals: readonly JetDecalLook[]) => void;
   /** Destaca o modelo do armamento (null = volta para a aeronave). */
   focusWeapon: (weaponId: string | null) => void;
   dispose: () => void;
@@ -251,6 +255,7 @@ export function createJetHangarPreview(
 
   let currentAircraft = aircraft;
   let currentSkin = look.skinId;
+  let currentDecals: readonly JetDecalLook[] = look.decals ?? [];
   let currentEmblem = look.emblemId ?? "wing";
   let currentEmblemImage = look.emblemImage ?? null;
   let currentEffect = look.effectId ?? "trail_off";
@@ -262,7 +267,13 @@ export function createJetHangarPreview(
   let loadoutGen = 0;
   let inspectGen = 0;
   let alive = true;
-  let jetHandle: FlightJetHandle = attachFlightJet(jet, currentAircraft, currentSkin);
+  let jetHandle: FlightJetHandle = attachFlightJet(
+    jet,
+    currentAircraft,
+    currentSkin,
+    undefined,
+    currentDecals,
+  );
 
   let emblemRoot = makeEmblemDecals(currentEmblem, currentEmblemImage);
   cosmetics.add(emblemRoot);
@@ -463,7 +474,13 @@ export function createJetHangarPreview(
       currentAircraft = next;
       focusedWeaponId = null;
       jetHandle.dispose();
-      jetHandle = attachFlightJet(jet, currentAircraft, currentSkin);
+      jetHandle = attachFlightJet(
+        jet,
+        currentAircraft,
+        currentSkin,
+        undefined,
+        currentDecals,
+      );
       applyEffect();
       applyLoadout();
       applyInspect();
@@ -471,6 +488,10 @@ export function createJetHangarPreview(
     setSkin(next) {
       currentSkin = next;
       jetHandle.setSkin(currentSkin);
+    },
+    setDecals(next) {
+      currentDecals = next;
+      jetHandle.setDecals(currentDecals);
     },
     setEmblem(next, imageUrl) {
       const img = imageUrl ?? null;

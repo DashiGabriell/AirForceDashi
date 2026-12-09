@@ -34,7 +34,12 @@ import {
   type Session,
 } from "./api/economyClient";
 import { gameAudio } from "./audio/GameAudio";
-import { frameIdFromInventory, setMyFrameId } from "./api/publishedCosmetics";
+import {
+  frameIdFromInventory,
+  setMyDecalLoadout,
+  setMyFrameId,
+  type ClientDecalLoadout,
+} from "./api/publishedCosmetics";
 import { Career } from "./Career";
 import { FreeFlight } from "./FreeFlight";
 import { Gameplay } from "./Gameplay";
@@ -241,8 +246,9 @@ export function App() {
       setMailUnread(snapshot.mail?.unread ?? 0);
       setLiveEvents(snapshot.events ?? []);
       setDaily(snapshot.daily ?? null);
-      // Moldura do retrato: a equipada no inventário do servidor.
+      // Moldura do retrato e decalques por aeronave: vêm do servidor.
       setMyFrameId(frameIdFromInventory(snapshot.inventory));
+      setMyDecalLoadout((snapshot.decalLoadout ?? {}) as ClientDecalLoadout);
       const next = snapshotToProgress(snapshot, base);
       // Perfil já tem configurações: estão em dia. Senão, a sincronização abaixo
       // envia as do aparelho para o perfil.
@@ -323,6 +329,7 @@ export function App() {
     if (playerId) stashLocalProgress(playerId);
     clearApiToken();
     setMyFrameId(null);
+    setMyDecalLoadout({});
     const fresh = freshProgress();
     saveProgress(fresh);
     setProgress(fresh);

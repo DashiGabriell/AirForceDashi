@@ -1190,9 +1190,9 @@ export class AdminService {
     if (!row.thumb_url) bad("thumb");
     await this.store.upsert("cosmetics", [row]);
     const what = kind === "frame" ? "Moldura" : kind === "emblem" ? "Emblema" : "Decalque";
-    const where = kind !== "decal" ? `${row.cost_dc} DC, ${row.rarity}` : "rascunho, fora da loja";
+    const where = `${row.cost_dc} DC, ${row.rarity}`;
     await this.done(actor, prev ? "update" : "create", "cosmetics", String(row.id),
-      `${what} "${row.name}" ${prev ? "editada" : "publicada"} v${row.version} (${where})`);
+      `${what} "${row.name}" ${prev ? "editado" : "publicado"} v${row.version} (${where})`);
     return row;
   }
 

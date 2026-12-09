@@ -10,6 +10,7 @@ import {
 } from "@afd/net-protocol";
 import { Group, Matrix4, Quaternion, Vector3, type Scene } from "three";
 import { ExhaustFx } from "../jet/ExhaustFx";
+import type { JetDecalLook } from "../jet/JetDecals";
 import { setJetAfterburner } from "../jet/JetMesh";
 import { attachFlightJet, type FlightJetHandle } from "../jet/JetModel";
 import type { NetCombatView } from "./NetCombat";
@@ -34,6 +35,7 @@ export interface FlightNetLink {
         team: number;
         avatarId?: number;
         frameId?: string;
+        decals?: readonly JetDecalLook[];
         level?: number;
         bot?: BotSkill;
       }
@@ -99,7 +101,13 @@ export class RemoteJets {
         r = {
           root,
           airframe,
-          jet: attachFlightJet(airframe, aircraft, info?.skinId ?? "factory"),
+          jet: attachFlightJet(
+            airframe,
+            aircraft,
+            info?.skinId ?? "factory",
+            undefined,
+            info?.decals ?? [],
+          ),
           exhaust,
           seen: this.frame,
         };

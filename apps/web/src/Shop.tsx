@@ -3,11 +3,13 @@ import { FLEET, upsertJetSkins, type LocalProgress } from "@afd/game-core";
 import {
   PREVIEW_ZOOM_MAX,
   PREVIEW_ZOOM_MIN,
+  createJetHangarPreview,
   createJetPreview,
+  type JetHangarPreviewHandle,
   type JetPreviewHandle,
 } from "@afd/game-render";
-import type { Aircraft } from "@afd/shared-types";
-import { SEASON_LEVELS } from "@afd/economy";
+import { Aircraft, aircraftForDecalSlot, type DecalSlotId } from "@afd/shared-types";
+import { DECAL_SLOTS, SEASON_LEVELS } from "@afd/economy";
 import {
   fetchPremiumShop,
   fetchShop,
@@ -32,6 +34,7 @@ import type { HubId } from "./HubNav";
 import { MenuTop } from "./MenuTop";
 import { Notice, NOTICE_MS, type NoticeData } from "./Notice";
 import { friendlyError } from "./api/errorText";
+import { publishedDecal, useDecals, type PublishedDecal } from "./api/publishedCosmetics";
 import { skinAssetUrl } from "./api/publishedSkins";
 import "./shop-rotation.css";
 
@@ -124,6 +127,25 @@ function SectionHead({ kicker, title, aside }: { kicker: string; title: string; 
 /* Card de cosmético                                                   */
 /* ------------------------------------------------------------------ */
 
+function decalMetaText(slot: DecalSlotId): { slotLabel: string; fitsText: string } {
+  const slotLabel = DECAL_SLOTS.find((s) => s.id === slot)?.label ?? slot;
+  const supported = aircraftForDecalSlot(slot);
+  if (supported.length >= FLEET.length) {
+    return { slotLabel, fitsText: "Todas as aeronaves" };
+  }
+  const missing = FLEET.filter((e) => !supported.includes(e.aircraft)).map((e) => e.shortLabel);
+  if (missing.length <= 2) {
+    return { slotLabel, fitsText: `Todas (exceto ${missing.join(", ")})` };
+  }
+  const names = supported
+    .slice(0, 4)
+    .map((ac) => FLEET.find((e) => e.aircraft === ac)?.shortLabel ?? String(ac));
+  return {
+    slotLabel,
+    fitsText: supported.length > 4 ? `${names.join(", ")} +${supported.length - 4}` : names.join(", "),
+  };
+}
+
 function ItemCard({
   name,
   kind,
@@ -136,6 +158,7 @@ function ItemCard({
   onBuy,
   thumb,
   aircraft,
+  subtitle,
   onView,
 }: {
   name: string;
@@ -151,7 +174,9 @@ function ItemCard({
   thumb?: string | undefined;
   /** Skin de textura: só vale nesta aeronave. */
   aircraft?: number | undefined;
-  /** Abre a prévia 3D (skins de textura). */
+  /** Informação extra (ex.: ponto e aeronaves de um decalque). */
+  subtitle?: string | undefined;
+  /** Abre a prévia 3D (skins de textura e decalques). */
   onView?: (() => void) | undefined;
 }) {
   const short = !owned && balance < price;
@@ -181,6 +206,11 @@ function ItemCard({
           {forAircraft ? ` · ${forAircraft}` : ""}
         </span>
         <h3 className="shp-item__name">{name}</h3>
+        {subtitle ? (
+          <p style={{ margin: "4px 0 0", fontSize: 11, opacity: 0.72, lineHeight: 1.35 }}>
+            {subtitle}
+          </p>
+        ) : null}
       </div>
       <button
         type="button"
@@ -210,8 +240,112 @@ function ItemCard({
 
 const VIEW_3D_ICO = "M12 2 3 7v10l9 5 9-5V7zm0 2.3L18.7 8 12 11.7 5.3 8zM5 9.7l6 3.3v6.6l-6-3.3zm8 9.9V13l6-3.3v6.6z";
 
-/** Skin de textura com aeronave: dá para ver em 3D. */
-const viewable = (i: ShopItem): boolean => i.kind === "skin" && i.aircraft != null && !!(i.texture || i.thumb);
+/** Skin de textura ou decalque publicado: dá para ver em 3D. */
+const viewable = (i: ShopItem): boolean =>
+  (i.kind === "skin" && i.aircraft != null && !!(i.texture || i.thumb)) ||
+  (i.kind === "decal" && !!publishedDecal(i.id));
+
+function DecalViewer({
+  item,
+  decal,
+  balance,
+  preferredAircraft,
+  onClose,
+  onBuy,
+}: {
+  item: ShopItem;
+  decal: PublishedDecal;
+  balance: number;
+  preferredAircraft: Aircraft;
+  onClose: () => void;
+  onBuy: () => void;
+}) {
+  const supported = aircraftForDecalSlot(decal.slot);
+  const initialAc = supported.includes(preferredAircraft)
+    ? preferredAircraft
+    : (supported[0] ?? Aircraft.F22_RAPTOR);
+  const [aircraft, setAircraft] = useState<Aircraft>(initialAc);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const previewRef = useRef<JetHangarPreviewHandle | null>(null);
+  const meta = decalMetaText(decal.slot);
+  const owned = item.owned === true;
+  const short = !owned && balance < item.costDashiCoins;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const preview = createJetHangarPreview(canvas, aircraft, {
+      skinId: "factory",
+      decals: [{ slot: decal.slot, image: decal.image }],
+    });
+    previewRef.current = preview;
+    return () => {
+      preview.dispose();
+      previewRef.current = null;
+    };
+  }, [decal.slot, decal.image, aircraft]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div className="modal hg-modal">
+      <div className="modal__backdrop" onClick={onClose} aria-hidden />
+      <div className="hg-dialog shp-viewer" role="dialog" aria-modal="true" aria-labelledby="shp-decal-title">
+        <header className="hg-dialog__head">
+          <div>
+            <p className="car-head__kicker">
+              {RARITY_LABEL[item.rarity] ?? item.rarity} · Decalque · Ponto: {meta.slotLabel}
+            </p>
+            <h3 id="shp-decal-title" className="hg-dialog__title">
+              {item.name}
+            </h3>
+          </div>
+          <button type="button" className="hg-x" data-sfx="select" aria-label="Fechar" onClick={onClose}>
+            ✕
+          </button>
+        </header>
+        <div className="shp-viewer__stage">
+          <canvas ref={canvasRef} />
+        </div>
+        <footer className="shp-viewer__foot" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
+            <span>Testar em:</span>
+            <select
+              value={aircraft}
+              onChange={(e) => setAircraft(Number(e.target.value) as Aircraft)}
+              style={{ padding: "4px 8px", background: "#141c27", color: "#fff", border: "1px solid rgba(255,255,255,0.2)", borderRadius: 4 }}
+            >
+              {supported.map((ac) => (
+                <option key={ac} value={ac}>
+                  {FLEET.find((e) => e.aircraft === ac)?.label ?? `Caça #${ac}`}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className={`shp-item__buy${short ? " is-short" : ""}`}
+            data-sfx="confirm"
+            disabled={owned}
+            onClick={onBuy}
+          >
+            <span className="shp-item__price">
+              <Cur c="dc" />
+              {fmt(item.costDashiCoins)}
+            </span>
+            <span className="shp-item__cta">{owned ? "Possuído" : short ? `faltam ${fmt(item.costDashiCoins - balance)}` : "Comprar"}</span>
+          </button>
+        </footer>
+      </div>
+    </div>
+  );
+}
 
 function SkinViewer({
   item,
@@ -423,6 +557,7 @@ export function Shop({
   onOpenSeason,
 }: Props) {
   const [tab, setTab] = useState<Tab>("offers");
+  useDecals();
   const [rotation, setRotation] = useState<Remote<ShopRotation>>({ status: "loading" });
   const [rotationRetry, setRotationRetry] = useState(0);
   const now = useNow(1000);
@@ -811,23 +946,28 @@ export function Shop({
                   <p className="car-empty">Nada nesta categoria por enquanto.</p>
                 ) : (
                   <div className="shp-grid">
-                    {listed.map((item, i) => (
-                      <ItemCard
-                        key={item.id}
-                        name={item.name}
-                        kind={item.kind}
-                        rarity={item.rarity}
-                        price={item.costDashiCoins}
-                        currency="dc"
-                        balance={dashiCoins}
-                        owned={item.owned === true}
-                        delay={Math.min(i, 10) * 40}
-                        onBuy={() => ask({ kind: "item", item })}
-                        thumb={item.thumb}
-                        aircraft={item.aircraft}
-                        onView={viewable(item) ? () => setViewing(item) : undefined}
-                      />
-                    ))}
+                    {listed.map((item, i) => {
+                      const dcl = item.kind === "decal" ? publishedDecal(item.id) : null;
+                      const dclMeta = dcl ? decalMetaText(dcl.slot) : null;
+                      return (
+                        <ItemCard
+                          key={item.id}
+                          name={item.name}
+                          kind={item.kind}
+                          rarity={item.rarity}
+                          price={item.costDashiCoins}
+                          currency="dc"
+                          balance={dashiCoins}
+                          owned={item.owned === true}
+                          delay={Math.min(i, 10) * 40}
+                          onBuy={() => ask({ kind: "item", item })}
+                          thumb={item.thumb}
+                          aircraft={item.aircraft}
+                          subtitle={dclMeta ? `Ponto: ${dclMeta.slotLabel} · Serve em: ${dclMeta.fitsText}` : undefined}
+                          onView={viewable(item) ? () => setViewing(item) : undefined}
+                        />
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -1023,18 +1163,36 @@ export function Shop({
 
       {toast ? <Notice key={toast.id} data={toast} onClose={() => setToastState(null)} /> : null}
 
-      {viewing ? (
-        <SkinViewer
-          item={items?.find((i) => i.id === viewing.id) ?? viewing}
-          balance={dashiCoins}
-          onClose={() => setViewing(null)}
-          onBuy={() => {
-            const item = items?.find((i) => i.id === viewing.id) ?? viewing;
-            setViewing(null);
-            ask({ kind: "item", item });
-          }}
-        />
-      ) : null}
+      {viewing ? (() => {
+        const cur = items?.find((i) => i.id === viewing.id) ?? viewing;
+        const dcl = cur.kind === "decal" ? publishedDecal(cur.id) : null;
+        if (dcl) {
+          return (
+            <DecalViewer
+              item={cur}
+              decal={dcl}
+              balance={dashiCoins}
+              preferredAircraft={progress.aircraft}
+              onClose={() => setViewing(null)}
+              onBuy={() => {
+                setViewing(null);
+                ask({ kind: "item", item: cur });
+              }}
+            />
+          );
+        }
+        return (
+          <SkinViewer
+            item={cur}
+            balance={dashiCoins}
+            onClose={() => setViewing(null)}
+            onBuy={() => {
+              setViewing(null);
+              ask({ kind: "item", item: cur });
+            }}
+          />
+        );
+      })() : null}
 
       {/* ============================ CONFIRMAÇÃO ============================ */}
       <div className="modal hg-modal" hidden={!pending}>

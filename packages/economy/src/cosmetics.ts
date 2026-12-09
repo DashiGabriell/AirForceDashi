@@ -124,6 +124,8 @@ export interface PublishedCosmeticDef {
   slot?: DecalSlotId;
   /** Decalque: arte em tons de cinza, tingida pelo jogo. */
   tintable?: boolean;
+  /** False quando tirado da loja (mantido para quem já comprou). */
+  active?: boolean;
 }
 
 export type CosmeticShopItem = ItemCatalogEntry & { thumb: string };
@@ -141,11 +143,8 @@ export function cosmeticShopItem(c: PublishedCosmeticDef): CosmeticShopItem {
   };
 }
 
-/**
- * Decalques ainda não são aplicados no avião: ficam guardados no painel
- * (rascunho), fora da loja, até a aplicação no jogo existir.
- */
-export const DECALS_FOR_SALE = false;
+/** Decalques liberados para venda na loja e aplicação nas aeronaves. */
+export const DECALS_FOR_SALE = true;
 export const isCosmeticSellable = (kind: CosmeticKind): boolean => kind !== "decal" || DECALS_FOR_SALE;
 
 export function isCosmeticUrl(v: unknown): v is string {
@@ -165,12 +164,17 @@ function metaOf(r: Row): Row {
 export const isFrameOpening = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= FRAME_SPEC.opening.min && v <= FRAME_SPEC.opening.max;
 
-/** Linhas ativas e válidas → definições do jogo (inválidas vão para `rejected`). */
+/**
+ * Linhas válidas → definições do jogo (inválidas vão para `rejected`).
+ * Linhas com `active === false` também entram marcadas com `active: false`
+ * para que itens tirados da loja continuem desenhando em quem já comprou;
+ * a vitrine da loja filtra por `active !== false`.
+ */
 export function cosmeticsFromRows(rows: Row[]): { cosmetics: PublishedCosmeticDef[]; rejected: string[] } {
   const cosmetics: PublishedCosmeticDef[] = [];
   const rejected: string[] = [];
   for (const r of rows) {
-    if (r.active === false) continue;
+    const active = r.active !== false;
     const id = String(r.id ?? "");
     const kind = r.kind;
     const cost = Number(r.cost_dc);
@@ -194,7 +198,7 @@ export function cosmeticsFromRows(rows: Row[]): { cosmetics: PublishedCosmeticDe
       (kind !== "frame" || isFrameOpening(meta.opening)) &&
       (kind !== "decal" || isDecalSlotId(meta.slot));
     if (!ok) {
-      rejected.push(`cosmetic:${id || "?"}`);
+      if (active) rejected.push(`cosmetic:${id || "?"}`);
       continue;
     }
     cosmetics.push({
@@ -206,6 +210,7 @@ export function cosmeticsFromRows(rows: Row[]): { cosmetics: PublishedCosmeticDe
       image: String(r.image_url),
       thumb: String(r.thumb_url),
       version,
+      active,
       ...(kind === "frame" ? { opening: meta.opening as number, shape: meta.shape === "square" ? "square" : "round" } : {}),
       ...(kind === "decal" ? { slot: meta.slot as DecalSlotId, tintable: meta.tintable === true } : {}),
     });

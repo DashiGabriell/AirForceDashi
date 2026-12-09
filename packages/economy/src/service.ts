@@ -1,5 +1,7 @@
 import {
   AD_LEVEL_COUNT,
+  AIRCRAFT_ENUM_BY_ID,
+  aircraftSupportsDecalSlot,
   antidroneBounds,
   CP_LEVEL_COUNT,
   checkpointBoardKey,
@@ -9,7 +11,7 @@ import {
   parseCheckpointBoardKey,
   type CheckpointCourseRef,
 } from "@afd/shared-types";
-import { AIRCRAFT_CATALOG, ITEM_CATALOG, matchXp } from "./catalog";
+import { AIRCRAFT_CATALOG, ITEM_CATALOG, isAircraftId, matchXp } from "./catalog";
 import {
   AVATAR_MAX,
   isValidCallsign,
@@ -97,8 +99,15 @@ import {
   type SortieInput,
 } from "./record";
 import { skinShopItem, type PublishedSkinDef } from "./skins";
-import { cosmeticShopItem, isCosmeticKind, isCosmeticSellable, type PublishedCosmeticDef } from "./cosmetics";
-import { EconomyStore } from "./store";
+import {
+  cosmeticShopItem,
+  isCosmeticKind,
+  isCosmeticSellable,
+  isDecalSlotId,
+  type DecalSlotId,
+  type PublishedCosmeticDef,
+} from "./cosmetics";
+import { EconomyStore, type DecalLoadout } from "./store";
 import { CREDITS_TO_XP_RATE, PIONEER_ITEM_ID, PIONEER_MEDAL_ID, rankFromLevel, xpProgress } from "./xp";
 
 export interface GrantMatchInput {
@@ -554,6 +563,7 @@ export class EconomyService {
       progression: { ...progression, ...xp },
       aircraft: this.store.aircraft.get(playerId) ?? [],
       inventory: this.store.inventory.get(playerId) ?? [],
+      decalLoadout: this.getDecalLoadout(playerId),
       mastery: this.store.mastery.get(playerId) ?? [],
       medals: this.listMedals(playerId),
       operations: this.listOperations(playerId),
@@ -1246,8 +1256,16 @@ export class EconomyService {
     return this.liveOps.skins ?? [];
   }
 
-  /** Molduras/decalques publicados no painel e à venda (vazio sem LiveOps). */
+  /** Molduras/emblemas/decalques publicados no painel e à venda (vazio sem LiveOps). */
   publishedCosmetics(): PublishedCosmeticDef[] {
+    return (this.liveOps.cosmetics ?? []).filter((c) => c.active !== false && isCosmeticSellable(c.kind));
+  }
+
+  /**
+   * Todos os cosméticos válidos (ativos e inativos), para o jogo continuar
+   * desenhando itens que o piloto já comprou mesmo após saírem da loja.
+   */
+  allPublishedCosmetics(): PublishedCosmeticDef[] {
     return (this.liveOps.cosmetics ?? []).filter((c) => isCosmeticSellable(c.kind));
   }
 
@@ -1430,6 +1448,57 @@ export class EconomyService {
       if (c && c.kind === kind && c.aircraft == null) i.equipped = false;
     }
     return inv;
+  }
+
+  /** Decalques equipados pelo piloto por aeronave e ponto. */
+  getDecalLoadout(playerId: string): DecalLoadout {
+    const raw = this.store.decals.get(playerId) ?? {};
+    const out: DecalLoadout = {};
+    for (const [ac, slots] of Object.entries(raw)) {
+      if (!slots) continue;
+      const clean = { ...slots };
+      if (Object.keys(clean).length) out[ac as AircraftId] = clean;
+    }
+    return out;
+  }
+
+  /**
+   * Equipa ou remove (itemId = null) um decalque em (aircraftId, slot).
+   * Valida aeronave, ponto suportado pela aeronave, posse e compatibilidade do ponto.
+   */
+  setDecal(playerId: string, aircraftId: unknown, slot: unknown, itemId: string | null): DecalLoadout {
+    if (!isAircraftId(aircraftId)) throw new EconomyError("invalid_aircraft", 400);
+    if (!isDecalSlotId(slot)) throw new EconomyError("invalid_slot", 400);
+    const acEnum = AIRCRAFT_ENUM_BY_ID[aircraftId];
+    if (!aircraftSupportsDecalSlot(acEnum, slot)) {
+      throw new EconomyError("slot_unsupported", 400);
+    }
+
+    const loadout: DecalLoadout = this.store.decals.get(playerId) ?? {};
+    this.store.decals.set(playerId, loadout);
+
+    if (itemId == null || itemId === "") {
+      const bySlot = loadout[aircraftId];
+      if (bySlot) {
+        delete bySlot[slot];
+        if (!Object.keys(bySlot).length) delete loadout[aircraftId];
+      }
+      return this.getDecalLoadout(playerId);
+    }
+
+    const inv = this.store.inventory.get(playerId) ?? [];
+    if (!inv.some((i) => i.itemId === itemId)) {
+      throw new EconomyError("not_owned", 404);
+    }
+    const def = this.allPublishedCosmetics().find((c) => c.id === itemId);
+    if (!def || def.kind !== "decal" || def.slot !== slot) {
+      throw new EconomyError("wrong_slot", 400);
+    }
+
+    const bySlot: Partial<Record<DecalSlotId, string>> = loadout[aircraftId] ?? {};
+    bySlot[slot] = itemId;
+    loadout[aircraftId] = bySlot;
+    return this.getDecalLoadout(playerId);
   }
 
   telemetrySummary() {

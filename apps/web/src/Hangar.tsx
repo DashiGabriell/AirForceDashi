@@ -35,6 +35,7 @@ import {
 } from "@afd/game-core";
 import {
   CHALLENGE_EVENT_CAP,
+  DECAL_SLOTS,
   MASTERY_MAX_LEVEL,
   MASTERY_THRESHOLDS,
   masteryRewardsFor,
@@ -44,7 +45,12 @@ import {
   createJetHangarPreview,
   type JetHangarPreviewHandle,
 } from "@afd/game-render";
-import { Aircraft } from "@afd/shared-types";
+import {
+  Aircraft,
+  AIRCRAFT_ID_BY_ENUM,
+  aircraftDecalSlots,
+  type DecalSlotId,
+} from "@afd/shared-types";
 import {
   challengesFromSnapshot,
   chooseStarterApi,
@@ -53,11 +59,22 @@ import {
   fetchShop,
   loadErrorMessage,
   setActiveChallengeApi,
+  setDecalApi,
   unequipKindApi,
   type MasteryRow,
   type Remote,
 } from "./api/economyClient";
-import { publishedEmblem, useEmblems } from "./api/publishedCosmetics";
+import {
+  publishedDecal,
+  publishedEmblem,
+  resolveDecalLooks,
+  setMyDecalLoadout,
+  setMyDecalOptimistic,
+  useDecals,
+  useEmblems,
+  useMyDecals,
+  type ClientDecalLoadout,
+} from "./api/publishedCosmetics";
 import {
   hangarChallenges,
   setLocalActiveChallenge,
@@ -487,6 +504,30 @@ export function Hangar({
   );
 
   // Emblemas publicados no painel que o piloto tem (os do código são de todos).
+  const publishedDecals = useDecals();
+  const myDecals = useMyDecals(progress.aircraft);
+  const decalSlots = useMemo(
+    () => aircraftDecalSlots(progress.aircraft),
+    [progress.aircraft],
+  );
+  const myDecalLooks = useMemo(
+    () => resolveDecalLooks(myDecals),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [myDecals, publishedDecals],
+  );
+  const chooseDecal = (slot: DecalSlotId, itemId: string | null) => {
+    showAircraftPreview();
+    const acId = AIRCRAFT_ID_BY_ENUM[progress.aircraft];
+    setMyDecalOptimistic(acId, slot, itemId);
+    if (apiToken) {
+      setDecalApi(apiToken, acId, slot, itemId)
+        .then((res) => setMyDecalLoadout(res.decalLoadout as ClientDecalLoadout))
+        .catch(() => {
+          /* mantém otimista; próxima sincronização acerta */
+        });
+    }
+  };
+
   const ownedEmblems = useMemo(
     () => [...publishedEmblems.values()].filter((e) => (ownedItems ? ownedItems.has(e.id) : e.id === progress.emblemId)),
     [publishedEmblems, ownedItems, progress.emblemId],
@@ -556,6 +597,7 @@ export function Hangar({
       emblemImage: publishedEmblem(progress.emblemId)?.image ?? null,
       effectId: progress.effectId,
       loadout: currentLoadout(progress),
+      decals: myDecalLooks,
     });
     previewRef.current = preview;
     return () => {
@@ -574,6 +616,7 @@ export function Hangar({
     preview.setEmblem(progress.emblemId, publishedEmblem(progress.emblemId)?.image ?? null);
     preview.setEffect(progress.effectId);
     preview.setLoadout(currentLoadout(progress));
+    preview.setDecals(myDecalLooks);
     preview.focusWeapon(focusWeaponId);
   }, [
     tab,
@@ -582,6 +625,7 @@ export function Hangar({
     progress.emblemId,
     progress.effectId,
     progress.loadouts,
+    myDecalLooks,
     focusWeaponId,
     publishedEmblems,
   ]);
@@ -1291,6 +1335,74 @@ export function Hangar({
                     </div>
                   </Slot>
                 </div>
+
+                {decalSlots.length > 0 ? (
+                  <Slot
+                    icon={ICO.emblem}
+                    label="Decalques"
+                    current={(() => {
+                      const count = decalSlots.filter((s) => !!myDecals[s]).length;
+                      return count === 0 ? "Nenhum" : `${count} equipado${count > 1 ? "s" : ""}`;
+                    })()}
+                    delay={340}
+                  >
+                    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                      {decalSlots.map((slotId) => {
+                        const slotDef = DECAL_SLOTS.find((s) => s.id === slotId);
+                        const currentId = myDecals[slotId] ?? null;
+                        const allForSlot = [...publishedDecals.values()].filter((d) => d.slot === slotId);
+                        const ownedForSlot = allForSlot.filter((d) =>
+                          ownedItems ? ownedItems.has(d.id) : d.id === currentId,
+                        );
+                        const moreInShop =
+                          !!ownedItems &&
+                          allForSlot.some((d) => d.active && !ownedItems.has(d.id));
+                        return (
+                          <div key={slotId} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                            <span style={{ fontSize: 11, letterSpacing: "0.08em", textTransform: "uppercase", opacity: 0.72 }}>
+                              {slotDef?.label ?? slotId}
+                              {currentId ? ` · ${publishedDecal(currentId)?.name ?? currentId}` : ""}
+                            </span>
+                            <div className="hg-opts">
+                              <button
+                                type="button"
+                                className={`hg-opt${!currentId ? " is-on" : ""}`}
+                                data-sfx="toggle"
+                                onClick={() => chooseDecal(slotId, null)}
+                              >
+                                <span className="hg-opt__name">Nenhum</span>
+                              </button>
+                              {ownedForSlot.map((d) => (
+                                <button
+                                  key={d.id}
+                                  type="button"
+                                  className={`hg-opt hg-opt--swatch${currentId === d.id ? " is-on" : ""}`}
+                                  data-sfx="toggle"
+                                  onClick={() => chooseDecal(slotId, d.id)}
+                                >
+                                  <img className="hg-opt__emblem" src={d.thumb} alt="" decoding="async" draggable={false} />
+                                  <span className="hg-opt__name">{d.name}</span>
+                                </button>
+                              ))}
+                              {moreInShop ? (
+                                <button
+                                  type="button"
+                                  className="hg-opt is-locked"
+                                  data-sfx="select"
+                                  title="Decalques à venda na Loja"
+                                  onClick={() => onNavigate("shop")}
+                                >
+                                  <span className="hg-opt__name">Mais</span>
+                                  <span className="hg-opt__lock">Na loja</span>
+                                </button>
+                              ) : null}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </Slot>
+                ) : null}
               </div>
             </div>
           </div>

@@ -28,6 +28,7 @@ export { AbRibbonTrail } from "./trails/AbRibbonTrail";
 export {
   applyJetSkin,
   attachFlightJet,
+  isPaintMaterial,
   A10_MODEL_URL,
   B2_MODEL_URL,
   F14_MODEL_URL,
@@ -49,7 +50,26 @@ export {
   TYPHOON_MODEL_URL,
   U2_MODEL_URL,
   YF23_MODEL_URL,
+  type FlightJetHandle,
 } from "./jet/JetModel";
+export {
+  applyJetDecals,
+  anchorQuaternion,
+  buildDecalGeometry,
+  clearDecalGeometryCache,
+  JET_DECAL_FLAG,
+  type JetDecalLook,
+} from "./jet/JetDecals";
+export {
+  DECAL_ANCHORS,
+  DECAL_SLOT_IDS,
+  aircraftDecalAnchors,
+  aircraftDecalSlots,
+  aircraftForDecalSlot,
+  aircraftSupportsDecalSlot,
+  type DecalAnchor,
+  type DecalSlotId,
+} from "./jet/decalAnchors";
 export {
   PREVIEW_ZOOM_MAX,
   PREVIEW_ZOOM_MIN,

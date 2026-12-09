@@ -64,4 +64,88 @@ describe("cosmetics routes", () => {
     );
     expect((await app.request("/inventory/unequip", { method: "POST", headers: p.headers, body: JSON.stringify({ kind: "x" }) })).status).toBe(400);
   });
+
+  it("admin publishes a decal; pilot buys, equips per aircraft, reads in /me and removes it", async () => {
+    const eco = new EconomyService();
+    const mem = new MemoryAdminStore(eco.store);
+    const { app } = createApiApp(eco, { persist: null, admin: mem });
+    const a = await guest(app, "OPS");
+    mem.admins.add(a.playerId);
+    const p = await guest(app, "PILOT");
+
+    const decalRow = {
+      id: "dcl_raio",
+      kind: "decal",
+      name: "Raio",
+      rarity: "rare",
+      cost_dc: 50,
+      meta: { slot: "tail" },
+    };
+    const pub = await app.request("/admin/cosmetics", {
+      method: "POST",
+      headers: a.headers,
+      body: JSON.stringify({ row: decalRow, image: pngB64(1024, 1024), thumb: pngB64(256, 256) }),
+    });
+    expect(pub.status).toBe(200);
+
+    const list = (await (await app.request("/cosmetics")).json()) as {
+      cosmetics: { id: string; kind: string; slot?: string }[];
+    };
+    expect(list.cosmetics).toContainEqual(
+      expect.objectContaining({ id: "dcl_raio", kind: "decal", slot: "tail" }),
+    );
+
+    // Sem posse → 404
+    const noOwn = await app.request("/inventory/decals", {
+      method: "POST",
+      headers: p.headers,
+      body: JSON.stringify({ aircraftId: "f22", slot: "tail", itemId: "dcl_raio" }),
+    });
+    expect(noOwn.status).toBe(404);
+
+    eco.store.appendTx(p.playerId, 0, "test_fund", "f", 100);
+    expect(
+      (
+        await app.request("/shop/purchase", {
+          method: "POST",
+          headers: p.headers,
+          body: JSON.stringify({ itemId: "dcl_raio" }),
+        })
+      ).status,
+    ).toBe(200);
+
+    // Ponto errado → 400
+    const badSlot = await app.request("/inventory/decals", {
+      method: "POST",
+      headers: p.headers,
+      body: JSON.stringify({ aircraftId: "f22", slot: "nose", itemId: "dcl_raio" }),
+    });
+    expect(badSlot.status).toBe(400);
+
+    // Equipa no F-22
+    const eq = await app.request("/inventory/decals", {
+      method: "POST",
+      headers: p.headers,
+      body: JSON.stringify({ aircraftId: "f22", slot: "tail", itemId: "dcl_raio" }),
+    });
+    expect(eq.status).toBe(200);
+    expect(((await eq.json()) as { decalLoadout: unknown }).decalLoadout).toEqual({
+      f22: { tail: "dcl_raio" },
+    });
+
+    // Aparece no /me
+    const me = (await (await app.request("/me", { headers: p.headers })).json()) as {
+      decalLoadout: unknown;
+    };
+    expect(me.decalLoadout).toEqual({ f22: { tail: "dcl_raio" } });
+
+    // Remove do F-22
+    const rm = await app.request("/inventory/decals", {
+      method: "POST",
+      headers: p.headers,
+      body: JSON.stringify({ aircraftId: "f22", slot: "tail", itemId: null }),
+    });
+    expect(rm.status).toBe(200);
+    expect(((await rm.json()) as { decalLoadout: unknown }).decalLoadout).toEqual({});
+  });
 });

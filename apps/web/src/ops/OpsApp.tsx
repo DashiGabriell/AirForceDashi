@@ -170,7 +170,7 @@ export function OpsApp() {
     items:
       (gate.state.shopItems ?? []).filter((i) => i.effective.active).length +
       (rows.skins ?? []).filter((o) => o.active !== false).length +
-      (rows.cosmetics ?? []).filter((o) => o.kind !== "decal" && o.active !== false).length,
+      (rows.cosmetics ?? []).filter((o) => o.active !== false).length,
   };
 
   return (

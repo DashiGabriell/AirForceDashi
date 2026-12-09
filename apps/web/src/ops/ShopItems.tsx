@@ -112,7 +112,7 @@ export function ShopItems({ ctx }: { ctx: Ctx }) {
     () => [
       ...(ctx.state.shopItems ?? []).map(fromCode),
       ...(ctx.state.rows.skins ?? []).map(fromSkin),
-      ...(ctx.state.rows.cosmetics ?? []).filter((r) => r.kind === "frame" || r.kind === "emblem").map(fromFrame),
+      ...(ctx.state.rows.cosmetics ?? []).map(fromFrame),
     ],
     [ctx.state],
   );

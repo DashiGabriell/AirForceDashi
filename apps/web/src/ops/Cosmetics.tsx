@@ -17,7 +17,9 @@ import {
   type CosmeticKind,
   type DecalSlotId,
 } from "@afd/economy";
-import { avatarIds, avatarPublicPath } from "@afd/game-core";
+import { avatarIds, avatarPublicPath, FLEET } from "@afd/game-core";
+import { createJetHangarPreview, type JetHangarPreviewHandle } from "@afd/game-render";
+import { Aircraft, aircraftForDecalSlot } from "@afd/shared-types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FramedAvatar } from "../FramedAvatar";
 import { apiUrl, invalidField, opsApi, opsErrorText, type Row } from "./api";
@@ -106,7 +108,7 @@ export function Cosmetics({ ctx }: { ctx: Ctx }) {
 
       {tab === "decal" ? (
         <p className="ops-note">
-          Decalques ficam guardados como rascunho, fora da loja: entram à venda quando a aplicação no avião estiver pronta. Já pode enviar e conferir as artes.
+          Decalques são aplicados em 3D sobre qualquer pintura do avião (Hangar, solo e multiplayer). Envie a arte transparente e confira na prévia 3D antes de pôr à venda.
         </p>
       ) : null}
 
@@ -124,7 +126,7 @@ export function Cosmetics({ ctx }: { ctx: Ctx }) {
                 const on = r.active !== false;
                 const meta = metaOf(r);
                 return (
-                  <article key={String(r.id)} className={`cos-card${on || r.kind === "decal" ? "" : " is-off"}`}>
+                  <article key={String(r.id)} className={`cos-card${on ? "" : " is-off"}`}>
                     <div className={`cos-card__art${r.kind === "decal" && (meta.slot === "fuselage" || meta.slot === "wing_wide") ? " is-wide" : ""}`}>
                       {r.kind === "emblem" ? (
                         <img className="cos-card__emblem" src={apiUrl(String(r.thumb_url))} alt="" loading="lazy" />
@@ -152,19 +154,17 @@ export function Cosmetics({ ctx }: { ctx: Ctx }) {
                         <span className="cos-card__price">{fmt(Number(r.cost_dc))} DC</span>
                         {r.kind === "decal" ? <span className="cos-card__slot">{SLOT_LABEL[String(meta.slot)] ?? String(meta.slot)}</span> : null}
                       </div>
-                      <span className={`ops-pill ${r.kind === "decal" ? "ops-pill--soon" : on ? "ops-pill--live" : "ops-pill--off"}`}>
-                        {r.kind === "decal" ? "Rascunho" : on ? "À venda" : "Fora da loja"}
+                      <span className={`ops-pill ${on ? "ops-pill--live" : "ops-pill--off"}`}>
+                        {on ? "À venda" : "Fora da loja"}
                       </span>
                     </div>
                     <div className="cos-card__actions">
                       <button type="button" className="ops-link" disabled={busy === r.id} onClick={() => setEdit({ kind: r.kind as CosmeticKind, row: r })}>
                         Editar
                       </button>
-                      {r.kind !== "decal" ? (
-                        <button type="button" className="ops-link ops-link--danger" disabled={busy === r.id} onClick={() => void toggle(r)}>
-                          {on ? "Tirar da loja" : "Pôr à venda"}
-                        </button>
-                      ) : null}
+                      <button type="button" className="ops-link ops-link--danger" disabled={busy === r.id} onClick={() => void toggle(r)}>
+                        {on ? "Tirar da loja" : "Pôr à venda"}
+                      </button>
                     </div>
                   </article>
                 );
@@ -402,7 +402,7 @@ function CosmeticEditor({ ctx, kind, row, onClose }: { ctx: Ctx; kind: FileKind;
       title={String(d.name || (kind === "frame" ? "Nova moldura" : "Novo decalque"))}
       saving={saving}
       error={error}
-      saveLabel={row ? "Salvar" : kind === "frame" ? "Publicar na loja" : "Guardar rascunho"}
+      saveLabel={row ? "Salvar" : "Publicar na loja"}
       onClose={onClose}
       onSave={() => void save()}
     >
@@ -428,7 +428,7 @@ function CosmeticEditor({ ctx, kind, row, onClose }: { ctx: Ctx; kind: FileKind;
         <Field label="Raridade" bad={bad === "rarity"}>
           <Select value={String(d.rarity)} onChange={(v) => set("rarity", v)} options={RARITY} />
         </Field>
-        <Field label="Preço (Dashi Coin)" bad={bad === "cost_dc"} hint={kind === "decal" ? "Preço previsto (vale quando entrar na loja)." : "0 = grátis."}>
+        <Field label="Preço (Dashi Coin)" bad={bad === "cost_dc"} hint="0 = grátis.">
           <NumIn value={d.cost_dc} min={0} max={100000} onChange={(v) => set("cost_dc", v === "" ? "" : Math.round(v))} />
         </Field>
 
@@ -572,6 +572,7 @@ function CosmeticEditor({ ctx, kind, row, onClose }: { ctx: Ctx; kind: FileKind;
                   </div>
                 ))}
                 <span className="ops-field__hint">Linha tracejada: margem de 5%. O desenho deve ficar dentro dela.</span>
+                <DecalPreview3D image={previewImage} slot={slot} />
               </div>
             )
           ) : (
@@ -579,16 +580,68 @@ function CosmeticEditor({ ctx, kind, row, onClose }: { ctx: Ctx; kind: FileKind;
           )}
         </div>
 
-        {kind === "frame" ? (
-          <FieldGroup label="Na loja" hint="Fora da loja: some da vitrine. Quem já comprou continua com a moldura.">
-            <Switch on={d.active !== false} onChange={(v) => set("active", v)} label={d.active !== false ? "À venda" : "Fora da loja"} />
-          </FieldGroup>
-        ) : (
-          <p className="ops-form__full ops-field__hint">
-            Decalque fica guardado como rascunho (fora da loja) até a aplicação no avião estar pronta.
-          </p>
-        )}
+        <FieldGroup
+          label="Na loja"
+          hint={
+            kind === "frame"
+              ? "Fora da loja: some da vitrine. Quem já comprou continua com a moldura."
+              : "Fora da loja: some da vitrine. Quem já comprou continua com o decalque no avião."
+          }
+        >
+          <Switch on={d.active !== false} onChange={(v) => set("active", v)} label={d.active !== false ? "À venda" : "Fora da loja"} />
+        </FieldGroup>
       </div>
     </Drawer>
+  );
+}
+
+/** Prévia 3D do decalque aplicado no modelo da aeronave (painel Ops). */
+function DecalPreview3D({ image, slot }: { image: string; slot: DecalSlotId }) {
+  const supported = useMemo(() => aircraftForDecalSlot(slot), [slot]);
+  const [aircraft, setAircraft] = useState<Aircraft>(() => supported[0] ?? Aircraft.F22_RAPTOR);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const handleRef = useRef<JetHangarPreviewHandle | null>(null);
+
+  useEffect(() => {
+    if (!supported.includes(aircraft) && supported.length > 0) {
+      setAircraft(supported[0]!);
+    }
+  }, [supported, aircraft]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const preview = createJetHangarPreview(canvas, aircraft, {
+      skinId: "factory",
+      decals: [{ slot, image }],
+    });
+    handleRef.current = preview;
+    return () => {
+      preview.dispose();
+      handleRef.current = null;
+    };
+  }, [aircraft, slot, image]);
+
+  return (
+    <div style={{ width: "100%", marginTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <span style={{ fontSize: 12, fontWeight: 600 }}>Prévia 3D na aeronave</span>
+        <select
+          value={aircraft}
+          onChange={(e) => setAircraft(Number(e.target.value) as Aircraft)}
+          style={{ padding: "4px 8px", fontSize: 12, background: "#141c27", color: "#fff", border: "1px solid rgba(255,255,255,0.2)", borderRadius: 4 }}
+        >
+          {supported.map((ac) => (
+            <option key={ac} value={ac}>
+              {FLEET.find((e) => e.aircraft === ac)?.label ?? `Aeronave #${ac}`}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div style={{ width: "100%", height: 220, borderRadius: 8, overflow: "hidden", background: "radial-gradient(circle at 50% 45%, #1c2738, #0b111a)", border: "1px solid rgba(255,255,255,0.12)" }}>
+        <canvas ref={canvasRef} style={{ width: "100%", height: "100%", display: "block" }} />
+      </div>
+      <span className="ops-field__hint">Arraste para girar · Roda do mouse para zoom.</span>
+    </div>
   );
 }

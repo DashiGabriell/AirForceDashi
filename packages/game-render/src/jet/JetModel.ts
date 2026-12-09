@@ -17,6 +17,7 @@ import {
   Vector3,
 } from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { applyJetDecals, JET_DECAL_FLAG, type JetDecalLook } from "./JetDecals";
 import { createJetMesh } from "./JetMesh";
 
 /** Served from `apps/web/public/models`. */
@@ -128,7 +129,8 @@ function loadAircraftGlb(aircraft: Aircraft): Promise<GLTF> {
 /** Meshes of a loaded glb airframe (one Meshy mesh = the whole paint). */
 const JET_PAINT = "jetPaint";
 
-function isPaintMaterial(mesh: Mesh, mat: Material): boolean {
+export function isPaintMaterial(mesh: Mesh, mat: Material): boolean {
+  if (mesh.userData[JET_DECAL_FLAG]) return false;
   if (mesh.userData[JET_PAINT]) return true;
   if (mat.name.toLowerCase().startsWith("paint")) return true;
   return mesh.name.toLowerCase().includes("airframe");
@@ -289,7 +291,7 @@ function disposeContents(root: Group): void {
     root.remove(child);
     child.traverse((obj) => {
       if (!(obj instanceof Mesh)) return;
-      obj.geometry.dispose();
+      if (!obj.userData[JET_DECAL_FLAG]) obj.geometry.dispose();
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const mat of mats) mat.dispose();
     });
@@ -304,26 +306,44 @@ function fillProcedural(root: Group, aircraft: Aircraft): void {
 
 export interface FlightJetHandle {
   setSkin: (skinId: string) => void;
+  setDecals: (decals: readonly JetDecalLook[]) => void;
   dispose: () => void;
 }
 
 /**
  * Puts a jet under `root` (procedural immediately, glb when it loads).
  * `setSkin` updates the Paint slot, including a model that finishes loading later.
+ * `setDecals` projects decals onto the loaded glb airframe.
  */
 export function attachFlightJet(
   root: Group,
   aircraft: Aircraft,
   skinId: string,
   onAirframe?: () => void,
+  initialDecals: readonly JetDecalLook[] = [],
 ): FlightJetHandle {
   let cancelled = false;
   let skin = skinId;
+  let decals: readonly JetDecalLook[] = initialDecals;
+  let airframeReady = false;
+  let disposeDecals: (() => void) | null = null;
+
+  const syncDecals = () => {
+    disposeDecals?.();
+    disposeDecals = null;
+    if (!cancelled && airframeReady && decals.length) {
+      disposeDecals = applyJetDecals(root, aircraft, decals);
+    }
+  };
+
   fillProcedural(root, aircraft);
   applyJetSkin(root, skin, aircraft);
   // Skins publicadas chegam do servidor depois: reaplica quando o registro muda.
   const offSkins = onJetSkinsChanged(() => {
-    if (!cancelled) applyJetSkin(root, skin, aircraft);
+    if (!cancelled) {
+      applyJetSkin(root, skin, aircraft);
+      syncDecals();
+    }
   });
 
   loadAircraftGlb(aircraft)
@@ -335,10 +355,14 @@ export function attachFlightJet(
         if (obj instanceof Mesh) obj.userData[JET_PAINT] = true;
       });
       alignAirframe(model);
+      disposeDecals?.();
+      disposeDecals = null;
       disposeContents(root);
       addAirframePart(root, model);
       addNozzles(root, aircraft);
       applyJetSkin(root, skin, aircraft);
+      airframeReady = true;
+      syncDecals();
       onAirframe?.();
     })
     .catch(() => {
@@ -349,10 +373,17 @@ export function attachFlightJet(
     setSkin(next) {
       skin = next;
       applyJetSkin(root, skin, aircraft);
+      syncDecals();
+    },
+    setDecals(next) {
+      decals = next;
+      syncDecals();
     },
     dispose() {
       cancelled = true;
       offSkins();
+      disposeDecals?.();
+      disposeDecals = null;
       disposeContents(root);
     },
   };

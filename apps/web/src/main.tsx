@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { DecalAnchorsDev } from "./dev/DecalAnchors";
 import { loadPublishedSkins } from "./api/publishedSkins";
 import { loadPublishedCosmetics } from "./api/publishedCosmetics";
 import "./styles.css";
@@ -18,14 +19,17 @@ if (!root) {
   throw new Error("#root missing");
 }
 
+const isDevDecals =
+  new URLSearchParams(window.location.search).get("dev") === "decals";
+
 // Skins de textura publicadas no painel (loja): registra antes do hangar abrir.
 loadPublishedSkins();
-// Molduras publicadas (retratos dos pilotos).
+// Molduras/emblemas/decalques publicados.
 loadPublishedCosmetics();
 
 createRoot(root).render(
   <StrictMode>
-    <App />
+    {isDevDecals ? <DecalAnchorsDev /> : <App />}
   </StrictMode>,
 );
 

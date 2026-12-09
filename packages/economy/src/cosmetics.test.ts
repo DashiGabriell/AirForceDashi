@@ -118,14 +118,42 @@ describe("molduras publicadas", () => {
   });
 });
 
-describe("decalques (rascunho)", () => {
-  it("ficam guardados fora da loja e não podem ser ligados", async () => {
+describe("decalques", () => {
+  it("publica, entra na loja, compra, equipa por aeronave, troca e tira", async () => {
     const { eco, admin, actor } = setup();
     const row = await admin.saveCosmetic(actor, { ...DECAL, active: true }, { image: png(2048, 1024), thumb: png(256, 128) });
-    expect(row.active).toBe(false);
+    expect(row.active).toBe(true);
+    expect(eco.publishedCosmetics()).toHaveLength(1);
+    expect(eco.listShop().some((i) => i.id === DECAL.id)).toBe(true);
+
+    const p = eco.authGuest("PILOTO").playerId;
+    // Sem posse → recusa
+    expect(() => eco.setDecal(p, "f22", "fuselage", DECAL.id)).toThrow("not_owned");
+
+    eco.store.appendTx(p, 0, "test_fund", "f", 1000);
+    eco.purchaseItem(p, DECAL.id);
+
+    // Ponto errado → recusa
+    expect(() => eco.setDecal(p, "f22", "tail", DECAL.id)).toThrow("wrong_slot");
+    // Aeronave sem âncora para o ponto (B-2 não tem fuselagem lateral) → recusa
+    expect(() => eco.setDecal(p, "b2", "fuselage", DECAL.id)).toThrow("slot_unsupported");
+
+    // Equipa em dois aviões diferentes
+    let load = eco.setDecal(p, "f22", "fuselage", DECAL.id);
+    expect(load).toEqual({ f22: { fuselage: DECAL.id } });
+    load = eco.setDecal(p, "f15", "fuselage", DECAL.id);
+    expect(load).toEqual({ f22: { fuselage: DECAL.id }, f15: { fuselage: DECAL.id } });
+    expect(eco.getSnapshot(p).decalLoadout).toEqual(load);
+
+    // Tirar da loja não apaga de quem já comprou
+    await admin.setActive(actor, "cosmetics", DECAL.id, false);
     expect(eco.publishedCosmetics()).toHaveLength(0);
-    expect(eco.listShop().some((i) => i.id === DECAL.id)).toBe(false);
-    await expect(admin.setActive(actor, "cosmetics", DECAL.id, true)).rejects.toThrow("not_for_sale");
+    expect(eco.allPublishedCosmetics().some((c) => c.id === DECAL.id)).toBe(true);
+    expect(eco.setDecal(p, "f22", "fuselage", DECAL.id)).toEqual(load);
+
+    // Tira do F-22, mantém no F-15
+    load = eco.setDecal(p, "f22", "fuselage", null);
+    expect(load).toEqual({ f15: { fuselage: DECAL.id } });
   });
 
   it("trocar o ponto exige imagem na proporção nova", async () => {
@@ -186,18 +214,23 @@ describe("emblemas (editor de camadas)", () => {
 });
 
 describe("linhas do banco", () => {
-  it("ignora inválidas e decalques", () => {
+  it("ignora inválidas, aceita decalques e mantém inativas marcadas", () => {
     const base = { name: "X", rarity: "common", cost_dc: 10, image_url: "/a.png", thumb_url: "/b.png", version: 1 };
     const { cosmetics, rejected } = cosmeticsFromRows([
       { ...base, id: "frm_ok", kind: "frame", meta: { opening: 0.7 } },
       { ...base, id: "frm_sem_abertura", kind: "frame", meta: {} },
-      { ...base, id: "dcl_x", kind: "decal", meta: { slot: "tail" } },
+      { ...base, id: "dcl_ok", kind: "decal", meta: { slot: "tail" } },
       { ...base, id: "frm_off", kind: "frame", meta: { opening: 0.7 }, active: false },
       { ...base, id: "frm_url", kind: "frame", meta: { opening: 0.7 }, image_url: "javascript:x" },
       { ...base, id: "emb_ok", kind: "emblem", meta: { layers: [] } },
       { ...base, id: "frm_tipo_errado", kind: "emblem", meta: {} },
     ]);
-    expect(cosmetics.map((c) => c.id)).toEqual(["emb_ok", "frm_ok"]);
-    expect(rejected).toEqual(["cosmetic:frm_sem_abertura", "cosmetic:dcl_x", "cosmetic:frm_url", "cosmetic:frm_tipo_errado"]);
+    expect(cosmetics.map((c) => `${c.id}:${c.active ? "on" : "off"}`)).toEqual([
+      "dcl_ok:on",
+      "emb_ok:on",
+      "frm_ok:on",
+      "frm_off:off",
+    ]);
+    expect(rejected).toEqual(["cosmetic:frm_sem_abertura", "cosmetic:frm_url", "cosmetic:frm_tipo_errado"]);
   });
 });

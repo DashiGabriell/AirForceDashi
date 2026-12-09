@@ -93,13 +93,21 @@ describe("Room", () => {
     expect(room.hostId).toBe("a");
   });
 
-  it("shares each pilot's portrait frame (and none when not set)", () => {
+  it("shares each pilot's portrait frame and decals (and none when not set)", () => {
     const a = peer("a");
-    const b = { ...peer("b"), frameId: "frm_ouro" };
+    const b = {
+      ...peer("b"),
+      frameId: "frm_ouro",
+      decals: [{ slot: "tail" as const, itemId: "dcl_raio" }],
+    };
     const room = new Room("ABCDE", 2, a, { minPlayers: 2 });
     room.join(b);
     expect(room.state().players.find((p) => p.id === "b")!.frameId).toBe("frm_ouro");
+    expect(room.state().players.find((p) => p.id === "b")!.decals).toEqual([
+      { slot: "tail", itemId: "dcl_raio" },
+    ]);
     expect(room.state().players.find((p) => p.id === "a")!.frameId).toBeUndefined();
+    expect(room.state().players.find((p) => p.id === "a")!.decals).toBeUndefined();
   });
 
   it("shows each pilot's portrait and takes a new loadout only in the lobby", () => {

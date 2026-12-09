@@ -23,7 +23,7 @@ import { PTT_PROX_LABEL, PTT_TEAM_LABEL, VoiceChat, useVoice } from "./net/Voice
 import { VoiceHud } from "./net/VoiceHud";
 import { MatchResultModal } from "./net/MatchResultModal";
 import { FramedAvatar } from "./FramedAvatar";
-import { frameLook, useFrames, useMyFrameId } from "./api/publishedCosmetics";
+import { frameLook, myNetDecals, useFrames, useMyDecalLoadout, useMyFrameId } from "./api/publishedCosmetics";
 
 const BOT_SKILL_LABEL: Record<BotSkill, string> = {
   easy: "FÁCIL",
@@ -103,6 +103,7 @@ export function Lobby({
   }, [client]);
 
   // Back from the hangar: same connection, same room, new loadout.
+  useMyDecalLoadout();
   const netLoadout = {
     aircraft: progress.aircraft,
     skinId: progress.skinId,
@@ -112,6 +113,7 @@ export function Lobby({
     avatarId: progress.avatarId,
     // Só ids publicados (frm_…): o protocolo descarta o resto.
     frameId: myFrameId && myFrameId.startsWith("frm_") ? myFrameId : "",
+    decals: myNetDecals(progress.aircraft),
     level: xpProgress(progress.xp).level,
   };
   const netLoadoutRef = useRef(netLoadout);

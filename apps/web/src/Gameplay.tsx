@@ -43,6 +43,7 @@ import {
 } from "@afd/game-render";
 import type { ChallengeMatchResult } from "@afd/economy";
 import { grantMatchReward } from "./api/economyClient";
+import { myDecalLooks } from "./api/publishedCosmetics";
 import { applyLocalChallenge, withServerChallenge } from "./aircraftChallenges";
 import { gameAudio, hearFromJet } from "./audio/GameAudio";
 import { BriefingCard } from "./BriefingCard";
@@ -304,6 +305,7 @@ export function Gameplay({
         groundAim: progressRef.current.settings.groundAim,
         mouseAim: progressRef.current.settings.mouseAim,
         skinId: progressRef.current.skinId,
+        decals: myDecalLooks(progressRef.current.aircraft),
         aaWeaponId: equipped.aaWeaponId || "aim-9-sidewinder",
         agWeaponId: equipped.agWeaponId || "jdam",
         gunAmmoId: equipped.gunAmmoId ?? "",

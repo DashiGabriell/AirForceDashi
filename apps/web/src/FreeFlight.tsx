@@ -25,6 +25,7 @@ import {
   type TargetMarker,
 } from "@afd/game-render";
 import { recordFreeFlight } from "./api/economyClient";
+import { myDecalLooks } from "./api/publishedCosmetics";
 import { gameAudio, hearFromJet } from "./audio/GameAudio";
 import { BriefingCard } from "./BriefingCard";
 import { briefFor } from "./briefing";
@@ -174,6 +175,7 @@ export function FreeFlight({
         mouseAim: s0.mouseAim,
         killcam: s0.killcam,
         skinId,
+        decals: myDecalLooks(aircraft),
         aaWeaponId,
         agWeaponId,
         gunAmmoId,

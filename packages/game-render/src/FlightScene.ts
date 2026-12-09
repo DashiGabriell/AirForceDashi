@@ -303,6 +303,8 @@ export interface FlightSceneOptions {
   mouseSens?: number;
   /** Livrea do material Paint. Default: factory. */
   skinId?: string;
+  /** Decalques aplicados na aeronave do jogador. */
+  decals?: readonly import("./jet/JetDecals").JetDecalLook[];
   /** ID do armamento AA equipado (visual do míssil em voo). */
   aaWeaponId?: string;
   /** ID do armamento AG equipado (reservado para modo A/G). */
@@ -493,6 +495,7 @@ export async function createFlightScene(
     aircraft,
     options.skinId ?? "factory",
     () => applyPlanform(),
+    options.decals ?? [],
   );
   scene.add(jetRoot);
 

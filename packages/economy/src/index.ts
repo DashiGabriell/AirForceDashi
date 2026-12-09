@@ -13,7 +13,7 @@ export * from "./challenges";
 export * from "./shop";
 export * from "./settings";
 export * from "./admin";
-export { EconomyStore, CURRENT_SEASON_ID } from "./store";
+export { EconomyStore, CURRENT_SEASON_ID, type DecalLoadout } from "./store";
 export {
   EconomyService,
   EconomyError,

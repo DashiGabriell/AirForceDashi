@@ -138,6 +138,7 @@ describe("net-protocol", () => {
       t: "loadout",
       avatarId: 2,
       frameId: "",
+      decals: [],
       level: 0,
     });
     expect(decodeClient(JSON.stringify({ t: "loadout", aircraft: "x" }))).toBeNull();
@@ -155,6 +156,30 @@ describe("net-protocol", () => {
     expect(decodeClient(JSON.stringify({ ...base, frameId: 7 }))).toMatchObject({ frameId: "" });
     const { v: _v, token: _t, callsign: _c, ...rest } = base;
     expect(decodeClient(JSON.stringify({ ...rest, t: "loadout", frameId: "frm_azul-2" }))).toMatchObject({ frameId: "frm_azul-2" });
+  });
+
+  it("parses decals in hello and loadout: valid dcl_… and known slot, max 5, drops invalid", () => {
+    const base = {
+      t: "hello", v: 5, token: null, callsign: "A", aircraft: 0, skinId: "factory",
+      aaWeaponId: "", agWeaponId: "", gunAmmoId: "",
+    };
+    const decals = [
+      { slot: "tail", itemId: "dcl_raio" },
+      { slot: "tail", itemId: "dcl_duplicado" },
+      { slot: "invalido", itemId: "dcl_x" },
+      { slot: "nose", itemId: "frm_nao_eh_decal" },
+      { slot: "fuselage", itemId: "dcl_tubarao-2" },
+    ];
+    expect(decodeClient(JSON.stringify({ ...base, decals }))).toMatchObject({
+      decals: [
+        { slot: "tail", itemId: "dcl_raio" },
+        { slot: "fuselage", itemId: "dcl_tubarao-2" },
+      ],
+    });
+    const { v: _v, token: _t, callsign: _c, ...rest } = base;
+    expect(decodeClient(JSON.stringify({ ...rest, t: "loadout", decals: [{ slot: "wing_wide", itemId: "dcl_faixa" }] }))).toMatchObject({
+      decals: [{ slot: "wing_wide", itemId: "dcl_faixa" }],
+    });
   });
 
   it("parses the pilot level in hello and loadout, clamped to a whole 0..999", () => {

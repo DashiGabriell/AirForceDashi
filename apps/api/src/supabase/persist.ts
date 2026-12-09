@@ -2,6 +2,8 @@ import type {
   LiveOpsCatalog,
   AircraftId,
   AircraftMasteryRow,
+  DecalLoadout,
+  DecalSlotId,
   LeaderboardEntry,
   MatchMode,
   PlayerInventoryItem,
@@ -16,6 +18,8 @@ import type { MailDef, PlayerMailState } from "@afd/economy";
 import {
   EconomyStore,
   catalogFromRows,
+  isAircraftId,
+  isDecalSlotId,
   sanitizeChallengeState,
   sanitizeDailyState,
   sanitizeMail,
@@ -77,6 +81,46 @@ export class SupabaseEconomyPersist {
     if (error) throw new Error(`persist_avatar: ${error.message}`);
   }
 
+  /** Grava os decalques equipados do jogador (afd_player_decals). */
+  async persistDecals(store: EconomyStore, playerId: string): Promise<void> {
+    const loadout = store.decals.get(playerId) ?? {};
+    const now = new Date().toISOString();
+    const rows: {
+      player_id: string;
+      aircraft_id: string;
+      slot: string;
+      item_id: string;
+      updated_at: string;
+    }[] = [];
+    for (const [aircraftId, bySlot] of Object.entries(loadout)) {
+      if (!bySlot) continue;
+      for (const [slot, itemId] of Object.entries(bySlot)) {
+        if (!itemId) continue;
+        rows.push({
+          player_id: playerId,
+          aircraft_id: aircraftId,
+          slot,
+          item_id: itemId,
+          updated_at: now,
+        });
+      }
+    }
+    const { error: delErr } = await this.db
+      .from("afd_player_decals")
+      .delete()
+      .eq("player_id", playerId);
+    if (delErr) {
+      if (isMissingTable(delErr)) return;
+      throw new Error(`persist_decals_delete: ${delErr.message}`);
+    }
+    if (rows.length) {
+      const { error: insErr } = await this.db
+        .from("afd_player_decals")
+        .upsert(rows, { onConflict: "player_id,aircraft_id,slot" });
+      if (insErr) throw new Error(`persist_decals: ${insErr.message}`);
+    }
+  }
+
   async hydrateByToken(store: EconomyStore, token: string): Promise<string | null> {
     return this.hydrateAccount(store, "token", token);
   }
@@ -120,6 +164,7 @@ export class SupabaseEconomyPersist {
       invRes,
       blobRes,
       txRes,
+      decalsRes,
     ] = await Promise.all([
       this.db.from("afd_player_wallets").select("*").eq("player_id", playerId).maybeSingle(),
       this.db.from("afd_player_progression").select("*").eq("player_id", playerId).maybeSingle(),
@@ -131,6 +176,7 @@ export class SupabaseEconomyPersist {
         .select("*")
         .eq("player_id", playerId)
         .order("created_at", { ascending: true }),
+      this.db.from("afd_player_decals").select("*").eq("player_id", playerId),
     ]);
 
     if (walletRes.error) throw new Error(walletRes.error.message);
@@ -139,6 +185,9 @@ export class SupabaseEconomyPersist {
     if (invRes.error) throw new Error(invRes.error.message);
     if (blobRes.error) throw new Error(blobRes.error.message);
     if (txRes.error) throw new Error(txRes.error.message);
+    if (decalsRes.error && !isMissingTable(decalsRes.error)) {
+      throw new Error(decalsRes.error.message);
+    }
 
     const now = new Date().toISOString();
     store.accounts.set(playerId, {
@@ -192,6 +241,17 @@ export class SupabaseEconomyPersist {
         }),
       ),
     );
+
+    const decals: DecalLoadout = {};
+    for (const row of decalsRes.data ?? []) {
+      const ac = row.aircraft_id;
+      const slot = row.slot;
+      const itemId = row.item_id;
+      if (isAircraftId(ac) && isDecalSlotId(slot) && typeof itemId === "string" && itemId) {
+        decals[ac] = { ...(decals[ac] ?? {}), [slot as DecalSlotId]: itemId };
+      }
+    }
+    store.decals.set(playerId, decals);
 
     const blob = blobRes.data;
     store.operations.set(
@@ -596,8 +656,9 @@ export class SupabaseEconomyPersist {
       this.db.from("afd_skins").select("*").eq("active", true),
       // Itens da loja editados no painel (20261208210000): sem a tabela, tudo no padrão.
       this.db.from("afd_shop_items").select("*"),
-      // Molduras/decalques publicados (20261209120000): sem a tabela, nenhum.
-      this.db.from("afd_cosmetics").select("*").eq("active", true),
+      // Molduras/emblemas/decalques publicados (20261209120000): carrega também
+      // inativos para desenhar o que o piloto já comprou (loja filtra por active).
+      this.db.from("afd_cosmetics").select("*"),
     ]);
     const eventsOk = !isMissingTable(eventsRes.error) && !isMissingTable(eventMissionsRes.error);
     if (eventsOk) {

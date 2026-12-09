@@ -16,6 +16,7 @@ import {
   type MatchResult,
   type MatchReward,
   type MatchStart,
+  type PlayerDecal,
   type PlayerId,
   type RoomState,
   type RtcKind,
@@ -25,6 +26,7 @@ import {
   type TeamSize,
 } from "@afd/net-protocol";
 import type { FlightNetLink, NetCombatView } from "@afd/game-render";
+import { resolveDecalLooks } from "../api/publishedCosmetics";
 
 export interface NetHello {
   token: string | null;
@@ -39,6 +41,8 @@ export interface NetHello {
   avatarId: number;
   /** Portrait frame ("frm_…"; "" = none), shown to the others. */
   frameId: string;
+  /** Equipped decals on this aircraft (max 5). */
+  decals?: PlayerDecal[];
   /** Pilot level shown to the others (killcam card). */
   level: number;
 }
@@ -358,7 +362,13 @@ export class NetClient implements FlightNetLink {
 
   sampleRemotes = (nowMs: number): JetPose[] => this.buffer.sample(nowMs, this.selfId);
 
-  playerInfo = (id: string) => this.room?.players.find((p) => p.id === id);
+  playerInfo = (id: string) => {
+    const p = this.room?.players.find((x) => x.id === id);
+    if (!p) return undefined;
+    const { decals: rawDecals, ...rest } = p;
+    const resolved = rawDecals?.length ? resolveDecalLooks(rawDecals) : [];
+    return resolved.length ? { ...rest, decals: resolved } : rest;
+  };
 
   combat = (): NetCombatView | null => this.view;
 

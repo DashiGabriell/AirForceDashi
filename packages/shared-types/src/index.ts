@@ -15,29 +15,7 @@ export enum PlayMode {
   TARGET_PRACTICE = 5,
 }
 
-export enum Aircraft {
-  F22_RAPTOR = 0,
-  F15_EAGLE = 1,
-  F16_FALCON = 2,
-  FA18_SUPER_HORNET = 3,
-  TYPHOON = 4,
-  RAFALE = 5,
-  SU35 = 6,
-  F35_LIGHTNING = 7,
-  F14_TOMCAT = 8,
-  GRIPEN = 9,
-  MIRAGE_2000 = 10,
-  F2 = 11,
-  MIG29 = 12,
-  MIG35 = 13,
-  SU57 = 14,
-  YF23 = 15,
-  F4_PHANTOM = 16,
-  SU34 = 17,
-  A10 = 18,
-  B2 = 19,
-  U2 = 20,
-}
+export { Aircraft } from "./aircraft";
 
 export type QualityProfile = "low" | "medium" | "high" | "ultra";
 
@@ -133,4 +111,18 @@ export {
   previewReward,
   type MissionRewardDto,
 } from "./reward";
+
+export {
+  DECAL_SLOT_IDS,
+  DECAL_ANCHORS,
+  AIRCRAFT_ENUM_BY_ID,
+  AIRCRAFT_ID_BY_ENUM,
+  aircraftDecalAnchors,
+  aircraftSupportsDecalSlot,
+  aircraftDecalSlots,
+  aircraftForDecalSlot,
+  type DecalSlotId,
+  type DecalAnchor,
+  type DecalAircraftId,
+} from "./decals";
 

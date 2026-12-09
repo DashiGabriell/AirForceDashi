@@ -78,6 +78,8 @@ export interface Peer {
   avatarId: number;
   /** Portrait frame ("frm_…"; "" = none). */
   frameId?: string;
+  /** Equipped decals on this aircraft (max 5). */
+  decals?: import("@afd/net-protocol").PlayerDecal[];
   /** Pilot level the client reported (cosmetic); 0 = unknown. */
   level?: number;
   /** Voice opt-ins (off unless the client sends `voice`). */
@@ -91,7 +93,7 @@ export interface Peer {
 /** What a player may change while waiting in the room. */
 export type PeerLoadout = Pick<
   Peer,
-  "aircraft" | "skinId" | "aaWeaponId" | "agWeaponId" | "gunAmmoId" | "avatarId" | "frameId" | "level"
+  "aircraft" | "skinId" | "aaWeaponId" | "agWeaponId" | "gunAmmoId" | "avatarId" | "frameId" | "decals" | "level"
 >;
 
 interface Spawn {
@@ -708,6 +710,7 @@ export class Room {
         skinId: s.peer.skinId,
         avatarId: s.peer.avatarId,
         ...(s.peer.frameId ? { frameId: s.peer.frameId } : {}),
+        ...(s.peer.decals?.length ? { decals: s.peer.decals } : {}),
         ...(s.peer.level ? { level: s.peer.level } : {}),
         ready: s.ready,
         ...(s.peer.bot ? { bot: s.peer.bot } : {}),

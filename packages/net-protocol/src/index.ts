@@ -62,6 +62,13 @@ export interface InputFrame {
 /** Enemy AI difficulty (docs/bots-ia-v1.md). */
 export type BotSkill = "easy" | "normal" | "hard";
 
+export type NetDecalSlot = "tail" | "nose" | "fuselage" | "wing_wide" | "wing_square";
+
+export interface PlayerDecal {
+  slot: NetDecalSlot;
+  itemId: string;
+}
+
 export interface PlayerInfo {
   id: PlayerId;
   callsign: string;
@@ -73,6 +80,8 @@ export interface PlayerInfo {
   avatarId: number;
   /** Portrait frame (published cosmetic id, "frm_…"); missing = none. */
   frameId?: string;
+  /** Equipped decals on this aircraft (max 5); missing/empty = none. */
+  decals?: PlayerDecal[];
   /** Pilot level (cosmetic, client-reported); missing for bots and older clients. */
   level?: number;
   ready: boolean;
@@ -252,6 +261,8 @@ export type ClientMessage =
       avatarId?: number;
       /** Portrait frame ("frm_…"; "" / missing = none). */
       frameId?: string;
+      /** Equipped decals on this aircraft (max 5). */
+      decals?: PlayerDecal[];
       /** Pilot level shown to the others (cosmetic). 0 / missing = unknown. */
       level?: number;
     }
@@ -266,6 +277,8 @@ export type ClientMessage =
       avatarId: number;
       /** Portrait frame ("frm_…"; "" / missing = none). */
       frameId?: string;
+      /** Equipped decals on this aircraft (max 5). */
+      decals?: PlayerDecal[];
       /** Pilot level (it can go up between matches). 0 / missing = unknown. */
       level?: number;
     }
@@ -553,6 +566,38 @@ function frameIdOf(v: unknown): string {
   return typeof v === "string" && FRAME_ID_RE.test(v) ? v : "";
 }
 
+/** Decal id from an untrusted frame: published cosmetic id "dcl_…". */
+export const DECAL_ID_RE = /^dcl_[a-z0-9][a-z0-9_-]{1,47}$/;
+const DECAL_SLOTS = new Set<NetDecalSlot>([
+  "tail",
+  "nose",
+  "fuselage",
+  "wing_wide",
+  "wing_square",
+]);
+function decalsOf(v: unknown): PlayerDecal[] {
+  if (!Array.isArray(v)) return [];
+  const out: PlayerDecal[] = [];
+  const seen = new Set<string>();
+  for (const raw of v) {
+    if (out.length >= 5) break;
+    if (!isObj(raw)) continue;
+    const slot = raw.slot;
+    const itemId = raw.itemId;
+    if (
+      typeof slot === "string" &&
+      DECAL_SLOTS.has(slot as NetDecalSlot) &&
+      !seen.has(slot) &&
+      typeof itemId === "string" &&
+      DECAL_ID_RE.test(itemId)
+    ) {
+      seen.add(slot);
+      out.push({ slot: slot as NetDecalSlot, itemId });
+    }
+  }
+  return out;
+}
+
 /** Highest pilot level a client may report. */
 export const MAX_PILOT_LEVEL = 999;
 
@@ -603,6 +648,7 @@ export function decodeClient(raw: string): ClientMessage | null {
         gunAmmoId: gunAmmoIdOf(m.gunAmmoId),
         avatarId: avatarIdOf(m.avatarId),
         frameId: frameIdOf(m.frameId),
+        decals: decalsOf(m.decals),
         level: levelOf(m.level),
       };
     case "loadout":
@@ -617,6 +663,7 @@ export function decodeClient(raw: string): ClientMessage | null {
         gunAmmoId: gunAmmoIdOf(m.gunAmmoId),
         avatarId: avatarIdOf(m.avatarId),
         frameId: frameIdOf(m.frameId),
+        decals: decalsOf(m.decals),
         level: levelOf(m.level),
       };
     case "create":
