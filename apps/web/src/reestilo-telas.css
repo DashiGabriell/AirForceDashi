@@ -7490,6 +7490,15 @@ button.car-bp-node:focus-visible { outline: 2px solid var(--car-gold, #f5c24b); 
 .shp-bundle.is-owned {
   opacity: 0.75;
 }
+.shp-bundle__cover {
+  display: block;
+  width: calc(100% + 32px);
+  max-width: none;
+  margin: -16px -16px 0;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
 .shp-bundle__head {
   display: flex;
   align-items: center;

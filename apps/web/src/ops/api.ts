@@ -75,7 +75,9 @@ export const opsApi = {
   saveShopItem: (row: Row) => call<SavedResult>("/admin/shop-items", { method: "PUT", body: row }),
   resetShopItem: (id: string) =>
     call<{ ok: true; state: AdminState }>(`/admin/shop-items/${encodeURIComponent(id)}`, { method: "DELETE" }),
-  saveBundle: (row: Row) => call<SavedResult>("/admin/bundles", { method: "PUT", body: row }),
+  /** Pacote de skins/cosméticos: capa (PNG em data URL) só quando trocada. */
+  saveBundle: (row: Row, files: { cover?: string } = {}) =>
+    call<SavedResult>("/admin/bundles", { method: "PUT", body: { ...row, ...files } }),
   deleteBundle: (id: string) =>
     call<{ ok: true; state: AdminState }>(`/admin/bundles/${encodeURIComponent(id)}`, { method: "DELETE" }),
   toggle: (entity: ToggleEntity, id: string, active: boolean) =>
@@ -121,6 +123,8 @@ const FIELD_LABEL: Record<string, string> = {
   aircraft: "Aeronave",
   rarity: "Raridade",
   cost_dc: "Preço (DC)",
+  cover: "Capa do pacote (PNG 16:9)",
+  items: "Peças do pacote",
   texture: "Textura (WebP)",
   thumb: "Miniatura (WebP)",
   finish: "Acabamento",

@@ -1038,6 +1038,7 @@ export function Shop({
                         const can = dashiCoins >= b.costDashiCoins;
                         return (
                           <article key={b.id} className={`shp-bundle rarity-${b.rarity}${b.owned ? " is-owned" : ""}`}>
+                            {b.coverUrl ? <img className="shp-bundle__cover" src={skinAssetUrl(b.coverUrl)} alt="" loading="lazy" /> : null}
                             <div className="shp-bundle__head">
                               <span className="shp-bundle__tag">
                                 {RARITY_LABEL[b.rarity] ?? b.rarity} · {b.items.length} peças

@@ -1,7 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { AdminService, MemoryAdminStore, catalogFromRows, mailFromRows, validateBundle } from "./admin";
-import { bundlesFromRows } from "./bundles";
+import { BUNDLE_COVER, bundlesFromRows, checkBundleCover } from "./bundles";
 import { EconomyService } from "./service";
+
+/** PNG mínimo (assinatura + IHDR) com tamanho e tipo de cor. */
+function png(width: number, height: number, colorType = 2, extra = 64): Uint8Array {
+  const b = new Uint8Array(33 + extra);
+  b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+  b.set([0, 0, 0, 13], 8);
+  b.set([0x49, 0x48, 0x44, 0x52], 12);
+  const dv = new DataView(b.buffer);
+  dv.setUint32(16, width);
+  dv.setUint32(20, height);
+  b[24] = 8;
+  b[25] = colorType;
+  return b;
+}
 
 const NOW = new Date("2026-12-09T12:00:00Z");
 
@@ -99,6 +113,47 @@ describe("bundles", () => {
     );
     expect(res.bundles).toHaveLength(0);
     expect(res.rejected).toEqual(["bundle:kit_a"]);
+  });
+
+  it("checks the cover: PNG 16:9, between 640x360 and 1920x1080, up to 2 MB", () => {
+    expect(checkBundleCover(png(1280, 720))).toBeNull();
+    expect(checkBundleCover(png(640, 360))).toBeNull();
+    expect(checkBundleCover(png(1920, 1080, 6))).toBeNull();
+    expect(checkBundleCover(png(1280, 800))).toBe("aspect");
+    expect(checkBundleCover(png(320, 180))).toBe("too_small");
+    expect(checkBundleCover(png(2560, 1440))).toBe("too_big");
+    expect(checkBundleCover(new TextEncoder().encode("não é png..........................."))).toBe("not_png");
+    expect(checkBundleCover(new Uint8Array(BUNDLE_COVER.maxFileBytes + 1))).toBe("too_large");
+  });
+
+  it("stores the cover, keeps it on edits and removes it on request", async () => {
+    const { eco, mem, admin, actor } = setup();
+    await mem.upsert("skins", [SKIN]);
+    await mem.upsert("cosmetics", [EMBLEM]);
+    const base = {
+      id: "kit_capa",
+      name: "Conjunto Capa",
+      rarity: "rare",
+      cost_dc: 300,
+      active: true,
+      items: ["skin_tempestade", "emb_raio"],
+    };
+
+    // Capa inválida não grava o pacote
+    await expect(admin.saveBundle(actor, base, { cover: png(1280, 800) })).rejects.toThrow("invalid:cover");
+    expect(eco.listBundles().some((b) => b.id === "kit_capa")).toBe(false);
+
+    await admin.saveBundle(actor, base, { cover: png(1280, 720) });
+    const first = eco.listBundles().find((b) => b.id === "kit_capa");
+    expect(first?.coverUrl).toMatch(/^\/skin-files\/kit_capa-.*\.png$/);
+
+    // Editar sem arquivo novo mantém a capa
+    await admin.saveBundle(actor, { ...base, name: "Conjunto Capa 2" });
+    expect(eco.listBundles().find((b) => b.id === "kit_capa")?.coverUrl).toBe(first?.coverUrl);
+
+    // Tirar a capa
+    await admin.saveBundle(actor, { ...base, remove_cover: true });
+    expect(eco.listBundles().find((b) => b.id === "kit_capa")?.coverUrl).toBeUndefined();
   });
 
   it("saves, lists, purchases with DC and deletes a bundle", async () => {

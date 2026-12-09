@@ -19,6 +19,7 @@ import {
   BUNDLE_NAME_MIN,
   BUNDLE_RARITIES,
   bundlesFromRows,
+  checkBundleCover,
 } from "./bundles";
 import { AIRCRAFT_CATALOG } from "./catalog";
 import {
@@ -1330,11 +1331,21 @@ export class AdminService {
   }
 
   /** Cria ou edita um pacote de skins e cosméticos (comprado com Dashi Coins). */
-  async saveBundle(actor: AdminActor, input: Row): Promise<Row> {
+  async saveBundle(actor: AdminActor, input: Row, files: { cover?: Uint8Array | null } = {}): Promise<Row> {
     const rows = await this.store.rows();
     const published = new Set(passRewardItems(rows).map((i) => i.id));
-    const { bundle, items } = validateBundle(input, published);
-    const existed = rows.bundles.some((b) => b.id === bundle.id);
+    const { bundle: valid, items } = validateBundle(input, published);
+    const prev = rows.bundles.find((b) => b.id === valid.id);
+    const existed = Boolean(prev);
+    // Capa: envio novo troca; `remove_cover` tira; sem nada, segue a atual.
+    let coverUrl: unknown = prev?.cover_url ?? null;
+    if (input.remove_cover === true) coverUrl = null;
+    if (files.cover) {
+      if (checkBundleCover(files.cover)) bad("cover");
+      const stamp = this.now().getTime().toString(36);
+      coverUrl = await this.store.putFile(`${valid.id}-${stamp}.png`, files.cover, "image/png");
+    }
+    const bundle: Row = { ...valid, cover_url: coverUrl };
     await this.store.upsert("bundles", [bundle]);
     await this.store.remove("bundle_items", { bundle_id: bundle.id });
     await this.store.upsert("bundle_items", items);

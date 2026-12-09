@@ -189,9 +189,14 @@ export function registerAdminRoutes(
     }),
   );
   // Pacotes de skins e cosméticos (página Pacotes).
+  // Capa do pacote (PNG em base64, opcional).
   app.put(
     "/admin/bundles",
-    handle(async (c) => saved(await admin.saveBundle(await actor(c), await body(c)))),
+    handle(async (c) => {
+      const a = await actor(c);
+      const b = await body(c);
+      return saved(await admin.saveBundle(a, b, { cover: decodeFile(b.cover, "cover") }));
+    }),
   );
   app.delete(
     "/admin/bundles/:id",

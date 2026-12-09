@@ -6,9 +6,41 @@
  * entrega cada peça que o jogador ainda não tem. Tabelas: afd_bundles e
  * afd_bundle_items (20261209190000_afd_bundles.sql).
  */
+import { readPng } from "./cosmetics";
 import type { ItemRarity } from "./schemas";
+import { isSkinUrl } from "./skins";
 
 type Row = Record<string, unknown>;
+
+/**
+ * Capa do pacote: PNG 16:9 que aparece no topo do card na loja.
+ * Mesmas regras no painel (antes de enviar) e aqui (o servidor não confia no painel).
+ */
+export const BUNDLE_COVER = {
+  width: 1280,
+  height: 720,
+  minWidth: 640,
+  minHeight: 360,
+  maxWidth: 1920,
+  maxHeight: 1080,
+  aspectTolerance: 0.01,
+  maxFileBytes: 2 * 1024 * 1024,
+} as const;
+
+/** Motivo da recusa da capa (ou null se a imagem serve). */
+export type BundleCoverProblem = "too_large" | "not_png" | "aspect" | "too_small" | "too_big";
+
+export function checkBundleCover(bytes: Uint8Array): BundleCoverProblem | null {
+  if (bytes.length > BUNDLE_COVER.maxFileBytes) return "too_large";
+  const png = readPng(bytes);
+  if (!png) return "not_png";
+  if (Math.abs(png.width / png.height - BUNDLE_COVER.width / BUNDLE_COVER.height) > BUNDLE_COVER.aspectTolerance) {
+    return "aspect";
+  }
+  if (png.width < BUNDLE_COVER.minWidth || png.height < BUNDLE_COVER.minHeight) return "too_small";
+  if (png.width > BUNDLE_COVER.maxWidth || png.height > BUNDLE_COVER.maxHeight) return "too_big";
+  return null;
+}
 
 export const BUNDLE_ID_RE = /^kit_[a-z0-9][a-z0-9_-]{1,47}$/;
 export const BUNDLE_RARITIES: ItemRarity[] = ["common", "rare", "epic", "legendary"];
@@ -26,6 +58,8 @@ export interface PublishedBundleDef {
   /** Ids das peças publicadas, na ordem de exibição na loja. */
   items: string[];
   active: boolean;
+  /** Capa publicada (ausente = sem capa; o card mostra só as peças). */
+  coverUrl?: string;
   createdAt?: string;
 }
 
@@ -87,6 +121,7 @@ export function bundlesFromRows(
       costDashiCoins: cost,
       items: pieces,
       active,
+      ...(isSkinUrl(r.cover_url) ? { coverUrl: r.cover_url } : {}),
       ...(typeof r.created_at === "string" && Number.isFinite(Date.parse(r.created_at)) ? { createdAt: r.created_at } : {}),
     });
   }

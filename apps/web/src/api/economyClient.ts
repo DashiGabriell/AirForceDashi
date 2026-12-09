@@ -570,6 +570,8 @@ export interface ShopBundle {
   totalDc: number;
   owned: boolean;
   items: ShopBundlePiece[];
+  /** Capa 16:9 (caminho público da API ou do Storage). */
+  coverUrl?: string;
   createdAt?: string;
 }
 

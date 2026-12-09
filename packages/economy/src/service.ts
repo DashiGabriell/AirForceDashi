@@ -1405,6 +1405,7 @@ export class EconomyService {
           totalDc,
           owned: items.every((i) => i.owned),
           items,
+          ...(b.coverUrl ? { coverUrl: b.coverUrl } : {}),
           ...(b.createdAt ? { createdAt: b.createdAt } : {}),
         },
       ];

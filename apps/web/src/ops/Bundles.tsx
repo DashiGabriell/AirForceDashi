@@ -3,14 +3,19 @@
  * Cada pacote reúne de 2 a 8 peças publicadas no banco, na ordem da vitrine.
  */
 import {
+  BUNDLE_COVER,
   BUNDLE_MAX_ITEMS,
   BUNDLE_MIN_ITEMS,
   BUNDLE_NAME_MAX,
+  checkBundleCover,
   cosmeticsFromRows,
+  readPng,
   skinsFromRows,
+  type BundleCoverProblem,
 } from "@afd/economy";
-import { useMemo, useState } from "react";
-import { invalidField, opsApi, opsErrorText, type Row } from "./api";
+import { useMemo, useRef, useState } from "react";
+import { apiUrl, invalidField, opsApi, opsErrorText, type Row } from "./api";
+import { fileToDataUrl } from "./skinsApi";
 import type { Ctx } from "./Sections";
 import { Drawer, Empty, Field, FieldGroup, NumIn, PageHead, Panel, Select, Switch, TextIn, fmt } from "./ui";
 
@@ -39,6 +44,14 @@ function publishedPieces(rows: Ctx["state"]["rows"]): PublishedPiece[] {
     ...cosmetics.map((c) => ({ id: c.id, name: c.name, kindLabel: kindLabel[c.kind] ?? "Cosmético", costDc: c.costDashiCoins })),
   ].sort((a, b) => a.name.localeCompare(b.name, "pt"));
 }
+
+const COVER_MSG: Record<BundleCoverProblem, string> = {
+  too_large: `Arquivo maior que ${BUNDLE_COVER.maxFileBytes / (1024 * 1024)} MB. Comprima o PNG.`,
+  not_png: "Não é PNG. Exporte como PNG.",
+  aspect: `Proporção fora de 16:9. Use ${BUNDLE_COVER.width} × ${BUNDLE_COVER.height} px.`,
+  too_small: `Menor que ${BUNDLE_COVER.minWidth} × ${BUNDLE_COVER.minHeight} px.`,
+  too_big: `Maior que ${BUNDLE_COVER.maxWidth} × ${BUNDLE_COVER.maxHeight} px. Reduza para ${BUNDLE_COVER.width} × ${BUNDLE_COVER.height} px.`,
+};
 
 function piecesOfBundle(bundleId: string, itemRows: Row[]): string[] {
   return itemRows
@@ -156,6 +169,13 @@ export function Bundles({ ctx }: { ctx: Ctx }) {
                   return (
                     <tr key={id} className={active ? "" : "is-off"}>
                       <td>
+                        {row.cover_url ? (
+                          <img
+                            src={apiUrl(String(row.cover_url))}
+                            alt=""
+                            style={{ display: "block", width: 96, aspectRatio: "16 / 9", objectFit: "cover", marginBottom: 6 }}
+                          />
+                        ) : null}
                         <strong>{String(row.name)}</strong>
                         <div className="ops-sub">
                           {RARITY_LABEL[String(row.rarity)] ?? String(row.rarity)} · <code>{id}</code>
@@ -252,6 +272,41 @@ function BundleDrawer({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [badField, setBadField] = useState<string | null>(null);
+  /** Capa nova escolhida no disco (ainda não enviada). */
+  const [cover, setCover] = useState<{
+    name: string;
+    dataUrl: string;
+    previewUrl: string;
+    width: number;
+    height: number;
+    kb: number;
+  } | null>(null);
+  const [coverError, setCoverError] = useState<string | null>(null);
+  const [removeCover, setRemoveCover] = useState(false);
+  const coverRef = useRef<HTMLInputElement>(null);
+  const savedCover = row?.cover_url ? String(row.cover_url) : null;
+  const shownCover = cover?.previewUrl ?? (savedCover && !removeCover ? apiUrl(savedCover) : null);
+
+  const pickCover = async (file: File | undefined) => {
+    if (!file) return;
+    setCoverError(null);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const problem = checkBundleCover(bytes);
+    if (problem) {
+      setCoverError(COVER_MSG[problem]);
+      return;
+    }
+    const png = readPng(bytes)!;
+    setCover({
+      name: file.name,
+      dataUrl: await fileToDataUrl(file),
+      previewUrl: URL.createObjectURL(file),
+      width: png.width,
+      height: png.height,
+      kb: Math.round(bytes.length / 1024),
+    });
+    setRemoveCover(false);
+  };
 
   const available = pieces.filter((p) => !selected.includes(p.id));
   const sumDc = selected.reduce((s, pid) => s + (pieceMap.get(pid)?.costDc ?? 0), 0);
@@ -281,14 +336,18 @@ function BundleDrawer({
     setError(null);
     setBadField(null);
     try {
-      const res = await opsApi.saveBundle({
-        id: id.trim(),
-        name: name.trim(),
-        rarity,
-        cost_dc: costDc === "" ? 0 : Number(costDc),
-        active,
-        items: selected,
-      });
+      const res = await opsApi.saveBundle(
+        {
+          id: id.trim(),
+          name: name.trim(),
+          rarity,
+          cost_dc: costDc === "" ? 0 : Number(costDc),
+          active,
+          items: selected,
+          ...(removeCover ? { remove_cover: true } : {}),
+        },
+        cover ? { cover: cover.dataUrl } : {},
+      );
       ctx.setState(res.state);
       ctx.toast(isNew ? `Pacote "${name.trim()}" criado.` : `Pacote "${name.trim()}" salvo.`);
       onClose();
@@ -352,6 +411,75 @@ function BundleDrawer({
         </Field>
         <Field label="Situação">
           <Switch on={active} onChange={setActive} label={active ? "À venda na loja" : "Fora da loja"} />
+        </Field>
+      </FieldGroup>
+
+      <FieldGroup label="Capa na loja">
+        <Field
+          label="Imagem da capa"
+          hint={`PNG · ${BUNDLE_COVER.width} × ${BUNDLE_COVER.height} px (16:9) · mínimo ${BUNDLE_COVER.minWidth} × ${BUNDLE_COVER.minHeight} · máximo ${BUNDLE_COVER.maxWidth} × ${BUNDLE_COVER.maxHeight} · até ${BUNDLE_COVER.maxFileBytes / (1024 * 1024)} MB. Aparece no topo do card do pacote na loja.`}
+          bad={badField === "cover" || !!coverError}
+        >
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {shownCover ? (
+              <img
+                src={shownCover}
+                alt=""
+                style={{ width: "100%", aspectRatio: "16 / 9", objectFit: "cover", border: "1px solid rgba(255,255,255,0.1)" }}
+              />
+            ) : (
+              <div
+                style={{
+                  width: "100%",
+                  aspectRatio: "16 / 9",
+                  display: "grid",
+                  placeItems: "center",
+                  border: "1px dashed rgba(255,255,255,0.18)",
+                  color: "var(--c-grey)",
+                  fontSize: 12,
+                }}
+              >
+                Sem capa: o card mostra só as peças
+              </div>
+            )}
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <input
+                ref={coverRef}
+                type="file"
+                accept="image/png,.png"
+                hidden
+                onChange={(e) => {
+                  void pickCover(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+              <button type="button" className="ops-btn ops-btn--ghost ops-btn--sm" onClick={() => coverRef.current?.click()}>
+                {shownCover ? "Trocar capa" : "Escolher PNG"}
+              </button>
+              {shownCover ? (
+                <button
+                  type="button"
+                  className="ops-btn ops-btn--ghost ops-btn--sm"
+                  onClick={() => {
+                    setCover(null);
+                    setRemoveCover(true);
+                  }}
+                >
+                  Tirar capa
+                </button>
+              ) : null}
+              {cover ? (
+                <span className="ops-sub">
+                  {cover.name} · {cover.width} × {cover.height} px · {cover.kb} KB
+                </span>
+              ) : null}
+            </div>
+            {coverError ? (
+              <span className="ops-sub" style={{ color: "var(--c-red-hot)" }}>
+                {coverError}
+              </span>
+            ) : null}
+          </div>
         </Field>
       </FieldGroup>
 
