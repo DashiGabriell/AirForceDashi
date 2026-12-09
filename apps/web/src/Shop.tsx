@@ -311,7 +311,8 @@ function DecalViewer({
           </button>
         </header>
         <div className="shp-viewer__stage">
-          <canvas ref={canvasRef} />
+          <canvas ref={canvasRef} className="shp-viewer__canvas" aria-label={`Prévia 3D de ${item.name}`} />
+          <p className="shp-viewer__hint">Arraste para girar · role ou pince para aproximar</p>
         </div>
         <footer className="shp-viewer__foot" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
           <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
