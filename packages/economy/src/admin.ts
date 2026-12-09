@@ -448,7 +448,20 @@ export function seasonCurveField(
   return null;
 }
 
-export function validateSeason(input: Row): { season: Row; rewards: Row[] } {
+/**
+ * Itens que o passe pode entregar: skins e cosméticos gravados no banco.
+ * Catálogo de código e override de loja desses ids não entram.
+ * Skin inativa continua (pode ser exclusiva do passe).
+ */
+export function passRewardItems(rows: { skins?: Row[]; cosmetics?: Row[] }): { id: string; name: string }[] {
+  const skins = skinsFromRows((rows.skins ?? []).map((r) => (r.active === false ? { ...r, active: true } : r))).skins;
+  const cosmetics = cosmeticsFromRows(rows.cosmetics ?? []).cosmetics;
+  return [...skins.map((s) => ({ id: s.id, name: s.name })), ...cosmetics.map((c) => ({ id: c.id, name: c.name }))].sort((a, b) =>
+    a.name.localeCompare(b.name, "pt"),
+  );
+}
+
+export function validateSeason(input: Row, publishedIds: ReadonlySet<string> = new Set()): { season: Row; rewards: Row[] } {
   const startsAt = iso(input.starts_at, "starts_at");
   const endsAt = iso(input.ends_at, "ends_at");
   checkWindow(startsAt, endsAt);
@@ -465,7 +478,6 @@ export function validateSeason(input: Row): { season: Row; rewards: Row[] } {
   const raw = input.rewards == null ? [] : input.rewards;
   if (!Array.isArray(raw) || raw.length > levels * 2) bad("rewards");
   const seen = new Set<string>();
-  const known = knownItemIds();
   const rewardRows = raw.map((r: Row) => {
     const level = int(r?.level, "rewards", 1, levels);
     const track = r?.track === "premium" ? "premium" : r?.track === "free" ? "free" : bad("rewards");
@@ -476,7 +488,7 @@ export function validateSeason(input: Row): { season: Row; rewards: Row[] } {
     // Passe novo não paga crédito: grátis = DC nos marcos, o resto é visual.
     if (kind !== "dc" && kind !== "cosmetic") bad("rewards");
     const itemId = kind === "cosmetic" ? String(r.item_id ?? "").trim() : null;
-    if (kind === "cosmetic" && !known.has(itemId!)) bad("rewards");
+    if (kind === "cosmetic" && !publishedIds.has(itemId!)) bad("rewards");
     const amount =
       kind === "cosmetic" ? null : int(r.amount, "rewards", 1, kind === "dc" ? 5_000 : 100_000);
     return {
@@ -1097,8 +1109,9 @@ export class AdminService {
   }
 
   async saveSeason(actor: AdminActor, input: Row): Promise<Row> {
-    const { season, rewards } = validateSeason(input);
     const rows = await this.store.rows();
+    const published = new Set(passRewardItems(rows).map((i) => i.id));
+    const { season, rewards } = validateSeason(input, published);
     const prev = rows.seasons.find((s) => s.id === season.id);
     const locked = seasonCurveField(prev, season, this.now().getTime());
     if (locked) bad(locked);

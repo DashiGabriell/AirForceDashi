@@ -5,7 +5,8 @@ import { PlayerDetail } from "./PlayerDetail";
 import { ShopItems } from "./ShopItems";
 import { Skins } from "./Skins";
 import { Cosmetics } from "./Cosmetics";
-import { Audit, Daily, Events, Mail, Missions, Players, Seasons, Shop, type Ctx } from "./Sections";
+import { Passes } from "./Passes";
+import { Audit, Daily, Events, Mail, Missions, Players, Shop, type Ctx } from "./Sections";
 import { Icon } from "./ui";
 import { ApiError } from "../api/economyClient";
 
@@ -33,7 +34,7 @@ const NAV: { group: string; items: [Page, string][] }[] = [
     group: "Conteúdo",
     items: [
       ["missions", "Missões"],
-      ["seasons", "Temporadas"],
+      ["seasons", "Passes"],
       ["events", "Eventos"],
       ["daily", "Retorno diário"],
     ],
@@ -225,7 +226,7 @@ export function OpsApp() {
         ) : null}
         {page === "overview" ? <Overview state={gate.state} onGo={go} /> : null}
         {page === "missions" ? <Missions ctx={ctx} /> : null}
-        {page === "seasons" ? <Seasons ctx={ctx} /> : null}
+        {page === "seasons" ? <Passes ctx={ctx} /> : null}
         {page === "events" ? <Events ctx={ctx} /> : null}
         {page === "shop" ? <Shop ctx={ctx} /> : null}
         {page === "items" ? <ShopItems ctx={ctx} /> : null}

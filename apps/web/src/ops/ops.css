@@ -2870,3 +2870,246 @@ textarea.ops-input {
   opacity: 0;
   cursor: pointer;
 }
+
+/* ── Passes ── */
+.pass-live {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 14px;
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  background: rgba(209, 30, 36, 0.12);
+  border-left: 2px solid var(--c-red);
+  font-size: 14px;
+}
+
+.pass-live span {
+  font: 600 9.5px/1 var(--font-mono);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--c-red-hot);
+}
+
+.pass-live strong {
+  font: 400 26px/1 var(--font-display);
+  letter-spacing: 0.04em;
+}
+
+.pass-live em {
+  font-style: normal;
+  color: var(--c-grey);
+}
+
+.pass-layout {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.pass-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pass-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px 14px;
+  text-align: left;
+  background: rgba(26, 26, 30, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: inherit;
+}
+
+.pass-card.is-on {
+  border-color: var(--c-red);
+  border-left-width: 2px;
+}
+
+.pass-card__name {
+  font: 400 20px/1 var(--font-display);
+  letter-spacing: 0.04em;
+}
+
+.pass-card__meta {
+  font-size: 12px;
+  color: var(--c-grey);
+}
+
+.pass-desk {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.pass-desk__bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.pass-desk__title {
+  margin: 4px 0 0;
+  font: 400 36px/0.95 var(--font-display);
+  letter-spacing: 0.04em;
+}
+
+.pass-take {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.pass-take p {
+  flex: 1 1 240px;
+  margin: 0;
+  color: var(--c-grey);
+  font-size: 14px;
+}
+
+.pass-board {
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+.pass-lane,
+.pass-nums {
+  display: grid;
+  grid-template-columns: 72px max-content;
+  gap: 8px;
+  align-items: center;
+}
+
+.pass-lane + .pass-lane {
+  margin-top: 8px;
+}
+
+.pass-lane__name {
+  font: 600 9.5px/1 var(--font-mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--c-grey);
+}
+
+.pass-lane--prem .pass-lane__name {
+  color: var(--c-gold);
+}
+
+.pass-cells,
+.pass-nums > div {
+  display: flex;
+  gap: 6px;
+}
+
+.pass-cell {
+  width: 108px;
+  height: 64px;
+  flex: none;
+  padding: 6px;
+  background: #141418;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--c-white);
+  text-align: left;
+}
+
+.pass-cell span {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.pass-cell.is-empty {
+  color: var(--c-grey-dim);
+}
+
+.pass-cell.is-ghost {
+  color: var(--c-warn);
+}
+
+.pass-cell.is-mile {
+  box-shadow: inset 0 2px 0 var(--c-gold);
+}
+
+.pass-lane--prem .pass-cell:not(.is-empty) {
+  background: rgba(245, 194, 75, 0.06);
+}
+
+.pass-cell.is-on {
+  border-color: var(--c-red-hot);
+}
+
+.pass-cell:disabled {
+  cursor: default;
+}
+
+.pass-nums {
+  margin-top: 6px;
+}
+
+.pass-nums span {
+  width: 108px;
+  flex: none;
+  font: 600 10px/1 var(--font-mono);
+  color: var(--c-grey-dim);
+  text-align: center;
+}
+
+.pass-nums > span {
+  width: auto;
+}
+
+.pass-hint {
+  margin: 12px 0 0;
+  color: var(--c-grey);
+  font-size: 13px;
+}
+
+.pass-cellform {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.pass-cellform__rm {
+  display: flex;
+  align-items: flex-end;
+}
+
+.pass-check {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pass-check li {
+  padding-left: 14px;
+  border-left: 2px solid var(--c-ok);
+  font-size: 13px;
+  color: var(--c-grey);
+}
+
+.pass-check li.is-bad {
+  border-left-color: var(--c-warn);
+  color: #ffd2a8;
+}
+
+@media (max-width: 980px) {
+  .pass-layout {
+    grid-template-columns: 1fr;
+  }
+}

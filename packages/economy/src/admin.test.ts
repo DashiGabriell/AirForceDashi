@@ -7,6 +7,7 @@ import {
   rowsFromCatalog,
   validateEvent,
   validateMission,
+  passRewardItems,
   seasonCurveField,
   validateSeason,
   validateSettings,
@@ -90,14 +91,20 @@ describe("validators", () => {
       levels: 10,
       xp_per_level: 1000,
     };
-    const ok = validateSeason({
-      ...base,
-      rewards: [
-        { level: 1, track: "free", kind: "dc", amount: 50, label: "50 DC" },
-        { level: 10, track: "premium", kind: "cosmetic", item_id: "skin_aurora", label: "Aurora" },
-      ],
-    });
+    const ok = validateSeason(
+      {
+        ...base,
+        rewards: [
+          { level: 1, track: "free", kind: "dc", amount: 50, label: "50 DC" },
+          { level: 10, track: "premium", kind: "cosmetic", item_id: "frm_ouro", label: "Ouro" },
+        ],
+      },
+      new Set(["frm_ouro"]),
+    );
     expect(ok.rewards).toHaveLength(2);
+    expect(() =>
+      validateSeason({ ...base, rewards: [{ level: 2, track: "free", kind: "cosmetic", item_id: "skin_aurora", label: "x" }] }),
+    ).toThrow("invalid:rewards");
     expect(() =>
       validateSeason({ ...base, rewards: [{ level: 11, track: "free", kind: "dc", amount: 1, label: "x" }] }),
     ).toThrow("invalid:rewards");
@@ -218,6 +225,74 @@ describe("AdminService", () => {
     await expect(admin.saveSeason(actor, { ...base, levels: 30 })).rejects.toThrow("invalid:levels");
     await expect(admin.saveSeason(actor, { ...base, xp_per_level: 400 })).rejects.toThrow("invalid:xp_per_level");
     expect((await admin.state()).rows.seasons.find((s) => s.id === "s_live")!.ends_at).toBe("2026-12-14T03:00:00.000Z");
+  });
+
+  it("lists only published skins and cosmetics as pass items", () => {
+    const items = passRewardItems({
+      skins: [
+        {
+          id: "skin_real01",
+          aircraft: 1,
+          name: "Pintura Real",
+          rarity: "rare",
+          cost_dc: 200,
+          texture_url: "/s/t.webp",
+          thumb_url: "/s/th.webp",
+          active: false,
+        },
+        { id: "skin_aurora", name: "Aurora" },
+      ],
+      cosmetics: [
+        {
+          id: "emb_realx",
+          kind: "emblem",
+          name: "Emblema Real",
+          rarity: "rare",
+          cost_dc: 100,
+          image_url: "/c/emb.png",
+          thumb_url: "/c/emb-t.png",
+          version: 1,
+          active: true,
+          meta: {},
+        },
+        { id: "emb_star", name: "Emblema Estrela", kind: "emblem" },
+      ],
+    });
+    expect(items.map((i) => i.id).sort()).toEqual(["emb_realx", "skin_real01"]);
+  });
+
+  it("saves a pass cosmetic only when that item is published", async () => {
+    const { admin, actor, mem } = setup();
+    const base = {
+      id: "s_pub",
+      name: "Publicada",
+      starts_at: "2027-02-01T00:00:00Z",
+      ends_at: "2027-03-29T00:00:00Z",
+      levels: 40,
+      xp_per_level: 700,
+    };
+    const mock = { level: 1, track: "free", kind: "cosmetic", item_id: "emb_star", label: "Estrela" };
+    await expect(admin.saveSeason(actor, { ...base, rewards: [mock] })).rejects.toThrow("invalid:rewards");
+    await mem.upsert("cosmetics", [
+      {
+        id: "emb_realx",
+        kind: "emblem",
+        name: "Emblema Real",
+        rarity: "rare",
+        cost_dc: 100,
+        image_url: "/c/emb.png",
+        thumb_url: "/c/emb-t.png",
+        version: 1,
+        active: true,
+        meta: {},
+      },
+    ]);
+    await admin.saveSeason(actor, {
+      ...base,
+      rewards: [{ level: 1, track: "free", kind: "cosmetic", item_id: "emb_realx", label: "Emblema Real" }],
+    });
+    const saved = (await admin.state()).rows.season_rewards.find((r) => r.season_id === "s_pub");
+    expect(saved).toMatchObject({ item_id: "emb_realx" });
   });
 
   it("refuses non-admins", async () => {
