@@ -1,11 +1,9 @@
 import { WATER_LEVEL } from "../constants";
-import { gatherBuildings, type BuildingInstance } from "../world/chunk";
 import { buildingHitQuery } from "../world/buildingHit";
-import { sampleHeight } from "../world/heightfield";
+import { sampleHeight, solidFloor } from "../world/heightfield";
 import type { MapDefinition } from "../world/mapDefinition";
 import { PACIFIC_MAP } from "../world/pacificMap";
 import {
-  createDestructibleFromBuilding,
   damageDestructible,
   promoteToDestructible,
   type DestructibleTarget,
@@ -18,6 +16,25 @@ import {
   strikePlan,
   type StrikeSpec,
 } from "./strikePlan";
+import { proceduralStrikePlan, type StrikeSurface } from "./strikeField";
+
+/** Onde o Ataque acontece: mapa com alvos desenhados ou chão de qualquer mundo. */
+export interface AttackWorld {
+  /** Heightfield do mapa (Pacific: alvos desenhados à mão). */
+  map?: MapDefinition;
+  /** Chão do mundo para gerar e assentar alvos em qualquer outro mapa. */
+  surface?: StrikeSurface;
+}
+
+/** Superfície tirada de um heightfield (testes e mapas sem mundo próprio). */
+export function heightfieldSurface(map: MapDefinition): StrikeSurface {
+  return {
+    floor: (x, z) => solidFloor(x, z, map),
+    water: (x, z) => sampleHeight(x, z, map) < WATER_LEVEL - 0.5,
+    blocked: () => false,
+    inBounds: () => true,
+  };
+}
 
 /** Flak shell speed, m/s (sets the fuse: distance / speed). */
 const FLAK_SPEED = 850;
@@ -110,6 +127,7 @@ export class AttackCourse {
   private def: AttackDef | null = null;
   private finished = false;
   private map: MapDefinition = PACIFIC_MAP;
+  private surface: StrikeSurface | null = null;
   private readonly movers = new Map<string, Mover>();
   private readonly cooldown = new Map<string, number>();
   private shells: Shell[] = [];
@@ -119,25 +137,26 @@ export class AttackCourse {
   start(
     level: number,
     origin: { x: number; y: number; z: number },
-    _heading: number,
-    map: MapDefinition = PACIFIC_MAP,
+    heading: number,
+    world: AttackWorld = {},
   ): void {
     this.def = attackDef(level);
     this.finished = false;
+    const map = world.map ?? PACIFIC_MAP;
     this.map = map;
+    // O Pacific tem alvos desenhados; os outros mapas geram os seus no chão.
+    const pacific = world.map ? world.map.id === PACIFIC_MAP.id : !world.surface;
+    this.surface = pacific ? null : (world.surface ?? heightfieldSurface(map));
     this.movers.clear();
     this.cooldown.clear();
     this.shells = [];
     this.flakId = 0;
     this.rand = rng(0x5eed + this.def.level * 9973);
     const hp = this.def.hitsToDestroy;
-    // The Pacific has authored enemy targets; other maps fall back to buildings.
-    const targets =
-      map.id === PACIFIC_MAP.id
-        ? strikePlan(this.def.level).map((spec) => this.spawnStrike(spec, hp))
-        : pickTargets(origin.x, origin.z, this.def.targetCount, map).map((b) =>
-            createDestructibleFromBuilding(b, hp),
-          );
+    const specs = this.surface
+      ? proceduralStrikePlan(this.def.level, { x: origin.x, z: origin.z, heading }, this.surface)
+      : strikePlan(this.def.level);
+    const targets = specs.map((spec) => this.spawnStrike(spec, hp));
     for (const t of targets) promoteToDestructible(t);
     const armorMax = this.def.level <= 3 ? 5 : 4;
 
@@ -203,7 +222,12 @@ export class AttackCourse {
 
   /** Puts the target on the ground (or the sea) at (x, z). */
   private settle(t: DestructibleTarget, x: number, z: number): void {
-    t.baseY = t.kind === "ship" ? WATER_LEVEL - 2 : sampleHeight(x, z, this.map);
+    if (this.surface) {
+      const y = this.surface.floor(x, z);
+      t.baseY = t.kind === "ship" ? y - 2 : y;
+    } else {
+      t.baseY = t.kind === "ship" ? WATER_LEVEL - 2 : sampleHeight(x, z, this.map);
+    }
     t.aabb.cx = x;
     t.aabb.cz = z;
     if (!t.destroyed) t.aabb.cy = t.baseY + t.aabb.hy;
@@ -396,24 +420,4 @@ export class AttackCourse {
     this.state.status = "FAIL";
     this.state.failReason = reason;
   }
-}
-
-function pickTargets(
-  wx: number,
-  wz: number,
-  count: number,
-  map: MapDefinition,
-): BuildingInstance[] {
-  const list = gatherBuildings(wx, wz, map)
-    .filter((b) => b.kind === "city" && b.h >= 40)
-    .sort((a, b) => {
-      const da = (a.x - wx) ** 2 + (a.z - wz) ** 2;
-      const db = (b.x - wx) ** 2 + (b.z - wz) ** 2;
-      return da - db || b.h - a.h;
-    });
-  const picked = list.slice(0, Math.max(1, Math.min(3, count)));
-  if (picked.length >= 1) return picked;
-  return gatherBuildings(wx, wz, map)
-    .sort((a, b) => b.h - a.h)
-    .slice(0, Math.max(1, Math.min(3, count)));
 }

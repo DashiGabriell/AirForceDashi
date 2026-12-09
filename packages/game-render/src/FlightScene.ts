@@ -69,6 +69,12 @@ import {
   type RwrState,
   type TargetPracticeState,
   type RadarPoly,
+  ARENA_HALF,
+  ARENA_MARGIN,
+  METRO_CIRCLE_R,
+  PACIFIC_MAP,
+  SP_HALF,
+  type StrikeSurface,
 } from "@afd/game-core";
 import {
   METRO_CHECKPOINT_TIME_LIMIT,
@@ -943,11 +949,23 @@ export async function createFlightScene(
     scene.add(defenseZone.group);
   }
   if (attack) {
+    // Pacific: alvos desenhados. Outros mapas: gerados no chão do mundo.
+    const attackSurface: StrikeSurface = {
+      floor: (x, z) => Math.max(world.sampleFloor(x, z), WATER_LEVEL),
+      water: world.waterAt,
+      blocked: (x, z, r) =>
+        world.buildings
+          .getCollisionAabbs({ x, z }, r + 120)
+          .some((b) => Math.abs(b.cx - x) <= b.hx + r && Math.abs(b.cz - z) <= b.hz + r),
+      inBounds: (x, z) => attackInBounds(mapId, x, z),
+    };
     attack.start(
       session.missionLevel,
       { x: spawnX, y: spawnY, z: spawnZ },
       heading,
-      runtime.terrain,
+      mapId === MapId.PACIFIC
+        ? { map: runtime.terrain ?? PACIFIC_MAP }
+        : { surface: attackSurface },
     );
     for (const t of attack.state.targets) {
       world.buildings.hideBuilding(t.buildingId);
@@ -2481,4 +2499,15 @@ export async function createFlightScene(
     adaptiveScale: () => adaptive.scale,
     netStats: () => ({ ...netStats, pendingInputs: predictor?.pending ?? 0 }),
   };
+}
+
+/** Área onde o Ataque pode pôr alvos: longe da borda de cada mapa. */
+function attackInBounds(mapId: MapId, x: number, z: number): boolean {
+  if (mapId === MapId.ARENA) {
+    const lim = ARENA_HALF - ARENA_MARGIN - 800;
+    return Math.abs(x) <= lim && Math.abs(z) <= lim;
+  }
+  if (mapId === MapId.METROPOLITAN) return Math.hypot(x, z) <= METRO_CIRCLE_R - 3000;
+  if (mapId === MapId.SAO_PAULO) return Math.abs(x) <= SP_HALF - 2000 && Math.abs(z) <= SP_HALF - 2000;
+  return true;
 }

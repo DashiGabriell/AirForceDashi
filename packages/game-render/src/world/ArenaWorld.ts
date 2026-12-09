@@ -68,6 +68,9 @@ export class ArenaWorld {
 
   sampleFloor = (_x: number, _z: number): number => WATER_LEVEL;
 
+  /** A Arena é só mar. */
+  waterAt = (_x: number, _z: number): boolean => true;
+
   async warm(
     wx: number,
     wz: number,

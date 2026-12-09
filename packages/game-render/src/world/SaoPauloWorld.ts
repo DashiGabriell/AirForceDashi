@@ -22,6 +22,7 @@ import {
   buildSpWaterArrays,
   nearestPlace,
   sampleSpSurface,
+  sampleSpWater,
   spBoxAabbs,
   spFloor,
   spRadarWaterPolys,
@@ -216,6 +217,11 @@ export class SaoPauloWorld {
   /** Chão sob o jato: superfície desenhada ou água. Antes de carregar, bem abaixo da partida. */
   sampleFloor = (x: number, z: number): number =>
     this.terrain ? spFloor(this.terrain, x, z, this.stride) : SP_START_ALT - 600;
+
+  /** Rios e represas: a lâmina d'água fica acima do terreno. */
+  waterAt = (x: number, z: number): boolean =>
+    !!this.terrain &&
+    sampleSpWater(this.terrain, x, z) > sampleSpSurface(this.terrain, x, z, this.stride);
 
   async warm(wx: number, wz: number, _motion?: StreamMotion, onProgress?: (t: number) => void): Promise<void> {
     if (!this.terrain) {

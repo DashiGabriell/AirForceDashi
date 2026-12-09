@@ -96,7 +96,9 @@ export {
   AttackCourse,
   FLAK_KILL_RADIUS,
   FLAK_RANGE,
+  heightfieldSurface,
   type AttackJet,
+  type AttackWorld,
   type AttackState,
   type FlakBurst,
 } from "./missions/AttackCourse";
@@ -109,6 +111,12 @@ export {
   type StrikeKind,
   type StrikeSpec,
 } from "./missions/strikePlan";
+export {
+  proceduralStrikePlan,
+  strikeGroups,
+  type StrikeOrigin,
+  type StrikeSurface,
+} from "./missions/strikeField";
 export {
   TP_LEVEL_COUNT,
   TP_AUTHORED_COUNT,

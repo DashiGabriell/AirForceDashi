@@ -10,6 +10,7 @@ import {
   nearestPlace,
   sampleHeight,
   solidFloor,
+  WATER_LEVEL,
   type DayPhase,
   type MapDefinition,
   type PlaceOfInterest,
@@ -163,6 +164,9 @@ export class WorldSystem {
 
   /** Terrain and open water. Buildings are hit as meshes, not as columns. */
   sampleFloor = (x: number, z: number): number => solidFloor(x, z, this.map);
+
+  /** Mar: terreno abaixo do nível da água. */
+  waterAt = (x: number, z: number): boolean => sampleHeight(x, z, this.map) < WATER_LEVEL - 0.5;
 
   async warm(
     wx: number,

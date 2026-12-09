@@ -63,7 +63,23 @@ interface Props {
   onNavWaypointChange?: (wp: NavWaypointMark | null) => void;
   /** Map shown on the tacmap. Defaults to Pacific Islands. */
   mapId?: MapIdValue | undefined;
+  /** Ataque: alvos ainda de pé, marcados no mapa. */
+  strikeTargets?: StrikeMark[] | null;
 }
+
+/** Alvo do Ataque no mapa tático. */
+export interface StrikeMark {
+  x: number;
+  z: number;
+  kind: "aa" | "ship" | "truck" | "building";
+}
+
+const STRIKE_LABEL: Record<StrikeMark["kind"], string> = {
+  aa: "Antiaérea",
+  ship: "Navio",
+  truck: "Comboio",
+  building: "Alvo",
+};
 
 /** Per-map tacmap setup: bitmap, world extent and overlays. */
 interface PauseMapView {
@@ -547,6 +563,7 @@ interface TacMapProps {
   onMarkNav?: (clientX: number, clientY: number) => void;
   onClearNav?: () => void;
   toolbarExtra?: ReactNode;
+  strikeTargets?: StrikeMark[] | null;
 }
 
 function TacMap({
@@ -572,6 +589,7 @@ function TacMap({
   onMarkNav,
   onClearNav,
   toolbarExtra,
+  strikeTargets = null,
 }: TacMapProps) {
   const showPoiLabels = zoom >= 1.8 || expanded;
   const [mapSide, setMapSide] = useState(0);
@@ -723,6 +741,21 @@ function TacMap({
                     <span className="pause-map__poi-label">{label}</span>
                   ) : null}
                 </button>
+              );
+            })}
+            {(strikeTargets ?? []).map((t, i) => {
+              const pct = worldToMapPct(t.x, t.z, view.worldSize);
+              return (
+                <span
+                  key={`strike-${i}`}
+                  className={`pause-map__strike pause-map__strike--${t.kind}`}
+                  style={{
+                    left: `${pct.left}%`,
+                    top: `${pct.top}%`,
+                    transform: `translate(-50%, -50%) rotate(45deg) scale(${1 / zoom})`,
+                  }}
+                  title={STRIKE_LABEL[t.kind]}
+                />
               );
             })}
             {navPct ? (
@@ -923,6 +956,7 @@ export const PauseMenu = memo(function PauseMenu({
   navWaypoint = null,
   onNavWaypointChange,
   mapId,
+  strikeTargets = null,
 }: Props) {
   const [abandonOpen, setAbandonOpen] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
@@ -1356,6 +1390,7 @@ export const PauseMenu = memo(function PauseMenu({
     resetView,
     onToggleExpand: toggleExpand,
     navWaypoint,
+    strikeTargets,
     ...(onNavWaypointChange
       ? { onMarkNav: markNavAt, onClearNav: clearNav }
       : {}),

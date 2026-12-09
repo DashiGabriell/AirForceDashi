@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import { MapId, mapAllows, resolveMap } from "./maps";
 
 describe("map catalog", () => {
-  it("keeps attack on the Pacific", () => {
-    expect(mapAllows(MapId.ARENA, PlayMode.ATTACK)).toBe(false);
-    expect(resolveMap(MapId.ARENA, PlayMode.ATTACK)).toBe(MapId.PACIFIC);
+  it("hosts attack on every map", () => {
+    for (const id of Object.values(MapId)) {
+      expect(mapAllows(id, PlayMode.ATTACK)).toBe(true);
+      expect(resolveMap(id, PlayMode.ATTACK)).toBe(id);
+    }
   });
 
   it("lets free flight and air sorties use the arena", () => {

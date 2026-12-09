@@ -49,7 +49,7 @@ const MAP_CARD: Partial<Record<MapIdValue, { img: string; title: string; line: s
   [MapId.PACIFIC]: { img: "/ui/maps/pacific.jpg", title: "Pacific Islands", line: "Ilhas, costa e base aérea", tag: "Missões", pos: "center 45%" },
   [MapId.ARENA]: { img: "/ui/maps/arena.jpg", title: "Arena", line: "Céu aberto sobre o mar", tag: "Combate", pos: "center 48%" },
   [MapId.METROPOLITAN]: { img: "/ui/maps/metropolitan.jpg", title: "Metropolitan", line: "Metrópole e circuito de portais", tag: "Em obras", pos: "center 58%" },
-  [MapId.SAO_PAULO]: { img: "/ui/maps/sao-paulo.jpg", title: "São Paulo", line: "A cidade real em escala 1:1", tag: "Voo livre · CheckPoint", pos: "center 34%" },
+  [MapId.SAO_PAULO]: { img: "/ui/maps/sao-paulo.jpg", title: "São Paulo", line: "A cidade real em escala 1:1", tag: "Voo livre · CheckPoint · Ataque", pos: "center 34%" },
 };
 
 interface Props {
@@ -328,7 +328,7 @@ export function PreMission({
                     {mode === "tvt"
                       ? "Lobby stub 4v4"
                       : mode === "atk" && def
-                        ? `Destruir ${(def as ReturnType<typeof attackDef>).targetCount} alvos`
+                        ? `Destruir ${(def as ReturnType<typeof attackDef>).targetCount} ${(def as ReturnType<typeof attackDef>).targetCount === 1 ? "alvo" : "alvos"}`
                         : modeMeta.line}
                   </li>
                   <li>
@@ -371,7 +371,7 @@ export function PreMission({
                     aria-selected={on}
                     disabled={!allowed}
                     data-sfx={allowed ? "select" : "deny"}
-                    title={allowed ? m.blurb : m.id === MapId.SAO_PAULO ? "São Paulo tem voo livre e CheckPoint" : "Ataque usa o terreno do Pacífico"}
+                    title={allowed ? m.blurb : "Este mapa não tem esse modo"}
                     onClick={() => allowed && setMapId(m.id)}
                   >
                     {MAP_CARD[m.id] ? (

@@ -1214,3 +1214,24 @@
   box-shadow: 0 0 0 9999px rgba(209, 30, 36, 0.08);
   pointer-events: none;
 }
+
+/* Ataque: alvos inimigos no mapa tático (losango vermelho; navio azul-escuro na borda) */
+.pause-map__strike {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  z-index: 3;
+  pointer-events: auto;
+  background: var(--car-red-hot, #ff3b30);
+  border: 2px solid rgba(8, 9, 11, 0.9);
+  box-shadow: 0 0 8px rgba(255, 59, 48, 0.6);
+}
+
+.pause-map__strike--ship {
+  border-color: #fff;
+}
+
+.pause-map__strike--truck {
+  width: 8px;
+  height: 8px;
+}

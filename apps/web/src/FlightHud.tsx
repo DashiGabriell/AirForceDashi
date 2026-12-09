@@ -136,6 +136,8 @@ const RADAR_RANGE_CP = 900;
 const RADAR_RANGE_FREE = 3200;
 /** Tiro ao Alvo: o campo começa a 1,1–1,7 km e se espalha por quilômetros. */
 const RADAR_RANGE_TP = 3000;
+/** Ataque: os alvos ficam a 2–7 km da partida. */
+const RADAR_RANGE_AT = 6000;
 /** Anti-Drone: as ondas nascem a até ~3,8 km da base. */
 const RADAR_RANGE_AD = 4000;
 const RADAR_R = 78;
@@ -432,6 +434,26 @@ function AntidroneStrip({ ad }: { ad: AntiDroneState }) {
       </div>
     </div>
   );
+}
+
+/** Alvos do Ataque no radar: o mais perto do jato é o principal (rumo no rodapé). */
+function attackRadarTargets(at: AttackState, jet: JetPose): RadarTarget[] {
+  const live = at.targets.filter((t) => !t.destroyed);
+  let near = -1;
+  let best = Infinity;
+  live.forEach((t, i) => {
+    const d = Math.hypot(t.aabb.cx - jet.x, t.aabb.cz - jet.z);
+    if (d < best) {
+      best = d;
+      near = i;
+    }
+  });
+  return live.map((t, i) => ({
+    x: t.aabb.cx,
+    y: t.aabb.cy,
+    z: t.aabb.cz,
+    ...(i === near ? { primary: true } : { minor: true }),
+  }));
 }
 
 /** Drones no radar: o mais perto da base é o principal (rumo no rodapé). */
@@ -1762,6 +1784,14 @@ export function FlightHud({
             .filter((t) => t.alive)
             .map((t) => ({ x: t.x, y: t.y, z: t.z, primary: true }))}
           range={RADAR_RANGE_TP}
+          soundOn={soundOn}
+        />
+      ) : null}
+      {jet && atLive && attack ? (
+        <MissionRadar
+          jet={jet}
+          targets={attackRadarTargets(attack, jet)}
+          range={RADAR_RANGE_AT}
           soundOn={soundOn}
         />
       ) : null}

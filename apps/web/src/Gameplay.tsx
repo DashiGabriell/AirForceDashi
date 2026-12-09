@@ -603,6 +603,13 @@ export function Gameplay({
       {paused && !reward && !briefOpen ? (
         <PauseMenu
           mapId={liveMapId ?? sessionSeed.mapId}
+          strikeTargets={
+            attack
+              ? attack.targets
+                  .filter((t) => !t.destroyed)
+                  .map((t) => ({ x: t.aabb.cx, z: t.aabb.cz, kind: t.kind ?? "building" }))
+              : null
+          }
           modeLabel={PAUSE_MODE_LABEL[sessionSeed.playMode ?? PlayMode.NONE]}
           level={
             sessionSeed.playMode === PlayMode.FREE_FLIGHT || fixedCourse

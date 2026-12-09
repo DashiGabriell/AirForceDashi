@@ -23,7 +23,7 @@ export interface MapInfo {
   name: string;
   /** One line for the briefing. */
   blurb: string;
-  /** Modes this map can host. Attack needs Pacific buildings. */
+  /** Modes this map can host. Attack: authored targets on the Pacific, generated elsewhere. */
   modes: readonly PlayMode[];
 }
 
@@ -32,6 +32,7 @@ const AIR_MODES: readonly PlayMode[] = [
   PlayMode.CHECKPOINT,
   PlayMode.ANTI_DRONE,
   PlayMode.TARGET_PRACTICE,
+  PlayMode.ATTACK,
 ];
 
 export const MAPS: readonly MapInfo[] = [
@@ -39,7 +40,7 @@ export const MAPS: readonly MapInfo[] = [
     id: MapId.PACIFIC,
     name: "Pacific Islands",
     blurb: "Ilhas, costa e base. Passeio e missões no terreno.",
-    modes: [...AIR_MODES, PlayMode.ATTACK],
+    modes: AIR_MODES,
   },
   {
     id: MapId.ARENA,
@@ -50,14 +51,14 @@ export const MAPS: readonly MapInfo[] = [
   {
     id: MapId.METROPOLITAN,
     name: "Metropolitan (em construção)",
-    blurb: "As 8 regiões em blockout: Downtown, Financial, Residential, Industrial, Green Zone, aeroporto, porto e orla com estádio, 3 pontes e o percurso de 12 portais. Voo livre e CheckPoint.",
-    modes: [PlayMode.FREE_FLIGHT, PlayMode.CHECKPOINT],
+    blurb: "As 8 regiões em blockout: Downtown, Financial, Residential, Industrial, Green Zone, aeroporto, porto e orla com estádio, 3 pontes e o percurso de 12 portais. Voo livre, CheckPoint e Ataque.",
+    modes: [PlayMode.FREE_FLIGHT, PlayMode.CHECKPOINT, PlayMode.ATTACK],
   },
   {
     id: MapId.SAO_PAULO,
     name: "São Paulo",
-    blurb: "Cidade real em escala 1:1. Relevo, rios, avenidas, viadutos e prédios altos. Voo livre e CheckPoint.",
-    modes: [PlayMode.FREE_FLIGHT, PlayMode.CHECKPOINT],
+    blurb: "Cidade real em escala 1:1. Relevo, rios, avenidas, viadutos e prédios altos. Voo livre, CheckPoint e Ataque.",
+    modes: [PlayMode.FREE_FLIGHT, PlayMode.CHECKPOINT, PlayMode.ATTACK],
   },
 ];
 

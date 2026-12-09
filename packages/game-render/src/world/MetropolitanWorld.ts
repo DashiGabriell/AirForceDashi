@@ -207,6 +207,10 @@ export class MetropolitanWorld {
   sampleFloor = (x: number, z: number): number =>
     this.terrain ? sampleMetroHeight(this.terrain, x, z) : WATER_LEVEL;
 
+  /** Mar e baía: terreno abaixo do nível da água. */
+  waterAt = (x: number, z: number): boolean =>
+    !this.terrain || sampleMetroHeight(this.terrain, x, z) < WATER_LEVEL - 0.5;
+
   /** The authored 12-gate course, shared with the CheckPoint mode. */
   checkpointGates(): readonly GatePoint[] {
     return this.gates;
