@@ -1,5 +1,7 @@
 # AirForceDashi — Modelo Econômico Oficial v1.0
 
+> Substituído, para decisões de produto, por [`economia-v2.md`](economia-v2.md). Este arquivo fica como histórico do modelo de créditos.
+
 Documento-base da economia do jogo. Valores iniciais de balanceamento; após o lançamento, ajustar com dados reais de partidas e comportamento dos jogadores.
 
 **Decisões de produto**

@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Air Force Dashi — Economia ideal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Bebas+Neue&family=Roboto+Mono:wght@500;600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --red: #d11e24;
+    --hot: #f22e29;
+    --bg: #0b0b0d;
+    --panel: #141418;
+    --panel-2: #1b1b21;
+    --line: rgba(255, 255, 255, 0.08);
+    --line-red: rgba(242, 46, 41, 0.35);
+    --white: #f5f5f7;
+    --grey: #8c8c93;
+    --dim: #5d5d64;
+    --gold: #e8b04a;
+    --good: #3fbf7f;
+    --display: "Bebas Neue", Impact, sans-serif;
+    --ui: "Barlow", system-ui, sans-serif;
+    --mono: "Roboto Mono", ui-monospace, Menlo, Consolas, monospace;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #050506; overflow: hidden; color: var(--white); font-family: var(--ui); }
+
+  /* ---------- palco 16:9 ---------- */
+  #stage {
+    position: absolute; left: 50%; top: 50%; width: 1600px; height: 900px;
+    transform-origin: center; overflow: hidden;
+    background:
+      radial-gradient(1100px 600px at 85% -10%, rgba(209, 30, 36, 0.16), transparent 60%),
+      radial-gradient(900px 500px at -10% 110%, rgba(209, 30, 36, 0.09), transparent 60%),
+      linear-gradient(180deg, #0e0e11, #08080a);
+  }
+  #stage::before { /* grade de radar */
+    content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0.5;
+    background-image:
+      linear-gradient(var(--line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 80px 80px;
+    mask-image: radial-gradient(ellipse at 50% 40%, #000 20%, transparent 75%);
+  }
+  #stage::after { /* scanline */
+    content: ""; position: absolute; left: 0; right: 0; height: 160px; top: -160px; pointer-events: none;
+    background: linear-gradient(180deg, transparent, rgba(242, 46, 41, 0.05), transparent);
+    animation: scan 7s linear infinite;
+  }
+  @keyframes scan { to { top: 900px; } }
+
+  /* ---------- HUD ---------- */
+  .hud-top {
+    position: absolute; z-index: 5; top: 0; left: 0; right: 0; height: 64px; padding: 0 56px;
+    display: flex; align-items: center; justify-content: space-between;
+    font: 600 12px/1 var(--mono); letter-spacing: 0.26em; text-transform: uppercase; color: var(--grey);
+    border-bottom: 1px solid var(--line);
+  }
+  .hud-top b { color: var(--hot); font-weight: 600; }
+  .hud-top .count { color: var(--white); }
+  .hud-bottom {
+    position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; height: 58px; padding: 0 56px;
+    display: flex; align-items: center; gap: 18px; border-top: 1px solid var(--line);
+  }
+  .progress { flex: 1; height: 3px; background: rgba(255, 255, 255, 0.08); position: relative; }
+  .progress i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--hot); box-shadow: 0 0 14px var(--hot); transition: width 600ms var(--ease); }
+  .nav {
+    width: 42px; height: 34px; display: grid; place-items: center; cursor: pointer;
+    background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line-red); color: var(--white);
+    font: 400 20px/1 var(--display);
+    clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
+  }
+  .nav:hover { background: var(--red); }
+  .hint { font: 500 11px/1 var(--mono); letter-spacing: 0.18em; color: var(--dim); text-transform: uppercase; }
+
+  /* ---------- slides ---------- */
+  .slide {
+    position: absolute; inset: 64px 0 58px; padding: 54px 110px 40px;
+    opacity: 0; visibility: hidden; transition: opacity 500ms ease, visibility 0s 500ms;
+  }
+  .slide.on { opacity: 1; visibility: visible; transition: opacity 500ms ease; }
+  .a { opacity: 0; transform: translateY(26px); }
+  .slide.on .a { animation: up 800ms var(--ease) forwards; animation-delay: calc(var(--d, 0) * 110ms + 120ms); }
+  .slide.on .a.l { animation-name: left; }
+  .slide.on .a.z { animation-name: zoom; }
+  @keyframes up { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
+  @keyframes left { from { opacity: 0; transform: translateX(-40px); } to { opacity: 1; transform: none; } }
+  @keyframes zoom { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: none; } }
+
+  .kicker { font: 600 14px/1 var(--mono); letter-spacing: 0.3em; text-transform: uppercase; color: var(--hot); display: flex; align-items: center; gap: 14px; }
+  .kicker::before { content: ""; width: 34px; height: 2px; background: var(--hot); }
+  h1, h2, h3 { font-family: var(--display); font-weight: 400; margin: 0; letter-spacing: 0.02em; }
+  h2 { font-size: 78px; line-height: 0.95; margin-top: 16px; }
+  h2 em, h1 em { font-style: normal; color: var(--hot); }
+  .lead { font-size: 23px; line-height: 1.45; color: #c9c9cf; max-width: 1100px; margin-top: 16px; }
+  .lead b { color: var(--white); }
+
+  .panel {
+    position: relative;
+    background: linear-gradient(180deg, rgba(30, 30, 36, 0.92), rgba(18, 18, 22, 0.92));
+    border: 1px solid var(--line);
+    clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
+    padding: 26px 28px;
+  }
+  .panel.red { border-color: var(--line-red); border-left: 3px solid var(--hot); background: linear-gradient(90deg, rgba(209, 30, 36, 0.16), rgba(20, 20, 24, 0.92) 60%); }
+  .tag { font: 600 11px/1 var(--mono); letter-spacing: 0.22em; text-transform: uppercase; color: var(--grey); }
+  .tag.r { color: var(--hot); }
+  .tag.g { color: var(--good); }
+  .big { font: 400 54px/1 var(--display); letter-spacing: 0.03em; }
+  .mid { font: 400 34px/1 var(--display); letter-spacing: 0.04em; }
+  .txt { font-size: 18px; line-height: 1.45; color: #bdbdc4; }
+  .txt b { color: var(--white); font-weight: 600; }
+  .grid { display: grid; gap: 22px; }
+  .no { color: var(--dim); text-decoration: line-through; text-decoration-color: var(--hot); }
+
+  /* ---------- capa ---------- */
+  .cover { display: flex; flex-direction: column; justify-content: center; height: 100%; }
+  .cover h1 { font-size: 190px; line-height: 0.86; margin-top: 26px; }
+  .cover .motto { margin-top: 34px; display: flex; gap: 14px; flex-wrap: wrap; }
+  .chip {
+    font: 400 30px/1 var(--display); letter-spacing: 0.06em; padding: 14px 22px 12px;
+    background: rgba(0, 0, 0, 0.4); border: 1px solid var(--line-red);
+    clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+  }
+  .chip b { color: var(--hot); font-weight: 400; }
+  .jet { position: absolute; right: 60px; top: 120px; width: 560px; opacity: 0.9; }
+  .slide.on .jet { animation: fly 1.6s var(--ease) both, hover 5s ease-in-out 1.6s infinite; }
+  @keyframes fly { from { transform: translate(380px, 120px) rotate(-8deg); opacity: 0; } to { transform: none; opacity: 0.9; } }
+  @keyframes hover { 50% { transform: translateY(-14px) rotate(-1deg); } }
+  .trail { position: absolute; right: 520px; top: 330px; height: 2px; width: 0; background: linear-gradient(90deg, transparent, var(--hot)); }
+  .slide.on .trail { animation: trail 1.4s var(--ease) 0.4s forwards; }
+  @keyframes trail { to { width: 760px; } }
+
+  /* ---------- 4 coisas ---------- */
+  .four { grid-template-columns: repeat(4, 1fr); margin-top: 40px; }
+  .four .panel { min-height: 360px; display: flex; flex-direction: column; gap: 14px; }
+  .ico { width: 64px; height: 64px; display: grid; place-items: center; border: 1px solid var(--line-red); background: rgba(0, 0, 0, 0.35); color: var(--hot); }
+  .four .is { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line); font-size: 15px; color: var(--grey); }
+  .four .is b { color: var(--good); font-weight: 600; }
+  .four .is s { color: var(--dim); text-decoration-color: var(--hot); }
+  .banner { margin-top: 26px; display: flex; align-items: center; gap: 18px; font-size: 19px; color: var(--grey); }
+  .banner .x { font: 400 30px/1 var(--display); color: var(--hot); }
+
+  /* ---------- ciclo ---------- */
+  .loopwrap { display: grid; grid-template-columns: 820px 1fr; gap: 30px; margin-top: 20px; align-items: center; }
+  .loop { position: relative; width: 820px; height: 560px; }
+  .loop svg { position: absolute; inset: 0; }
+  .ring { stroke: rgba(242, 46, 41, 0.5); stroke-width: 2; fill: none; stroke-dasharray: 1400; stroke-dashoffset: 1400; }
+  .slide.on .ring { animation: draw 2.2s var(--ease) 0.3s forwards; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  .node {
+    position: absolute; width: 196px; transform: translate(-50%, -50%); text-align: center;
+    padding: 14px 10px 12px; background: var(--panel-2); border: 1px solid var(--line-red);
+    clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+  }
+  .node .mid { font-size: 30px; }
+  .node .tag { margin-top: 6px; display: block; }
+  .node.core { width: 230px; background: var(--red); border-color: var(--hot); box-shadow: 0 0 50px rgba(242, 46, 41, 0.4); }
+  .node.core .tag { color: rgba(255, 255, 255, 0.8); }
+  .slide.on .node.core { animation: zoom 800ms var(--ease) both, pulse 2.4s ease-in-out 1s infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 80px rgba(242, 46, 41, 0.7); } }
+  .side .panel + .panel { margin-top: 18px; }
+
+  /* ---------- hangar ---------- */
+  .hangar { grid-template-columns: repeat(3, 1fr); margin-top: 34px; }
+  .card { display: flex; flex-direction: column; gap: 10px; min-height: 250px; }
+  .card .mid { font-size: 44px; }
+  .bar { height: 10px; background: rgba(255, 255, 255, 0.07); position: relative; overflow: hidden; }
+  .bar i { position: absolute; inset: 0 auto 0 0; width: 0; background: linear-gradient(90deg, var(--red), var(--hot)); box-shadow: 0 0 12px rgba(242, 46, 41, 0.6); }
+  .slide.on .bar i { transition: width 1.6s var(--ease); transition-delay: calc(var(--d, 0) * 110ms + 500ms); width: var(--w); }
+  .bar.g i { background: linear-gradient(90deg, #2a9a63, var(--good)); box-shadow: 0 0 12px rgba(63, 191, 127, 0.6); }
+  .card .row { display: flex; justify-content: space-between; align-items: baseline; font: 600 14px/1 var(--mono); color: var(--grey); letter-spacing: 0.08em; }
+  .card .row b { color: var(--white); font-size: 18px; }
+  .lock { position: absolute; right: 22px; top: 22px; font: 600 11px/1 var(--mono); letter-spacing: 0.2em; padding: 6px 8px; border: 1px solid var(--line); color: var(--grey); }
+  .lock.on { color: var(--good); border-color: rgba(63, 191, 127, 0.5); }
+  .rules { grid-template-columns: repeat(4, 1fr); margin-top: 22px; gap: 16px; }
+  .rule { padding: 16px 18px; border-left: 2px solid var(--hot); background: rgba(0, 0, 0, 0.3); }
+  .rule .mid { font-size: 26px; }
+  .rule .txt { font-size: 15px; margin-top: 6px; }
+
+  /* ---------- gráfico de XP ---------- */
+  .chart { display: grid; grid-template-columns: 1.25fr 1fr; gap: 40px; margin-top: 34px; }
+  .hbars { display: flex; flex-direction: column; gap: 18px; }
+  .hb { display: grid; grid-template-columns: 190px 1fr 70px; align-items: center; gap: 18px; }
+  .hb .name { font: 400 28px/1 var(--display); letter-spacing: 0.05em; }
+  .hb .track { height: 30px; background: rgba(255, 255, 255, 0.05); position: relative; }
+  .hb .track i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, var(--red), var(--hot)); border-radius: 0 4px 4px 0; }
+  .hb .track u { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(255, 255, 255, 0.22); border-radius: 0 4px 4px 0; text-decoration: none; }
+  .slide.on .hb .track i, .slide.on .hb .track u { transition: width 1.3s var(--ease); transition-delay: calc(var(--d, 0) * 110ms + 400ms); width: var(--w); }
+  .hb .val { font: 400 34px/1 var(--display); text-align: right; }
+  .legend { display: flex; gap: 22px; margin-top: 6px; font: 600 12px/1 var(--mono); letter-spacing: 0.14em; color: var(--grey); text-transform: uppercase; }
+  .legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px; background: var(--hot); }
+  .legend span.w::before { background: rgba(255, 255, 255, 0.3); }
+  .zero { display: flex; flex-direction: column; gap: 14px; }
+
+  /* ---------- ritmo ---------- */
+  .rhythm { grid-template-columns: repeat(4, 1fr); margin-top: 34px; }
+  .rhythm .panel { min-height: 420px; display: flex; flex-direction: column; gap: 12px; }
+  .rhythm .when { font: 400 22px/1 var(--display); color: var(--grey); letter-spacing: 0.12em; }
+  .rhythm .big { color: var(--white); }
+  .rhythm .pay { margin-top: auto; font: 400 36px/1 var(--display); color: var(--hot); letter-spacing: 0.04em; }
+  .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 6px; }
+  .day { height: 54px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.3); display: grid; place-items: center; font: 600 12px/1 var(--mono); color: var(--grey); }
+  .slide.on .day { animation: dayon 400ms ease forwards; animation-delay: calc(var(--i) * 160ms + 700ms); }
+  @keyframes dayon { to { border-color: var(--hot); color: var(--white); background: rgba(209, 30, 36, 0.25); } }
+  .day.seven { position: relative; }
+  .day.seven::after { content: "★"; position: absolute; top: -9px; right: -5px; color: var(--gold); font-size: 15px; }
+  .mlist { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+  .m { display: grid; grid-template-columns: 1fr auto; gap: 6px; font-size: 15px; color: #c9c9cf; }
+  .m .bar { grid-column: 1 / -1; height: 6px; }
+  .m b { font: 600 13px/1.2 var(--mono); color: var(--grey); }
+
+  /* ---------- eventos ---------- */
+  .events { grid-template-columns: repeat(3, 1fr); margin-top: 34px; }
+  .events .panel { min-height: 330px; display: flex; flex-direction: column; gap: 12px; }
+  .events .dur { font: 600 13px/1 var(--mono); letter-spacing: 0.2em; color: var(--gold); text-transform: uppercase; }
+  .events .mid { font-size: 42px; }
+  .events ul { margin: 4px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+  .events li { font-size: 16px; color: #c9c9cf; padding-left: 18px; position: relative; }
+  .events li::before { content: ""; position: absolute; left: 0; top: 9px; width: 8px; height: 2px; background: var(--hot); }
+  .timeline { position: relative; height: 70px; margin-top: 30px; }
+  .timeline .axis { position: absolute; left: 0; right: 0; top: 34px; height: 2px; background: var(--line); }
+  .timeline .ev { position: absolute; top: 22px; height: 26px; background: rgba(209, 30, 36, 0.35); border: 1px solid var(--hot); transform: scaleX(0); transform-origin: left; font: 600 11px/24px var(--mono); letter-spacing: 0.14em; padding: 0 10px; white-space: nowrap; overflow: hidden; }
+  .timeline .ev.g { background: rgba(232, 176, 74, 0.25); border-color: var(--gold); }
+  .slide.on .timeline .ev { animation: grow 900ms var(--ease) forwards; animation-delay: calc(var(--d) * 200ms + 600ms); }
+  @keyframes grow { to { transform: scaleX(1); } }
+  .timeline .wk { position: absolute; top: 52px; font: 600 11px/1 var(--mono); color: var(--dim); letter-spacing: 0.12em; }
+
+  /* ---------- passe ---------- */
+  .pass { margin-top: 30px; }
+  .lane { display: grid; grid-template-columns: 150px 1fr; align-items: center; gap: 18px; margin-top: 12px; }
+  .lane .tag { font-size: 13px; }
+  .cells { display: grid; grid-template-columns: repeat(40, 1fr); gap: 4px; }
+  .cell { height: 46px; background: rgba(255, 255, 255, 0.05); border: 1px solid transparent; position: relative; }
+  .cell.ms { border-color: rgba(232, 176, 74, 0.55); }
+  .cell.dc::after { content: "DC"; position: absolute; inset: 0; display: grid; place-items: center; font: 600 10px/1 var(--mono); color: var(--gold); }
+  .slide.on .cell.f { animation: fill 260ms ease forwards; animation-delay: calc(var(--i) * 45ms + 600ms); }
+  .slide.on .lane.prem .cell.f { animation-name: fillp; }
+  @keyframes fill { to { background: var(--red); box-shadow: 0 0 10px rgba(242, 46, 41, 0.5); } }
+  @keyframes fillp { to { background: #8a6a24; box-shadow: 0 0 10px rgba(232, 176, 74, 0.5); } }
+  .lvl { display: grid; grid-template-columns: 150px 1fr; gap: 18px; margin-top: 8px; }
+  .lvl .nums { display: grid; grid-template-columns: repeat(8, 1fr); font: 600 11px/1 var(--mono); color: var(--dim); }
+  .lvl .nums span { text-align: right; }
+  .passfacts { grid-template-columns: repeat(4, 1fr); margin-top: 34px; }
+  .passfacts .panel { padding: 20px 22px; }
+
+  /* ---------- perfis ---------- */
+  .profiles { display: flex; flex-direction: column; gap: 24px; margin-top: 36px; }
+  .prof { display: grid; grid-template-columns: 300px 1fr 230px; gap: 26px; align-items: center; }
+  .prof .mid { font-size: 38px; }
+  .prof .sub { font-size: 15px; color: var(--grey); margin-top: 6px; }
+  .prof .track { height: 46px; background: rgba(255, 255, 255, 0.05); position: relative; }
+  .prof .track i { position: absolute; inset: 0 auto 0 0; width: 0; background: linear-gradient(90deg, var(--red), var(--hot)); border-radius: 0 4px 4px 0; }
+  .slide.on .prof .track i { transition: width 1.8s var(--ease); transition-delay: calc(var(--d) * 150ms + 500ms); width: var(--w); }
+  .prof .track .flag { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--white); opacity: 0.6; }
+  .prof .res { font: 400 40px/1 var(--display); text-align: right; }
+  .prof .res small { display: block; font: 600 12px/1.4 var(--mono); color: var(--grey); letter-spacing: 0.12em; margin-top: 4px; }
+  .footnote { margin-top: 28px; font-size: 15px; color: var(--dim); }
+
+  /* ---------- loja ---------- */
+  .shop { display: grid; grid-template-columns: 1fr 1.1fr; gap: 34px; margin-top: 30px; }
+  .packs { display: flex; flex-direction: column; gap: 10px; }
+  .pack { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 14px 20px; background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); }
+  .pack .mid { color: var(--gold); }
+  .pack .p { font: 600 18px/1 var(--mono); }
+  .sells { grid-template-columns: 1fr 1fr; gap: 16px; }
+  .sells .panel { padding: 22px; }
+  .sells ul { margin: 10px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 17px; }
+  .sells .yes li::before { content: "✓  "; color: var(--good); font-weight: 700; }
+  .sells .nope li::before { content: "✕  "; color: var(--hot); font-weight: 700; }
+  .sells .nope li { color: var(--grey); }
+
+  /* ---------- resultado ---------- */
+  .result { display: grid; grid-template-columns: 720px 1fr; gap: 50px; margin-top: 30px; align-items: start; }
+  .rs { padding: 30px 34px; }
+  .rs .head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--line); padding-bottom: 14px; }
+  .rs .head .mid { font-size: 44px; }
+  .line { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+  .line:last-child { border-bottom: 0; }
+  .line .k { font-size: 19px; color: #d6d6dc; }
+  .line .v { font: 400 34px/1 var(--display); letter-spacing: 0.04em; }
+  .line .v.r { color: var(--hot); }
+  .line .v.g { color: var(--good); }
+  .line .bar { grid-column: 1 / -1; height: 6px; }
+  .xpbig { font: 400 120px/0.9 var(--display); color: var(--hot); text-shadow: 0 0 40px rgba(242, 46, 41, 0.45); }
+
+  /* ---------- anti-farm ---------- */
+  .shield { grid-template-columns: repeat(3, 1fr); margin-top: 36px; }
+  .shield .panel { min-height: 190px; }
+  .shield .mid { font-size: 32px; margin: 12px 0 8px; }
+
+  /* ---------- migração ---------- */
+  .mig { display: flex; flex-direction: column; gap: 14px; margin-top: 30px; }
+  .mrow { display: grid; grid-template-columns: 1fr 80px 1.25fr; align-items: center; gap: 10px; }
+  .mrow .from { padding: 16px 20px; background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); font-size: 18px; color: var(--grey); }
+  .mrow .to { padding: 16px 20px; font-size: 18px; }
+  .mrow .arrow { text-align: center; font: 400 34px/1 var(--display); color: var(--hot); }
+  .slide.on .mrow .arrow { animation: nudge 1.6s ease-in-out infinite; }
+  @keyframes nudge { 50% { transform: translateX(8px); } }
+  .keep { color: var(--good); font: 600 12px/1 var(--mono); letter-spacing: 0.18em; margin-left: 10px; }
+
+  /* ---------- resumo ---------- */
+  .sum { grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 30px; }
+  .sum .panel { padding: 20px 22px; min-height: 150px; }
+  .sum .mid { font-size: 38px; margin-top: 10px; }
+  .sum .txt { font-size: 15px; margin-top: 6px; }
+  .final { margin-top: 34px; text-align: center; font: 400 58px/1 var(--display); letter-spacing: 0.04em; }
+  .final em { font-style: normal; color: var(--hot); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="hud-top">
+    <span><b>Air Force Dashi</b> · Economia · visão ideal</span>
+    <span class="count" id="count">01 / 15</span>
+  </div>
+
+  <!-- 1 · CAPA -->
+  <section class="slide">
+    <div class="trail"></div>
+    <svg class="jet" viewBox="0 0 560 300" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="jg" x1="0" x2="1"><stop offset="0" stop-color="#2a2a31" /><stop offset="1" stop-color="#55555e" /></linearGradient>
+      </defs>
+      <path d="M40 160 L300 140 L470 120 L540 150 L470 178 L300 168 Z" fill="url(#jg)" stroke="#f22e29" stroke-opacity=".5" />
+      <path d="M250 148 L360 40 L398 40 L330 150 Z" fill="#33333a" stroke="#f22e29" stroke-opacity=".4" />
+      <path d="M250 162 L360 270 L398 270 L330 160 Z" fill="#2a2a30" stroke="#f22e29" stroke-opacity=".4" />
+      <path d="M80 152 L120 100 L145 100 L130 154 Z" fill="#33333a" />
+      <path d="M80 166 L120 214 L145 214 L130 164 Z" fill="#2a2a30" />
+      <path d="M430 132 L480 128 L500 146 L440 146 Z" fill="#f22e29" fill-opacity=".55" />
+      <circle cx="40" cy="160" r="10" fill="#f22e29" opacity=".8"><animate attributeName="r" values="8;13;8" dur=".5s" repeatCount="indefinite" /></circle>
+    </svg>
+    <div class="cover">
+      <div class="kicker a" style="--d:0">Briefing de produto · Economia</div>
+      <h1 class="a" style="--d:1">Voe.<br />Conquiste.<br /><em>Vista-se.</em></h1>
+      <div class="motto">
+        <span class="chip a" style="--d:3">Caça se <b>conquista voando</b></span>
+        <span class="chip a" style="--d:4">Dashi Coin <b>só veste</b></span>
+        <span class="chip a" style="--d:5">Todo XP <b>conta duas vezes</b></span>
+      </div>
+      <p class="lead a" style="--d:6">A economia ideal do jogo em 15 telas: o que o jogador vê, o que ganha, por que volta todo dia e o que nunca vai poder comprar.</p>
+    </div>
+  </section>
+
+  <!-- 2 · PRINCÍPIOS -->
+  <section class="slide">
+    <div class="kicker a">Regras de ouro</div>
+    <h2 class="a" style="--d:1">Seis regras que <em>não se negociam</em></h2>
+    <div class="grid a" style="--d:2;grid-template-columns:repeat(3,1fr);margin-top:36px">
+      <div class="panel red"><span class="tag r">01</span><div class="mid" style="margin:10px 0 8px">Zero pay-to-win</div><div class="txt">Dinheiro compra <b>aparência</b>. Nunca velocidade, manobra, vida, arma ou munição.</div></div>
+      <div class="panel"><span class="tag r">02</span><div class="mid" style="margin:10px 0 8px">Todo caça é voável</div><div class="txt">Nenhuma aeronave é exclusiva de quem paga. Todas abrem <b>jogando</b>.</div></div>
+      <div class="panel"><span class="tag r">03</span><div class="mid" style="margin:10px 0 8px">Um item, um caminho</div><div class="txt">O que se ganha voando não está à venda. O que se compra não cai de graça.</div></div>
+      <div class="panel"><span class="tag r">04</span><div class="mid" style="margin:10px 0 8px">Derrota não tira nada</div><div class="txt">Sem reparo, combustível, munição ou multa. Perder ainda <b>paga XP</b>.</div></div>
+      <div class="panel"><span class="tag r">05</span><div class="mid" style="margin:10px 0 8px">Sempre um próximo passo</div><div class="txt">Curto: diária, semanal, evento. Longo: hangar, patente, temporada.</div></div>
+      <div class="panel"><span class="tag r">06</span><div class="mid" style="margin:10px 0 8px">O servidor decide</div><div class="txt">O cliente nunca concede XP ou item. A partida é validada e gravada <b>uma vez</b>.</div></div>
+    </div>
+  </section>
+
+  <!-- 3 · QUATRO COISAS -->
+  <section class="slide">
+    <div class="kicker a">O que o jogador vê</div>
+    <h2 class="a" style="--d:1">Quatro coisas. <em>Só quatro.</em></h2>
+    <div class="grid four">
+      <div class="panel a" style="--d:2">
+        <div class="ico"><svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg></div>
+        <div class="big">Aeronave</div>
+        <div class="txt">Abre com <b>um desafio</b> daquele caça, num modo solo. Sem preço.</div>
+        <div class="is"><b>Conquista</b> · <s>compra</s></div>
+      </div>
+      <div class="panel a" style="--d:3">
+        <div class="ico"><svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 4 6v6c0 5 3.4 9.3 8 10 4.6-.7 8-5 8-10V6zm0 5 1.6 3.3 3.6.5-2.6 2.5.6 3.6L12 15.2l-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z"/></svg></div>
+        <div class="big">XP</div>
+        <div class="txt">Uma barra só. A <b>patente</b> é o nome do nível. Soma na carreira e no passe.</div>
+        <div class="is"><b>Ganha</b> · <s>compra · gasta</s></div>
+      </div>
+      <div class="panel a" style="--d:4">
+        <div class="ico"><svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5h18v4a3 3 0 0 0 0 6v4H3v-4a3 3 0 0 0 0-6zm6 2v2h2V7zm0 4v2h2v-2zm0 4v2h2v-2z"/></svg></div>
+        <div class="big">Passe</div>
+        <div class="txt">Temporada de 8 semanas, enchida pelo <b>mesmo XP</b>. Trilha grátis e premium.</div>
+        <div class="is"><b>Visual</b> · <s>poder · moeda de volta</s></div>
+      </div>
+      <div class="panel a" style="--d:5">
+        <div class="ico" style="color:var(--gold);border-color:rgba(232,176,74,.5)"><svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15.9V19h-2v-1.1c-1.7-.3-3-1.4-3.1-3h2c.1.8.9 1.3 2.1 1.3 1.3 0 1.9-.6 1.9-1.3 0-.8-.6-1.1-2.3-1.5-2-.4-3.4-1.1-3.4-2.9 0-1.4 1.1-2.5 2.8-2.8V6.6h2v1.1c1.6.3 2.6 1.4 2.7 2.8h-2c-.1-.7-.7-1.2-1.8-1.2s-1.7.5-1.7 1.2c0 .7.6 1 2.2 1.4 2 .4 3.5 1.1 3.5 3 0 1.5-1.1 2.6-2.9 3z"/></svg></div>
+        <div class="big">Dashi Coin</div>
+        <div class="txt">Moeda única. Entra com dinheiro real (e um gotejamento grátis). Sai em <b>visual</b>.</div>
+        <div class="is"><b>Veste</b> · <s>caça · XP · nível</s></div>
+      </div>
+    </div>
+    <div class="banner a" style="--d:7"><span class="x">✕ Créditos</span>Some a segunda carteira. Ninguém mais junta “bolsa” para comprar avião.</div>
+  </section>
+
+  <!-- 4 · CICLO -->
+  <section class="slide">
+    <div class="kicker a">O ciclo</div>
+    <h2 class="a" style="--d:1">Uma partida <em>move tudo</em></h2>
+    <div class="loopwrap">
+      <div class="loop">
+        <svg viewBox="0 0 820 560">
+          <ellipse class="ring" cx="410" cy="280" rx="330" ry="215" />
+          <circle r="7" fill="#f22e29">
+            <animateMotion dur="7s" repeatCount="indefinite" path="M740 280 A330 215 0 1 1 80 280 A330 215 0 1 1 740 280" />
+          </circle>
+          <circle r="5" fill="#e8b04a" opacity=".8">
+            <animateMotion dur="7s" begin="-3.5s" repeatCount="indefinite" path="M740 280 A330 215 0 1 1 80 280 A330 215 0 1 1 740 280" />
+          </circle>
+        </svg>
+        <div class="node core a z" style="left:410px;top:280px;--d:2"><div class="mid" style="font-size:44px">Partida</div><span class="tag">solo · TvT</span></div>
+        <div class="node a z" style="left:410px;top:65px;--d:3"><div class="mid">+XP</div><span class="tag r">100–120</span></div>
+        <div class="node a z" style="left:670px;top:160px;--d:4"><div class="mid">Patente</div><span class="tag">carreira vitalícia</span></div>
+        <div class="node a z" style="left:650px;top:450px;--d:5"><div class="mid">Passe</div><span class="tag">mesmo XP</span></div>
+        <div class="node a z" style="left:170px;top:450px;--d:6"><div class="mid">Desafio</div><span class="tag">Gripen 14/20</span></div>
+        <div class="node a z" style="left:150px;top:160px;--d:7"><div class="mid">Novo caça</div><span class="tag r">hangar cresce</span></div>
+      </div>
+      <div class="side">
+        <div class="panel red a" style="--d:8">
+          <span class="tag r">Dentro do ciclo</span>
+          <div class="txt" style="margin-top:10px">Diária, semanais e eventos <b>aceleram</b> o mesmo XP. Uma partida empurra carreira, passe e desafio de caça <b>de uma vez</b>.</div>
+        </div>
+        <div class="panel a" style="--d:9">
+          <span class="tag" style="color:var(--gold)">Fora do ciclo</span>
+          <div class="txt" style="margin-top:10px">Dashi Coin corre numa <b>pista paralela</b>: compra pintura, emblema, efeito, moldura. Nunca entra no ciclo de poder.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5 · AERONAVES -->
+  <section class="slide">
+    <div class="kicker a">Hangar</div>
+    <h2 class="a" style="--d:1">O caça que você quer, <em>pelo desafio dele</em></h2>
+    <p class="lead a" style="--d:2">Na primeira sessão o piloto escolhe <b>F-22 ou F-15</b> e voa. Depois, cada caça tem uma frase, um modo e um contador. Nada de preço.</p>
+    <div class="grid hangar">
+      <div class="panel card a" style="--d:3">
+        <span class="lock on">LIBERADO</span>
+        <span class="tag">4ª geração · ágil</span>
+        <div class="mid">F-16</div>
+        <div class="txt">Conclua checkpoints</div>
+        <div class="bar g" style="margin-top:auto"><i style="--w:100%"></i></div>
+        <div class="row"><span>CHECKPOINT</span><b>6 / 6</b></div>
+      </div>
+      <div class="panel card red a" style="--d:4">
+        <span class="lock" style="color:var(--hot);border-color:var(--line-red)">ATIVO</span>
+        <span class="tag r">4.5 geração · caçador de drones</span>
+        <div class="mid">Gripen</div>
+        <div class="txt">Derrube drones</div>
+        <div class="bar" style="margin-top:auto"><i style="--w:70%"></i></div>
+        <div class="row"><span>ANTI-DRONE</span><b>14 / 20</b></div>
+      </div>
+      <div class="panel card a" style="--d:5">
+        <span class="lock">BLOQUEADO</span>
+        <span class="tag">ataque ao solo</span>
+        <div class="mid">A-10</div>
+        <div class="txt">Destrua alvos no solo</div>
+        <div class="bar" style="margin-top:auto"><i style="--w:22%"></i></div>
+        <div class="row"><span>ATAQUE</span><b>9 / 40</b></div>
+      </div>
+    </div>
+    <div class="grid rules">
+      <div class="rule a" style="--d:6"><div class="mid">1 ativo por vez</div><div class="txt">Trocar o alvo não apaga o progresso.</div></div>
+      <div class="rule a" style="--d:7"><div class="mid">Teto de 10</div><div class="txt">Abates/acertos por partida. Um voo não fecha tudo.</div></div>
+      <div class="rule a" style="--d:8"><div class="mid">1 a 4 sessões</div><div class="txt">Curto: 4–8 partidas. Médio: 20–40 eventos.</div></div>
+      <div class="rule a" style="--d:9"><div class="mid">Marca de conquista</div><div class="txt">Ao liberar, emblema exclusivo daquele caça.</div></div>
+    </div>
+  </section>
+
+  <!-- 6 · XP POR PARTIDA -->
+  <section class="slide">
+    <div class="kicker a">Quanto vale uma partida</div>
+    <h2 class="a" style="--d:1">Um número. <em>Sem pilha de bônus.</em></h2>
+    <div class="chart">
+      <div>
+        <div class="legend a" style="--d:2"><span>Concluída</span><span class="w">Derrota com participação</span></div>
+        <div class="hbars" style="margin-top:22px">
+          <div class="hb a" style="--d:3"><span class="name">Checkpoint</span><div class="track"><i style="--w:83%"></i><u style="--w:33%"></u></div><span class="val">100</span></div>
+          <div class="hb a" style="--d:4"><span class="name">Tiro ao alvo</span><div class="track"><i style="--w:83%"></i><u style="--w:33%"></u></div><span class="val">100</span></div>
+          <div class="hb a" style="--d:5"><span class="name">Anti-drone</span><div class="track"><i style="--w:100%"></i><u style="--w:33%"></u></div><span class="val">120</span></div>
+          <div class="hb a" style="--d:6"><span class="name">Ataque</span><div class="track"><i style="--w:100%"></i><u style="--w:33%"></u></div><span class="val">120</span></div>
+          <div class="hb a" style="--d:7"><span class="name">Team vs Team</span><div class="track"><i style="--w:100%"></i><u style="--w:42%"></u></div><span class="val">120</span></div>
+        </div>
+        <p class="footnote a" style="--d:8">Derrota: 40 XP no solo, 50 no TvT se ficou até o fim. O desempenho conta no <b style="color:var(--white)">desafio do caça</b>, não no XP.</p>
+      </div>
+      <div class="zero">
+        <div class="panel a" style="--d:6"><span class="tag r">0 XP</span><div class="mid" style="margin-top:10px">Abandono</div><div class="txt">Saiu no meio, não leva nada. Nem progresso de desafio.</div></div>
+        <div class="panel a" style="--d:7"><span class="tag r">0 XP</span><div class="mid" style="margin-top:10px">Voo livre</div><div class="txt">É treino e passeio. Livre de verdade, sem farm.</div></div>
+        <div class="panel red a" style="--d:8"><span class="tag r">Na visão ideal</span><div class="mid" style="margin-top:10px">TvT conta no desafio</div><div class="txt">Abates no multiplayer também avançam desafios de abate, com o mesmo teto de 10. O PvP não vira modo de segunda.</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7 · RITMO -->
+  <section class="slide">
+    <div class="kicker a">Motivos para voltar</div>
+    <h2 class="a" style="--d:1">Dia, semana, <em>temporada</em></h2>
+    <div class="grid rhythm">
+      <div class="panel a" style="--d:2">
+        <span class="when">Todo login</span>
+        <div class="big">Calendário 7 dias</div>
+        <div class="days">
+          <div class="day" style="--i:0">D1</div><div class="day" style="--i:1">D2</div><div class="day" style="--i:2">D3</div><div class="day" style="--i:3">D4</div><div class="day" style="--i:4">D5</div><div class="day" style="--i:5">D6</div><div class="day seven" style="--i:6">D7</div>
+        </div>
+        <div class="txt">Dias 1–6: XP crescente. <b>Dia 7: cosmético</b> do ciclo. Faltar não zera, só pausa.</div>
+        <div class="pay">50 → 150 XP</div>
+      </div>
+      <div class="panel a" style="--d:3">
+        <span class="when">Todo dia</span>
+        <div class="big">Diária</div>
+        <div class="txt"><b>Conclua 2 partidas.</b> Uma tarefa, sem quadro de três.</div>
+        <div class="txt">E a <b>1ª vitória do dia</b> paga um extra, numa linha separada no resultado.</div>
+        <div class="pay">+200 XP<br /><span style="font-size:24px;color:var(--grey)">+100 XP 1ª vitória</span></div>
+      </div>
+      <div class="panel red a" style="--d:4">
+        <span class="when" style="color:var(--hot)">Toda semana · fica</span>
+        <div class="big">Semanais</div>
+        <div class="mlist">
+          <div class="m">Derrube 30 drones<b>30/30</b><div class="bar g"><i style="--w:100%"></i></div></div>
+          <div class="m">Conclua 5 ataques<b>3/5</b><div class="bar"><i style="--w:60%"></i></div></div>
+          <div class="m">Vença 3 no TvT<b>1/3</b><div class="bar"><i style="--w:33%"></i></div></div>
+        </div>
+        <div class="txt">3 missões, 1 troca grátis por dia. Fechar as 3 dá o <b>selo da semana</b>.</div>
+        <div class="pay">+400 XP cada</div>
+      </div>
+      <div class="panel a" style="--d:5">
+        <span class="when">A cada 8 semanas</span>
+        <div class="big">Temporada</div>
+        <div class="txt">Passe novo, visual novo, missões de temporada novas. A barra do passe zera. <b>A carreira nunca zera.</b></div>
+        <div class="txt">Eventos acontecem <b>dentro</b> da temporada (próxima tela).</div>
+        <div class="pay">40 níveis</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8 · EVENTOS -->
+  <section class="slide">
+    <div class="kicker a">Eventos · ficam</div>
+    <h2 class="a" style="--d:1">Janela curta, <em>visual que não volta</em></h2>
+    <div class="grid events">
+      <div class="panel a" style="--d:2">
+        <span class="dur">Fim de semana · 48–72h</span>
+        <div class="mid">Operação relâmpago</div>
+        <ul><li>2–3 missões temáticas</li><li>Recompensa: emblema ou decalque do evento</li><li>Ideal para trazer de volta quem sumiu</li></ul>
+      </div>
+      <div class="panel red a" style="--d:3">
+        <span class="dur">1–2 semanas</span>
+        <div class="mid">Evento temático</div>
+        <ul><li>Trilha própria de missões, com XP</li><li>Pintura exclusiva no fim da trilha</li><li>Visual de evento <b>nunca vai para a loja</b></li></ul>
+      </div>
+      <div class="panel a" style="--d:4">
+        <span class="dur">1 semana</span>
+        <div class="mid">Caça em destaque</div>
+        <ul><li>Desafio do caça com meta reduzida</li><li>Quem perder ainda libera depois, pelo desafio normal</li><li>Acelera, <b>não cria exclusividade</b></li></ul>
+      </div>
+    </div>
+    <div class="timeline a" style="--d:5">
+      <div class="axis"></div>
+      <div class="ev" style="left:4%;width:7%;--d:0">RELÂMPAGO</div>
+      <div class="ev" style="left:22%;width:22%;--d:1">TEMÁTICO · PINTURA</div>
+      <div class="ev g" style="left:52%;width:11%;--d:2">CAÇA EM DESTAQUE</div>
+      <div class="ev" style="left:72%;width:7%;--d:3">RELÂMPAGO</div>
+      <div class="ev g" style="left:84%;width:12%;--d:4">FINAL DE TEMPORADA</div>
+      <span class="wk" style="left:0">SEM 1</span><span class="wk" style="left:25%">SEM 3</span><span class="wk" style="left:50%">SEM 5</span><span class="wk" style="left:75%">SEM 7</span><span class="wk" style="right:0">SEM 8</span>
+    </div>
+    <p class="footnote a" style="--d:6">Sem moeda de evento. Tudo é criado, ligado e desligado no <b style="color:var(--white)">painel de operações</b>, sem deploy.</p>
+  </section>
+
+  <!-- 9 · PASSE -->
+  <section class="slide">
+    <div class="kicker a">Passe de temporada</div>
+    <h2 class="a" style="--d:1">40 níveis, <em>o mesmo XP</em></h2>
+    <div class="pass a" style="--d:2">
+      <div class="lane free"><span class="tag">Trilha grátis</span><div class="cells" id="freeCells"></div></div>
+      <div class="lane prem"><span class="tag" style="color:var(--gold)">Trilha premium</span><div class="cells" id="premCells"></div></div>
+      <div class="lvl"><span></span><div class="nums"><span>5</span><span>10</span><span>15</span><span>20</span><span>25</span><span>30</span><span>35</span><span>40</span></div></div>
+    </div>
+    <div class="grid passfacts">
+      <div class="panel a" style="--d:4"><span class="tag">Ritmo</span><div class="big" style="margin-top:8px"><span data-count="700">0</span> XP</div><div class="txt">por nível · 28.000 no total</div></div>
+      <div class="panel a" style="--d:5"><span class="tag" style="color:var(--gold)">Marcos dourados</span><div class="big" style="margin-top:8px">A cada 5</div><div class="txt">título, emblema ou pintura de verdade</div></div>
+      <div class="panel a" style="--d:6"><span class="tag" style="color:var(--gold)">Gotejamento</span><div class="big" style="margin-top:8px">100 DC</div><div class="txt">grátis por temporada (níveis 20 e 40). Ensina a loja, <b>não paga o passe</b>.</div></div>
+      <div class="panel red a" style="--d:7"><span class="tag r">Premium</span><div class="big" style="margin-top:8px">R$ 24,90</div><div class="txt">ou 800 DC. Só visual. Sem nível avulso, sem moeda de volta.</div></div>
+    </div>
+  </section>
+
+  <!-- 10 · PERFIS -->
+  <section class="slide">
+    <div class="kicker a">Quem fecha o passe</div>
+    <h2 class="a" style="--d:1">Justo para <em>quem tem pouco tempo</em></h2>
+    <p class="lead a" style="--d:2">XP por semana somando partidas, diária, 1ª vitória e semanais. Meta: o jogador regular fecha com folga, o de fim de semana leva quase dois terços.</p>
+    <div class="profiles">
+      <div class="prof a" style="--d:3">
+        <div><div class="mid">Dedicado</div><div class="sub">30 partidas · 6 dias</div></div>
+        <div class="track"><i style="--w:100%"></i></div>
+        <div class="res"><span data-count="6300">0</span> XP/sem<small>FECHA NA SEMANA 5</small></div>
+      </div>
+      <div class="prof a" style="--d:4">
+        <div><div class="mid">Regular</div><div class="sub">3 partidas · 5 dias</div></div>
+        <div class="track"><i style="--w:100%"></i></div>
+        <div class="res"><span data-count="4350">0</span> XP/sem<small>FECHA NA SEMANA 7</small></div>
+      </div>
+      <div class="prof a" style="--d:5">
+        <div><div class="mid">Fim de semana</div><div class="sub">8 partidas · 2 dias</div></div>
+        <div class="track"><i style="--w:65%"></i></div>
+        <div class="res"><span data-count="2280">0</span> XP/sem<small>NÍVEL 26 DE 40</small></div>
+      </div>
+    </div>
+    <p class="footnote a" style="--d:6">Baseline de ajuste, não promessa. Depois de gente jogando, a telemetria do painel mostra onde as pessoas param, e o XP por nível se ajusta ali.</p>
+  </section>
+
+  <!-- 11 · LOJA -->
+  <section class="slide">
+    <div class="kicker a">Dashi Coin e loja</div>
+    <h2 class="a" style="--d:1">Entra dinheiro, <em>sai estilo</em></h2>
+    <div class="shop">
+      <div class="packs">
+        <div class="pack a l" style="--d:2"><span class="mid">100 DC</span><span class="p">R$ 4,90</span></div>
+        <div class="pack a l" style="--d:3"><span class="mid">250 DC</span><span class="p">R$ 9,90</span></div>
+        <div class="pack a l" style="--d:4"><span class="mid">600 DC</span><span class="p">R$ 19,90</span></div>
+        <div class="pack a l" style="--d:5"><span class="mid">1.500 DC</span><span class="p">R$ 39,90</span></div>
+        <div class="pack a l" style="--d:6"><span class="mid">3.500 DC</span><span class="p">R$ 79,90</span></div>
+        <div class="txt a" style="--d:7;margin-top:6px">Oferta de boas-vindas única, só em DC. Sem conversão para nada.</div>
+      </div>
+      <div>
+        <div class="grid sells">
+          <div class="panel a" style="--d:3"><span class="tag g">Vende</span>
+            <ul class="yes"><li>Pinturas e decalques</li><li>Emblemas e molduras</li><li>Efeitos de fumaça e rastro</li><li>Decoração de hangar</li><li>Pacotes desses itens</li><li>Passe premium</li></ul>
+          </div>
+          <div class="panel a" style="--d:4"><span class="tag r">Nunca vende</span>
+            <ul class="nope"><li>Aeronave ou desafio</li><li>Arma, vida, velocidade</li><li>XP, patente, nível</li><li>Visual de evento ou de caça</li><li>Mesmo item em 2 preços</li></ul>
+          </div>
+        </div>
+        <div class="panel red a" style="--d:6;margin-top:16px">
+          <span class="tag r">Ofertas do dia</span>
+          <div class="txt" style="margin-top:8px">Rotação diária com desconto, agendada no painel. Sempre em DC, sempre item <b>desta</b> loja. Raridade é estética, nunca poder.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 12 · RESULTADO -->
+  <section class="slide">
+    <div class="kicker a">Fim da partida</div>
+    <h2 class="a" style="--d:1">Cada coisa <em>na sua linha</em></h2>
+    <div class="result">
+      <div class="panel rs a" style="--d:2">
+        <div class="head"><span class="mid">Missão concluída</span><span class="tag">ANTI-DRONE · GRIPEN</span></div>
+        <div class="line a" style="--d:4"><span class="k">Partida concluída</span><span class="v r">+120 XP</span></div>
+        <div class="line a" style="--d:5"><span class="k">Gripen · drones</span><span class="v">14 → 20 / 20</span><div class="bar g"><i style="--w:100%"></i></div></div>
+        <div class="line a" style="--d:6"><span class="k">Semanal · derrube 30 drones</span><span class="v g">+400 XP</span></div>
+        <div class="line a" style="--d:7"><span class="k">Diária · 2 partidas</span><span class="v g">+200 XP</span></div>
+        <div class="line a" style="--d:8"><span class="k">Passe</span><span class="v" style="color:var(--gold)">Nível 12 → 13</span></div>
+      </div>
+      <div>
+        <div class="a" style="--d:9"><span class="tag">Total da partida</span><div class="xpbig">+<span data-count="720">0</span> XP</div></div>
+        <div class="panel red a" style="--d:10;margin-top:26px">
+          <span class="tag r">Caça liberado</span>
+          <div class="big" style="margin-top:10px">Gripen</div>
+          <div class="txt">Entra no hangar com o emblema de conquista.</div>
+        </div>
+        <p class="footnote a" style="--d:11">Linha que não mudou não aparece. Sem “bônus de excelência”, sem crédito, sem maestria.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 13 · ANTI-FARM -->
+  <section class="slide">
+    <div class="kicker a">Proteção</div>
+    <h2 class="a" style="--d:1">Difícil de <em>trapacear</em></h2>
+    <div class="grid shield">
+      <div class="panel a" style="--d:2"><span class="tag r">Servidor</span><div class="mid">Autoridade única</div><div class="txt">O cliente reporta, o servidor valida e grava. Nada é concedido pelo jogo local.</div></div>
+      <div class="panel a" style="--d:3"><span class="tag r">Idempotência</span><div class="mid">Id da partida</div><div class="txt">Reenviar o mesmo resultado não conta de novo.</div></div>
+      <div class="panel a" style="--d:4"><span class="tag r">Teto</span><div class="mid">10 por partida</div><div class="txt">Um voo não fecha um desafio médio sozinho.</div></div>
+      <div class="panel a" style="--d:5"><span class="tag r">Abandono</span><div class="mid">Vale zero</div><div class="txt">Nem XP, nem progresso, nem diária.</div></div>
+      <div class="panel a" style="--d:6"><span class="tag r">Calendário</span><div class="mid">UTC</div><div class="txt">Diária e 1ª vitória pagam uma vez por dia de calendário.</div></div>
+      <div class="panel a" style="--d:7"><span class="tag r">Telemetria</span><div class="mid">Painel de ops</div><div class="txt">Fontes de XP e DC por dia, para achar farm e desequilíbrio cedo.</div></div>
+    </div>
+  </section>
+
+  <!-- 14 · MIGRAÇÃO -->
+  <section class="slide">
+    <div class="kicker a">Do jogo de hoje para o ideal</div>
+    <h2 class="a" style="--d:1">Ninguém <em>perde nada</em></h2>
+    <div class="mig">
+      <div class="mrow a l" style="--d:2"><div class="from">Saldo de créditos</div><div class="arrow">→</div><div class="panel red to">Vira <b>XP de carreira</b> + emblema “Pioneiro”</div></div>
+      <div class="mrow a l" style="--d:3"><div class="from">Caças comprados</div><div class="arrow">→</div><div class="panel to">Continuam no hangar<span class="keep">FICA</span></div></div>
+      <div class="mrow a l" style="--d:4"><div class="from">Missões semanais</div><div class="arrow">→</div><div class="panel to">Continuam, pagando XP + selo<span class="keep">FICA</span></div></div>
+      <div class="mrow a l" style="--d:5"><div class="from">Eventos</div><div class="arrow">→</div><div class="panel to">Continuam, com visual exclusivo + XP<span class="keep">FICA</span></div></div>
+      <div class="mrow a l" style="--d:6"><div class="from">Login 7 dias · 1ª vitória · troca</div><div class="arrow">→</div><div class="panel to">Continuam, trocando crédito por XP e cosmético<span class="keep">FICA</span></div></div>
+      <div class="mrow a l" style="--d:7"><div class="from">Ofertas do dia · painel de ops</div><div class="arrow">→</div><div class="panel to">Continuam, só em DC; o painel troca campos de crédito por XP<span class="keep">FICA</span></div></div>
+    </div>
+  </section>
+
+  <!-- 15 · RESUMO -->
+  <section class="slide">
+    <div class="kicker a">Baseline</div>
+    <h2 class="a" style="--d:1">A economia <em>numa tela</em></h2>
+    <div class="grid sum">
+      <div class="panel a" style="--d:2"><span class="tag r">Moeda</span><div class="mid">Dashi Coin</div><div class="txt">Única. Só visual.</div></div>
+      <div class="panel a" style="--d:3"><span class="tag r">Caças</span><div class="mid">1 desafio cada</div><div class="txt">1 ativo por vez, teto 10.</div></div>
+      <div class="panel a" style="--d:4"><span class="tag r">XP partida</span><div class="mid">100 / 120</div><div class="txt">Derrota 40/50, abandono 0.</div></div>
+      <div class="panel a" style="--d:5"><span class="tag r">Diária</span><div class="mid">+200 XP</div><div class="txt">2 partidas. 1ª vitória +100.</div></div>
+      <div class="panel a" style="--d:6"><span class="tag r">Semanais</span><div class="mid">3 × 400 XP</div><div class="txt">Selo ao fechar as 3.</div></div>
+      <div class="panel a" style="--d:7"><span class="tag r">Eventos</span><div class="mid">Visual + XP</div><div class="txt">Sem moeda própria.</div></div>
+      <div class="panel a" style="--d:8"><span class="tag r">Passe</span><div class="mid">40 × 700 XP</div><div class="txt">8 semanas. R$ 24,90 / 800 DC.</div></div>
+      <div class="panel red a" style="--d:9"><span class="tag r">Pay-to-win</span><div class="mid">Nunca</div><div class="txt">Nem de brinde.</div></div>
+    </div>
+    <div class="final a" style="--d:11">Voe para liberar. <em>Dashi Coin só veste.</em> Todo XP conta.</div>
+  </section>
+
+  <div class="hud-bottom">
+    <button class="nav" id="prev" aria-label="Anterior">‹</button>
+    <button class="nav" id="next" aria-label="Próximo">›</button>
+    <div class="progress"><i id="bar"></i></div>
+    <span class="hint">← → ou clique</span>
+  </div>
+</div>
+
+<script>
+  const stage = document.getElementById("stage");
+  const slides = [...document.querySelectorAll(".slide")];
+  const countEl = document.getElementById("count");
+  const bar = document.getElementById("bar");
+  let cur = 0;
+
+  // Trilhas do passe: 40 níveis, preenchidas até o 26 (jogador de exemplo).
+  function cells(id, premium) {
+    const box = document.getElementById(id);
+    for (let i = 1; i <= 40; i++) {
+      const c = document.createElement("div");
+      c.className = "cell";
+      if (i % 5 === 0) c.classList.add("ms");
+      if (!premium && (i === 20 || i === 40)) c.classList.add("dc");
+      if (i <= 26) { c.classList.add("f"); c.style.setProperty("--i", i); }
+      box.appendChild(c);
+    }
+  }
+  cells("freeCells", false);
+  cells("premCells", true);
+
+  function fit() {
+    const s = Math.min(innerWidth / 1600, innerHeight / 900);
+    stage.style.transform = `translate(-50%, -50%) scale(${s})`;
+  }
+
+  const fmt = new Intl.NumberFormat("pt-BR");
+  function countUp(slide) {
+    slide.querySelectorAll("[data-count]").forEach((el) => {
+      const end = Number(el.dataset.count);
+      const t0 = performance.now() + 500;
+      el.textContent = "0";
+      const tick = (t) => {
+        const p = Math.min(1, Math.max(0, (t - t0) / 1400));
+        el.textContent = fmt.format(Math.round(end * (1 - Math.pow(1 - p, 3))));
+        if (p < 1 && slide.classList.contains("on")) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  }
+
+  function show(n) {
+    cur = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((s, i) => s.classList.toggle("on", i === cur));
+    countEl.textContent = String(cur + 1).padStart(2, "0") + " / " + String(slides.length).padStart(2, "0");
+    bar.style.width = ((cur + 1) / slides.length) * 100 + "%";
+    countUp(slides[cur]);
+    history.replaceState(null, "", "#" + (cur + 1));
+  }
+
+  document.getElementById("next").onclick = (e) => { e.stopPropagation(); show(cur + 1); };
+  document.getElementById("prev").onclick = (e) => { e.stopPropagation(); show(cur - 1); };
+  addEventListener("keydown", (e) => {
+    if (["ArrowRight", "PageDown", " ", "Enter"].includes(e.key)) { e.preventDefault(); show(cur + 1); }
+    if (["ArrowLeft", "PageUp", "Backspace"].includes(e.key)) { e.preventDefault(); show(cur - 1); }
+    if (e.key === "Home") show(0);
+    if (e.key === "End") show(slides.length - 1);
+  });
+  stage.addEventListener("click", (e) => {
+    if (e.target.closest(".hud-bottom")) return;
+    const r = stage.getBoundingClientRect();
+    show(e.clientX < r.left + r.width / 3 ? cur - 1 : cur + 1);
+  });
+  let tx = null;
+  addEventListener("touchstart", (e) => (tx = e.touches[0].clientX), { passive: true });
+  addEventListener("touchend", (e) => {
+    if (tx === null) return;
+    const dx = e.changedTouches[0].clientX - tx;
+    if (Math.abs(dx) > 50) show(cur + (dx < 0 ? 1 : -1));
+    tx = null;
+  });
+
+  addEventListener("resize", fit);
+  fit();
+  show((parseInt(location.hash.slice(1), 10) || 1) - 1);
+</script>
+</body>
+</html>
