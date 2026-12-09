@@ -36,6 +36,8 @@ import { CockpitOverlay } from "./CockpitOverlay";
 import { HudKillConfirm } from "./HudKillConfirm";
 import { placeLabel } from "./placeLabel";
 import { TargetMarkers } from "./net/TargetMarkers";
+import { FramedAvatar } from "./FramedAvatar";
+import { useMyFrame } from "./api/publishedCosmetics";
 
 const ALT_WARN_LABEL: Record<Exclude<AltWarnLevel, "none">, string> = {
   caution: "ALTITUDE BAIXA",
@@ -1519,6 +1521,7 @@ function PilotBadge({
   antidrone?: AntiDroneState | null;
 }) {
   const id = clampAvatarId(avatarId);
+  const myFrame = useMyFrame();
   const camLabel = inspecting ? "INSPEÇÃO" : `CÂMERA ${CAM_LABEL[view]}`;
   // Mísseis ficam só no cartão de armas; no Anti-drone o nome curto abre espaço.
   const acLine = `${
@@ -1526,14 +1529,7 @@ function PilotBadge({
   } · ${camLabel}`;
   return (
     <div className="fhud__pilot">
-      <img
-        className="fhud__pilot-avatar"
-        src={avatarPublicPath(id)}
-        alt=""
-        width={47}
-        height={47}
-        draggable={false}
-      />
+      <FramedAvatar className="fhud__pilot-avatar" src={avatarPublicPath(id)} frame={myFrame} />
       <div className="fhud__pilot-text">
         <span className="fhud__pilot-name">{callsign.toUpperCase()}</span>
         <span className="fhud__pilot-ac">{acLine}</span>

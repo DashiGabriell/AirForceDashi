@@ -1297,6 +1297,7 @@ export async function createFlightScene(
         {
           aircraft: info?.aircraft ?? null,
           avatarId: info?.avatarId ?? 0,
+          frameId: info?.frameId ?? "",
           level: info?.level ?? 0,
           bot: info?.bot ?? null,
         },

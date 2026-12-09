@@ -68,6 +68,9 @@ export const opsApi = {
   /** Skin de textura: arquivos (WebP em data URL) só na criação ou ao trocar a pintura. */
   saveSkin: (row: Row, files: { texture?: string; thumb?: string } = {}) =>
     call<SavedResult>("/admin/skins", { method: "POST", body: { row, ...files } }),
+  /** Moldura/decalque: arquivos (PNG em data URL) só na criação ou ao trocar a arte. */
+  saveCosmetic: (row: Row, files: { image?: string; thumb?: string } = {}) =>
+    call<SavedResult>("/admin/cosmetics", { method: "POST", body: { row, ...files } }),
   /** Item da loja do código: só o que mudou é gravado (afd_shop_items). */
   saveShopItem: (row: Row) => call<SavedResult>("/admin/shop-items", { method: "PUT", body: row }),
   resetShopItem: (id: string) =>
@@ -121,6 +124,18 @@ const FIELD_LABEL: Record<string, string> = {
   dashi_coins: "Dashi Coin entregues",
   price_brl: "Preço (R$, até 2 casas)",
   active: "Na loja",
+  image: "Imagem",
+  image_not_png: "Imagem (precisa ser PNG)",
+  image_no_alpha: "Imagem (sem fundo transparente)",
+  image_aspect: "Imagem (proporção errada para o tipo/ponto)",
+  image_too_small: "Imagem (pequena demais)",
+  image_too_big: "Imagem (maior que o tamanho ideal)",
+  opening: "Abertura do retrato",
+  shape: "Formato do furo",
+  slot: "Ponto de aplicação",
+  tintable: "Recolorir",
+  layers: "Camadas (demais, ou imagens próprias pesadas demais)",
+  not_for_sale: "Decalques ainda não vão para a loja",
 };
 
 /** Campo inválido (para destacar no formulário) ou null. */

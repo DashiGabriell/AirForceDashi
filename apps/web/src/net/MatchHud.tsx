@@ -4,6 +4,8 @@ import type { Aircraft } from "@afd/shared-types";
 import type { KillcamHud, KillWeapon, NetCombatHud, NetKillFeedEntry } from "@afd/game-render";
 import type { BotSkill } from "@afd/net-protocol";
 import { HudKillConfirm } from "../HudKillConfirm";
+import { FramedAvatar } from "../FramedAvatar";
+import { frameLook } from "../api/publishedCosmetics";
 
 function clock(sec: number): string {
   const s = Math.max(0, Math.ceil(sec));
@@ -257,7 +259,7 @@ function KillcamOverlay({
       <div className={`killcam__card killcam__card--${team}`}>
         <p className="killcam__kicker">ABATIDO POR</p>
         <div className="killcam__pilot">
-          <img className="killcam__avatar" src={avatarPublicPath(pilot.avatarId)} alt="" />
+          <FramedAvatar className="killcam__avatar" src={avatarPublicPath(pilot.avatarId)} frame={frameLook(pilot.frameId)} />
           <div className="killcam__who">
             <p className="killcam__killer">{cam.killer}</p>
             <p className="killcam__sub">

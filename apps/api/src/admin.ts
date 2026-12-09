@@ -209,6 +209,23 @@ export function registerAdminRoutes(
     }),
   );
 
+  // Molduras, emblemas e decalques (página Cosméticos). Arquivos chegam em base64 (PNG).
+  app.post(
+    "/admin/cosmetics",
+    handle(async (c) => {
+      const a = await actor(c);
+      const b = await body(c);
+      const row = b.row;
+      if (!row || typeof row !== "object" || Array.isArray(row)) throw new EconomyError("invalid_body", 400);
+      return saved(
+        await admin.saveCosmetic(a, row as Record<string, unknown>, {
+          image: decodeFile(b.image, "image"),
+          thumb: decodeFile(b.thumb, "thumb"),
+        }),
+      );
+    }),
+  );
+
   // Arquivos das skins na API em memória (dev); em produção vêm do Storage.
   app.get("/skin-files/:name", (c) => {
     const store = admin.store;

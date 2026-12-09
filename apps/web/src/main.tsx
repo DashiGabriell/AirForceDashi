@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { loadPublishedSkins } from "./api/publishedSkins";
+import { loadPublishedCosmetics } from "./api/publishedCosmetics";
 import "./styles.css";
 import "./reestilo-ds.css";
 import "./reestilo-telas.css";
@@ -19,6 +20,8 @@ if (!root) {
 
 // Skins de textura publicadas no painel (loja): registra antes do hangar abrir.
 loadPublishedSkins();
+// Molduras publicadas (retratos dos pilotos).
+loadPublishedCosmetics();
 
 createRoot(root).render(
   <StrictMode>

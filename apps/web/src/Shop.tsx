@@ -158,7 +158,8 @@ function ItemCard({
   const forAircraft = aircraft == null ? null : (FLEET.find((e) => e.aircraft === aircraft)?.shortLabel ?? null);
   return (
     <article className={`shp-item r-${rarity}${owned ? " is-owned" : ""}`} style={{ animationDelay: `${delay}ms` }}>
-      <div className={`shp-item__art${thumb ? " has-thumb" : ""}`}>
+      {/* Moldura/decalque: a arte inteira (contain); pintura preenche o card. */}
+      <div className={`shp-item__art${thumb ? " has-thumb" : ""}${thumb && kind !== "skin" ? " is-contain" : ""}`}>
         {thumb ? (
           <img className="shp-item__thumb" src={skinAssetUrl(thumb)} alt="" loading="lazy" />
         ) : (
@@ -740,7 +741,7 @@ export function Shop({
 
                 {featured ? (
                   <article className="shp-feature">
-                    <div className={`shp-feature__art${featured.thumb ? " has-thumb" : ""}`} aria-hidden>
+                    <div className={`shp-feature__art${featured.thumb ? " has-thumb" : ""}${featured.thumb && featured.kind !== "skin" ? " is-contain" : ""}`} aria-hidden>
                       {featured.thumb ? <img src={skinAssetUrl(featured.thumb)} alt="" /> : null}
                     </div>
                     <div className="shp-feature__body">

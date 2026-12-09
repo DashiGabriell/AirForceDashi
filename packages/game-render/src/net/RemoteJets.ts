@@ -33,6 +33,7 @@ export interface FlightNetLink {
         callsign: string;
         team: number;
         avatarId?: number;
+        frameId?: string;
         level?: number;
         bot?: BotSkill;
       }

@@ -37,6 +37,8 @@ export interface NetHello {
   gunAmmoId: string;
   /** Pilot portrait shown to the others in the room. */
   avatarId: number;
+  /** Portrait frame ("frm_…"; "" = none), shown to the others. */
+  frameId: string;
   /** Pilot level shown to the others (killcam card). */
   level: number;
 }

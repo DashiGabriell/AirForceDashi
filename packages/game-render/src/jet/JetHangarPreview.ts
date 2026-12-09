@@ -23,6 +23,8 @@ import { attachFlightJet, type FlightJetHandle } from "./JetModel";
 export interface JetPreviewLook {
   skinId: string;
   emblemId?: string;
+  /** PNG do emblema publicado no painel (emb_…); sem ele, desenha o do código. */
+  emblemImage?: string | null;
   effectId?: string;
   loadout?: AircraftLoadout;
 }
@@ -30,7 +32,8 @@ export interface JetPreviewLook {
 export interface JetHangarPreviewHandle {
   setAircraft: (aircraft: Aircraft) => void;
   setSkin: (skinId: string) => void;
-  setEmblem: (emblemId: string) => void;
+  /** `imageUrl`: PNG do emblema publicado (emb_…). */
+  setEmblem: (emblemId: string, imageUrl?: string | null) => void;
   setEffect: (effectId: string) => void;
   setLoadout: (loadout: AircraftLoadout) => void;
   /** Destaca o modelo do armamento (null = volta para a aeronave). */
@@ -126,10 +129,29 @@ function makePad(): Mesh {
   return mesh;
 }
 
-function makeEmblemDecals(emblemId: string): Group {
+/** Emblema publicado: carrega o PNG num canvas (a textura atualiza ao chegar). */
+function loadEmblemImage(url: string): CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 512;
+  const tex = new CanvasTexture(c);
+  tex.colorSpace = SRGBColorSpace;
+  tex.anisotropy = 4;
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.decoding = "async";
+  img.onload = () => {
+    c.getContext("2d")?.drawImage(img, 0, 0, 512, 512);
+    tex.needsUpdate = true;
+  };
+  img.src = url;
+  return tex;
+}
+
+function makeEmblemDecals(emblemId: string, imageUrl?: string | null): Group {
   const root = new Group();
   root.name = "Emblems";
-  const tex = paintEmblem(emblemId);
+  const tex = imageUrl ? loadEmblemImage(imageUrl) : paintEmblem(emblemId);
   const geo = new PlaneGeometry(1.15, 1.15);
   const mat = new MeshBasicMaterial({
     map: tex,
@@ -230,6 +252,7 @@ export function createJetHangarPreview(
   let currentAircraft = aircraft;
   let currentSkin = look.skinId;
   let currentEmblem = look.emblemId ?? "wing";
+  let currentEmblemImage = look.emblemImage ?? null;
   let currentEffect = look.effectId ?? "trail_off";
   let currentLoadout: AircraftLoadout = look.loadout ?? {
     aaWeaponId: "",
@@ -241,7 +264,7 @@ export function createJetHangarPreview(
   let alive = true;
   let jetHandle: FlightJetHandle = attachFlightJet(jet, currentAircraft, currentSkin);
 
-  let emblemRoot = makeEmblemDecals(currentEmblem);
+  let emblemRoot = makeEmblemDecals(currentEmblem, currentEmblemImage);
   cosmetics.add(emblemRoot);
   let emberRoot: Group | null = null;
 
@@ -360,7 +383,7 @@ export function createJetHangarPreview(
   const applyEmblem = () => {
     cosmetics.remove(emblemRoot);
     disposeObject3D(emblemRoot);
-    emblemRoot = makeEmblemDecals(currentEmblem);
+    emblemRoot = makeEmblemDecals(currentEmblem, currentEmblemImage);
     cosmetics.add(emblemRoot);
   };
 
@@ -449,9 +472,11 @@ export function createJetHangarPreview(
       currentSkin = next;
       jetHandle.setSkin(currentSkin);
     },
-    setEmblem(next) {
-      if (next === currentEmblem) return;
+    setEmblem(next, imageUrl) {
+      const img = imageUrl ?? null;
+      if (next === currentEmblem && img === currentEmblemImage) return;
       currentEmblem = next;
+      currentEmblemImage = img;
       applyEmblem();
     },
     setEffect(next) {

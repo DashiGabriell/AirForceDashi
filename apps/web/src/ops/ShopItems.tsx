@@ -11,7 +11,7 @@ import type { Ctx } from "./Sections";
 import { Drawer, Empty, Field, FieldGroup, NumIn, PageHead, Panel, Select, Switch, TextIn, fmt } from "./ui";
 
 type AdminShopItem = Ctx["state"]["shopItems"][number];
-type Section = "all" | "cosmetic" | "premium" | "pack" | "skin";
+type Section = "all" | "cosmetic" | "premium" | "pack" | "skin" | "frame";
 type Status = "all" | "on" | "off" | "edited";
 
 const SECTION_LABEL: Record<Exclude<Section, "all">, string> = {
@@ -19,6 +19,7 @@ const SECTION_LABEL: Record<Exclude<Section, "all">, string> = {
   premium: "Premium",
   pack: "Pacotes de DC",
   skin: "Skins publicadas",
+  frame: "Molduras e emblemas",
 };
 
 const KIND_LABEL: Record<string, string> = {
@@ -71,6 +72,20 @@ function fromCode(i: AdminShopItem): ListItem {
   };
 }
 
+function fromFrame(r: Row): ListItem {
+  return {
+    id: String(r.id),
+    section: "frame",
+    kind: String(r.kind),
+    name: String(r.name),
+    rarity: String(r.rarity),
+    price: `${fmt(Number(r.cost_dc))} DC`,
+    active: r.active !== false,
+    edited: false,
+    source: r,
+  };
+}
+
 function fromSkin(r: Row): ListItem {
   return {
     id: String(r.id),
@@ -94,7 +109,11 @@ export function ShopItems({ ctx }: { ctx: Ctx }) {
   const [busy, setBusy] = useState<string | null>(null);
 
   const all = useMemo<ListItem[]>(
-    () => [...(ctx.state.shopItems ?? []).map(fromCode), ...(ctx.state.rows.skins ?? []).map(fromSkin)],
+    () => [
+      ...(ctx.state.shopItems ?? []).map(fromCode),
+      ...(ctx.state.rows.skins ?? []).map(fromSkin),
+      ...(ctx.state.rows.cosmetics ?? []).filter((r) => r.kind === "frame" || r.kind === "emblem").map(fromFrame),
+    ],
     [ctx.state],
   );
   const needle = q.trim().toLowerCase();
@@ -109,7 +128,7 @@ export function ShopItems({ ctx }: { ctx: Ctx }) {
   const toggle = async (i: ListItem) => {
     setBusy(i.id);
     try {
-      const res = await opsApi.toggle(i.section === "skin" ? "skins" : "shop_items", i.id, !i.active);
+      const res = await opsApi.toggle(i.section === "skin" ? "skins" : i.section === "frame" ? "cosmetics" : "shop_items", i.id, !i.active);
       ctx.setState(res.state);
       ctx.toast(`"${i.name}" ${i.active ? "saiu da loja" : "voltou à loja"}.`);
     } catch (e) {
@@ -177,7 +196,7 @@ export function ShopItems({ ctx }: { ctx: Ctx }) {
         <div className="ops-filter">
           <span className="ops-filter__label">Categoria</span>
           <div className="ops-chiprow" role="group" aria-label="Categoria">
-            {(["all", "cosmetic", "premium", "pack", "skin"] as Section[]).map((s) => (
+            {(["all", "cosmetic", "premium", "pack", "skin", "frame"] as Section[]).map((s) => (
               <button key={s} type="button" className={`ops-chip${section === s ? " is-on" : ""}`} aria-pressed={section === s} onClick={() => setSection(s)}>
                 {s === "all" ? "Todos" : SECTION_LABEL[s]} <span className="si-count">{count(s)}</span>
               </button>
@@ -242,6 +261,10 @@ export function ShopItems({ ctx }: { ctx: Ctx }) {
                         <a className="ops-link" href="#skins">
                           Editar em Skins
                         </a>
+                      ) : i.section === "frame" ? (
+                        <a className="ops-link" href="#cosmetics">
+                          Editar em Cosméticos
+                        </a>
                       ) : (
                         <button type="button" className="ops-link" disabled={busy === i.id} onClick={() => setEdit(i.source as AdminShopItem)}>
                           Editar
@@ -250,7 +273,7 @@ export function ShopItems({ ctx }: { ctx: Ctx }) {
                       <button type="button" className="ops-link ops-link--danger" disabled={busy === i.id} onClick={() => void toggle(i)}>
                         {i.active ? "Tirar da loja" : "Pôr à venda"}
                       </button>
-                      {i.section !== "skin" && (i.source as AdminShopItem).override ? (
+                      {i.section !== "skin" && i.section !== "frame" && (i.source as AdminShopItem).override ? (
                         <button type="button" className="ops-link" disabled={busy === i.id} onClick={() => void reset(i)} onBlur={() => setConfirmReset(null)}>
                           {confirmReset === i.id ? "Confirmar?" : "Restaurar"}
                         </button>

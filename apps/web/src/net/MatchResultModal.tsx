@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { FramedAvatar } from "../FramedAvatar";
+import type { FrameLook } from "../api/publishedCosmetics";
 import type { MatchPlayerResult, MatchResult, MatchReward } from "@afd/net-protocol";
 
 const TEAM_NAME = ["BLUE", "RED"] as const;
@@ -101,6 +103,7 @@ function TeamRoster({
   selfId,
   mvpId,
   avatarOf,
+  frameOf,
   won,
   baseDelay,
 }: {
@@ -109,6 +112,8 @@ function TeamRoster({
   selfId: string;
   mvpId: string | null;
   avatarOf: (id: string) => string;
+  /** Moldura do retrato (null = sem). */
+  frameOf?: (id: string) => FrameLook | null;
   won: boolean;
   baseDelay: number;
 }) {
@@ -132,7 +137,7 @@ function TeamRoster({
               className={`mres__pilot${me ? " is-me" : ""}${p.abandoned ? " is-gone" : ""}`}
               style={{ animationDelay: `${baseDelay + i * 90}ms` }}
             >
-              <img className="mres__avatar" src={avatarOf(p.id)} alt="" />
+              <FramedAvatar className="mres__avatar" src={avatarOf(p.id)} frame={frameOf?.(p.id)} />
               <span className="mres__pilot-name">
                 {p.callsign.toUpperCase()}
                 {me ? <span className="mres__tag mres__tag--me">VOCÊ</span> : null}
@@ -167,6 +172,7 @@ export function MatchResultModal({
   reward,
   noReward = false,
   avatarOf,
+  frameOf,
   mode,
   onClose,
 }: {
@@ -177,6 +183,8 @@ export function MatchResultModal({
   /** The server said this match pays nothing: show that instead of waiting. */
   noReward?: boolean;
   avatarOf: (id: string) => string;
+  /** Moldura do retrato (null = sem). */
+  frameOf?: (id: string) => FrameLook | null;
   mode: "flight" | "lobby";
   onClose?: () => void;
 }) {
@@ -293,6 +301,7 @@ export function MatchResultModal({
               selfId={selfId}
               mvpId={mvpId}
               avatarOf={avatarOf}
+              {...(frameOf ? { frameOf } : {})}
               won={result.winner === t}
               baseDelay={1150 + t * 120}
             />

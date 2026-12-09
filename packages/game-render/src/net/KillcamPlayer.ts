@@ -22,6 +22,8 @@ export interface KillcamKiller {
   /** `Aircraft` enum value; null when unknown (left the room). */
   aircraft: number | null;
   avatarId: number;
+  /** Portrait frame ("frm_…"; "" = none). */
+  frameId: string;
   /** Pilot level; 0 = unknown. */
   level: number;
   /** AI pilot: its difficulty. */

@@ -561,6 +561,22 @@ export async function fetchFlags(): Promise<{ f15CostCredits: number }> {
   return req("/flags");
 }
 
+/** Equipa um cosmético do inventário (moldura: troca a anterior). */
+export async function equipItemApi(
+  token: string,
+  itemId: string,
+): Promise<{ inventory: Array<{ itemId: string; equipped: boolean }> }> {
+  return req("/inventory/equip", { method: "POST", body: JSON.stringify({ itemId }) }, token);
+}
+
+/** Tira o cosmético equipado de um tipo (ex.: "frame" = ficar sem moldura). */
+export async function unequipKindApi(
+  token: string,
+  kind: "frame" | "emblem",
+): Promise<{ inventory: Array<{ itemId: string; equipped: boolean }> }> {
+  return req("/inventory/unequip", { method: "POST", body: JSON.stringify({ kind }) }, token);
+}
+
 /** Snapshot da conta logada (carteira, progressão…), direto do servidor. */
 export async function fetchMe(token: string): Promise<ApiSnapshot> {
   return req("/me", {}, token);

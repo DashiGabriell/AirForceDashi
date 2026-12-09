@@ -47,6 +47,25 @@ import {
   skinsFromRows,
 } from "./skins";
 import {
+  COSMETIC_ID_PREFIX,
+  COSMETIC_ID_RE,
+  COSMETIC_MAX_PRICE,
+  COSMETIC_RARITIES,
+  EMBLEM_SPEC,
+  FRAME_SPEC,
+  checkCosmeticImage,
+  checkCosmeticThumb,
+  cosmeticsFromRows,
+  isCosmeticKind,
+  isCosmeticSellable,
+  isDecalSlotId,
+  isFrameOpening,
+  isFrameShape,
+  type CosmeticKind,
+  type DecalSlotId,
+} from "./cosmetics";
+import { PIONEER_ITEM_ID } from "./xp";
+import {
   adminShopItems,
   normalizeShopItemRow,
   shopItemDefault,
@@ -67,6 +86,7 @@ export type AdminTable =
   | "mail"
   | "shop_offers"
   | "skins"
+  | "cosmetics"
   | "shop_items";
 
 export const ADMIN_TABLES: AdminTable[] = [
@@ -79,6 +99,7 @@ export const ADMIN_TABLES: AdminTable[] = [
   "mail",
   "shop_offers",
   "skins",
+  "cosmetics",
   "shop_items",
 ];
 
@@ -88,8 +109,8 @@ export type RemovableTable = "season_rewards" | "event_missions" | "shop_items";
 export type AdminRows = Record<AdminTable, Row[]>;
 
 /** Tabelas com coluna `active` (desligar sem apagar). */
-export type ToggleEntity = "mission_pool" | "events" | "mail" | "shop_offers" | "skins" | "shop_items";
-export const TOGGLE_ENTITIES: ToggleEntity[] = ["mission_pool", "events", "mail", "shop_offers", "skins", "shop_items"];
+export type ToggleEntity = "mission_pool" | "events" | "mail" | "shop_offers" | "skins" | "cosmetics" | "shop_items";
+export const TOGGLE_ENTITIES: ToggleEntity[] = ["mission_pool", "events", "mail", "shop_offers", "skins", "cosmetics", "shop_items"];
 
 export const ADMIN_MODES: MatchMode[] = [
   "checkpoint",
@@ -609,7 +630,7 @@ export function catalogFromRows(
     AdminRows,
     "seasons" | "season_rewards" | "mission_pool" | "liveops_settings" | "events" | "event_missions" | "shop_offers"
   > &
-    Partial<Pick<AdminRows, "skins" | "shop_items">>,
+    Partial<Pick<AdminRows, "skins" | "cosmetics" | "shop_items">>,
   now = new Date(),
 ): { catalog: LiveOpsCatalog; rejected: string[] } {
   const t = now.getTime();
@@ -673,6 +694,7 @@ export function catalogFromRows(
   const st = rows.liveops_settings.find((r) => Number(r.id) === 1);
   const daily = dailyConfigFromSettings(st);
   const skins = skinsFromRows(rows.skins ?? []);
+  const cosmetics = cosmeticsFromRows(rows.cosmetics ?? []);
   const shopItems = shopItemsFromRows(rows.shop_items ?? []);
 
   const result = sanitizeCatalog({
@@ -683,11 +705,12 @@ export function catalogFromRows(
     shopOffers: shop.offers,
     ...(daily.daily ? { daily: daily.daily } : {}),
     skins: skins.skins,
+    cosmetics: cosmetics.cosmetics,
     shopItems: shopItems.overrides,
   });
   return {
     catalog: result.catalog,
-    rejected: [...result.rejected, ...events.rejected, ...shop.rejected, ...daily.rejected, ...skins.rejected, ...shopItems.rejected],
+    rejected: [...result.rejected, ...events.rejected, ...shop.rejected, ...daily.rejected, ...skins.rejected, ...cosmetics.rejected, ...shopItems.rejected],
   };
 }
 
@@ -768,6 +791,7 @@ export function rowsFromCatalog(catalog: LiveOpsCatalog = DEFAULT_LIVEOPS_CATALO
     mail: [],
     shop_offers: [],
     skins: [],
+    cosmetics: [],
     shop_items: [],
   };
 }
@@ -957,6 +981,7 @@ const PK: Record<AdminTable, string[]> = {
   mail: ["id"],
   shop_offers: ["id"],
   skins: ["id"],
+  cosmetics: ["id"],
   shop_items: ["id"],
 };
 
@@ -1132,6 +1157,45 @@ export class AdminService {
     return row;
   }
 
+  /**
+   * Publica/edita uma moldura ou decalque (página Cosméticos). Imagem nova
+   * sobe a versão e ganha um arquivo novo (o antigo continua no Storage).
+   */
+  async saveCosmetic(
+    actor: AdminActor,
+    input: Row,
+    files: { image?: Uint8Array | null; thumb?: Uint8Array | null } = {},
+  ): Promise<Row> {
+    const rows = await this.store.rows();
+    const prev = rows.cosmetics.find((s) => s.id === input.id);
+    const row = validateCosmetic(input, prev);
+    const kind = row.kind as CosmeticKind;
+    const slot = (row.meta as Row).slot as DecalSlotId | undefined;
+    if (files.image) {
+      const why = checkCosmeticImage(files.image, kind, slot);
+      if (why) bad(`image_${why}`);
+    }
+    if (files.thumb && checkCosmeticThumb(files.thumb)) bad("thumb");
+    // Trocar o ponto do decalque exige imagem nova na proporção certa.
+    if (prev && kind === "decal" && !files.image && (prev.meta as Row | null)?.slot !== slot) bad("image_aspect");
+    const stamp = this.now().getTime().toString(36);
+    if (files.image) {
+      row.version = prev ? Number(prev.version ?? 1) + 1 : 1;
+      row.image_url = await this.store.putFile(`${row.id}-v${row.version}-${stamp}.png`, files.image, "image/png");
+    }
+    if (files.thumb) {
+      row.thumb_url = await this.store.putFile(`${row.id}-v${row.version}-${stamp}_thumb.png`, files.thumb, "image/png");
+    }
+    if (!row.image_url) bad("image");
+    if (!row.thumb_url) bad("thumb");
+    await this.store.upsert("cosmetics", [row]);
+    const what = kind === "frame" ? "Moldura" : kind === "emblem" ? "Emblema" : "Decalque";
+    const where = kind !== "decal" ? `${row.cost_dc} DC, ${row.rarity}` : "rascunho, fora da loja";
+    await this.done(actor, prev ? "update" : "create", "cosmetics", String(row.id),
+      `${what} "${row.name}" ${prev ? "editada" : "publicada"} v${row.version} (${where})`);
+    return row;
+  }
+
   /** Edita um item da loja do código (nome, raridade, preço, pacote, à venda). */
   async saveShopItem(actor: AdminActor, input: Row): Promise<Row> {
     const res = normalizeShopItemRow(input);
@@ -1184,6 +1248,8 @@ export class AdminService {
     }
     const row = rows[table].find((r) => r.id === id);
     if (!row) throw new EconomyError("not_found", 404);
+    // Decalque ainda não é aplicado no avião: não vai para a loja.
+    if (table === "cosmetics" && active && isCosmeticKind(row.kind) && !isCosmeticSellable(row.kind)) bad("not_for_sale");
     if (table === "mission_pool" && active && row.is_bonus) {
       const clash = rows.mission_pool.find(
         (m) => m.is_bonus && m.active !== false && m.kind === row.kind && m.id !== row.id,
@@ -1249,6 +1315,7 @@ const ENTITY_LABEL: Record<ToggleEntity, string> = {
   mail: "Carta",
   shop_offers: "Oferta",
   skins: "Skin",
+  cosmetics: "Cosmético",
   shop_items: "Item da loja",
 };
 
@@ -1283,6 +1350,64 @@ function validateSkin(input: Row, prev: Row | undefined): Row {
     project_id: project,
     finish,
     active: input.active ?? prev?.active ?? true,
+  };
+}
+
+/**
+ * Valida molduras/decalques. O tipo não muda depois de criado (o id leva o
+ * prefixo dele). URLs e versão vêm do upload, nunca do cliente.
+ */
+function validateCosmetic(input: Row, prev: Row | undefined): Row {
+  const id = String(input.id ?? "");
+  if (!COSMETIC_ID_RE.test(id) || id === PIONEER_ITEM_ID || rotationItems().some((i) => i.id === id)) bad("id");
+  const kind = prev ? prev.kind : input.kind;
+  if (!isCosmeticKind(kind) || !id.startsWith(COSMETIC_ID_PREFIX[kind])) bad("kind");
+  if (prev && input.kind !== undefined && input.kind !== kind) bad("kind");
+  const name = typeof input.name === "string" ? input.name.trim() : "";
+  if (name.length < 2 || name.length > 40) bad("name");
+  if (!COSMETIC_RARITIES.includes(input.rarity as ItemRarity)) bad("rarity");
+  const cost = Number(input.cost_dc);
+  if (!Number.isInteger(cost) || cost < 0 || cost > COSMETIC_MAX_PRICE) bad("cost_dc");
+  if (input.active !== undefined && typeof input.active !== "boolean") bad("active");
+  const raw = input.meta && typeof input.meta === "object" && !Array.isArray(input.meta) ? (input.meta as Row) : {};
+  let meta: Row;
+  if (kind === "frame") {
+    const opening = raw.opening === undefined ? FRAME_SPEC.opening.default : raw.opening;
+    if (!isFrameOpening(opening)) bad("opening");
+    const shape = raw.shape === undefined ? "round" : raw.shape;
+    if (!isFrameShape(shape)) bad("shape");
+    meta = { opening: Math.round(opening * 1000) / 1000, shape };
+  } else if (kind === "emblem") {
+    // Camadas só servem para reeditar no painel (o jogo usa o PNG).
+    const layers = raw.layers === undefined ? [] : raw.layers;
+    if (
+      !Array.isArray(layers) ||
+      layers.length > EMBLEM_SPEC.maxLayers ||
+      !layers.every((l) => l && typeof l === "object" && !Array.isArray(l)) ||
+      JSON.stringify(layers).length > EMBLEM_SPEC.maxLayersChars
+    ) {
+      bad("layers");
+    }
+    meta = { layers };
+  } else {
+    if (!isDecalSlotId(raw.slot)) bad("slot");
+    if (raw.tintable !== undefined && typeof raw.tintable !== "boolean") bad("tintable");
+    meta = { slot: raw.slot, tintable: raw.tintable === true };
+  }
+  const wantActive = input.active ?? prev?.active ?? true;
+  // Decalque fica guardado (rascunho) até ser aplicado no avião.
+  const active = isCosmeticSellable(kind) ? wantActive : false;
+  return {
+    id,
+    kind,
+    name,
+    rarity: input.rarity,
+    cost_dc: cost,
+    image_url: prev?.image_url ?? null,
+    thumb_url: prev?.thumb_url ?? null,
+    version: Number(prev?.version ?? 1),
+    meta,
+    active,
   };
 }
 

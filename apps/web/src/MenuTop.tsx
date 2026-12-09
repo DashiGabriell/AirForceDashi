@@ -1,5 +1,7 @@
 import { xpProgress } from "@afd/economy";
 import { avatarPublicPath, clampAvatarId } from "@afd/game-core";
+import { useMyFrame } from "./api/publishedCosmetics";
+import { FramedAvatar } from "./FramedAvatar";
 import type { HubId } from "./HubNav";
 import { Envelope } from "./MailPanel";
 import { CalendarIcon } from "./DailyLoginPanel";
@@ -71,6 +73,7 @@ export function MenuTop({
   onDailyLogin,
 }: Props) {
   const avatar = avatarPublicPath(clampAvatarId(avatarId));
+  const myFrame = useMyFrame();
   const prog = xp != null ? xpProgress(xp) : null;
   const lv = prog ? prog.level : Math.max(1, Math.floor(level));
   const rankLine = `${prog ? prog.rank : rank} · Lv ${lv}`;
@@ -204,14 +207,7 @@ export function MenuTop({
             title={prog ? `${fmt(prog.into)} / ${fmt(prog.need)} XP até o Lv ${lv + 1}` : undefined}
             onClick={() => onNavigate?.("profile")}
           >
-            <img
-              className="pilot-chip__avatar"
-              src={avatar}
-              alt=""
-              width={34}
-              height={34}
-              draggable={false}
-            />
+            <FramedAvatar className="pilot-chip__avatar" src={avatar} frame={myFrame} />
             <span className="pilot-chip__text">
               <span className="pilot-chip__name">{callsign.toUpperCase()}</span>
               <span className="pilot-chip__rank">{rankLine}</span>

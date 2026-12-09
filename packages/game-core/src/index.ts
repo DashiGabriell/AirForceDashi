@@ -338,6 +338,8 @@ export {
   JET_EFFECTS,
   jetEmblemById,
   jetEffectById,
+  normalizeEmblemId,
+  PUBLISHED_EMBLEM_RE,
   type JetEmblemId,
   type JetEffectId,
 } from "./progress/cosmetics";

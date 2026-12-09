@@ -97,6 +97,7 @@ import {
   type SortieInput,
 } from "./record";
 import { skinShopItem, type PublishedSkinDef } from "./skins";
+import { cosmeticShopItem, isCosmeticKind, isCosmeticSellable, type PublishedCosmeticDef } from "./cosmetics";
 import { EconomyStore } from "./store";
 import { CREDITS_TO_XP_RATE, PIONEER_ITEM_ID, PIONEER_MEDAL_ID, rankFromLevel, xpProgress } from "./xp";
 
@@ -1245,9 +1246,14 @@ export class EconomyService {
     return this.liveOps.skins ?? [];
   }
 
-  /** Cosméticos à venda: catálogo do código + skins publicadas. */
+  /** Molduras/decalques publicados no painel e à venda (vazio sem LiveOps). */
+  publishedCosmetics(): PublishedCosmeticDef[] {
+    return (this.liveOps.cosmetics ?? []).filter((c) => isCosmeticSellable(c.kind));
+  }
+
+  /** Cosméticos à venda: catálogo do código + skins e molduras publicadas. */
   itemCatalog(): (ItemCatalogEntry & { aircraft?: number; thumb?: string; texture?: string })[] {
-    return [...ITEM_CATALOG, ...this.publishedSkins().map(skinShopItem)];
+    return [...ITEM_CATALOG, ...this.publishedSkins().map(skinShopItem), ...this.publishedCosmetics().map(cosmeticShopItem)];
   }
 
   /** Cosméticos da loja, sempre em Dashi Coin. */
@@ -1411,6 +1417,18 @@ export class EconomyService {
       if (c && c.kind === cat.kind && c.aircraft === cat.aircraft) i.equipped = false;
     }
     row.equipped = true;
+    return inv;
+  }
+
+  /** Tira o cosmético equipado de um tipo sem aeronave (ex.: moldura). */
+  unequipKind(playerId: string, kind: unknown) {
+    if (!isCosmeticKind(kind)) throw new EconomyError("invalid_kind", 400);
+    const inv = this.store.inventory.get(playerId) ?? [];
+    const all = this.itemCatalog();
+    for (const i of inv) {
+      const c = all.find((x) => x.id === i.itemId);
+      if (c && c.kind === kind && c.aircraft == null) i.equipped = false;
+    }
     return inv;
   }
 

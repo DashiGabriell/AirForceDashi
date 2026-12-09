@@ -7,6 +7,7 @@ import {
   avatarLabel,
   avatarPublicPath,
   medalPublicPath,
+  JET_EMBLEMS,
   type LocalProgress,
 } from "@afd/game-core";
 import {
@@ -21,8 +22,13 @@ import {
   type PlayerRecord,
   type SortieRecord,
 } from "@afd/economy";
+import { FramedAvatar } from "./FramedAvatar";
+import { frameLook, publishedEmblem, setMyFrameId, useEmblems, useFrames, useMyFrameId } from "./api/publishedCosmetics";
 import {
   authErrorMessage,
+  equipItemApi,
+  fetchShop,
+  unequipKindApi,
   fetchMastery,
   fetchMedals,
   fetchRecord,
@@ -275,6 +281,31 @@ export function Profile({
   const [saving, setSaving] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
   const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [ownedFrames, setOwnedFrames] = useState<string[] | null>(null);
+  const [frameError, setFrameError] = useState<string | null>(null);
+  const [frameBusy, setFrameBusy] = useState(false);
+  const publishedFrames = useFrames();
+  useEmblems();
+  const myFrameId = useMyFrameId();
+
+  // Molduras que o piloto tem (inventário da loja).
+  useEffect(() => {
+    if (!apiOnline || !apiToken) {
+      setOwnedFrames(null);
+      return;
+    }
+    let cancelled = false;
+    fetchShop(apiToken)
+      .then((items) => {
+        if (!cancelled) setOwnedFrames(items.filter((i) => i.kind === "frame" && i.owned).map((i) => i.id));
+      })
+      .catch(() => {
+        if (!cancelled) setOwnedFrames([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiOnline, apiToken]);
   const [medals, setMedals] = useState<Remote<MedalRow[]>>(
     apiOnline && apiToken ? { status: "loading" } : { status: "signedout" },
   );
@@ -352,6 +383,24 @@ export function Profile({
     } catch {
       onProgress(before);
       setAvatarError("Não foi possível salvar o avatar. Tente novamente.");
+    }
+  }
+
+  /** Troca a moldura na hora; desfaz se o servidor recusar. */
+  async function chooseFrame(id: string | null) {
+    if (!apiToken || frameBusy) return;
+    const before = myFrameId;
+    setFrameError(null);
+    setFrameBusy(true);
+    setMyFrameId(id);
+    try {
+      if (id) await equipItemApi(apiToken, id);
+      else await unequipKindApi(apiToken, "frame");
+    } catch {
+      setMyFrameId(before);
+      setFrameError("Não foi possível trocar a moldura. Tente novamente.");
+    } finally {
+      setFrameBusy(false);
     }
   }
 
@@ -434,6 +483,8 @@ export function Profile({
   const skinName =
     progress.skinId === "factory" ? "Default" : progress.skinId === "ghost" ? "Lake Dusk" : progress.skinId === "night" ? "Night Ops" : progress.skinId;
   const effectName = progress.effectId === "trail_off" ? "Sem rastro" : progress.effectId;
+  const emblemPub = publishedEmblem(progress.emblemId);
+  const emblemName = JET_EMBLEMS.find((e) => e.id === progress.emblemId)?.label ?? emblemPub?.name ?? progress.emblemId;
 
   const TABS: { id: Tab; label: string }[] = [
     { id: "overview", label: "Visão geral" },
@@ -512,6 +563,63 @@ export function Profile({
                     <p className="pf-error" role="alert">
                       {avatarError}
                     </p>
+                  ) : null}
+                  {apiOnline && apiToken ? (
+                    <div className="pf-frames">
+                      <span className="pf-frames__label">Moldura</span>
+                      <div className="pf-frames__list" role="radiogroup" aria-label="Escolher moldura">
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={!frameLook(myFrameId)}
+                          title="Sem moldura"
+                          className={`pf-frames__item${!frameLook(myFrameId) ? " is-on" : ""}`}
+                          data-sfx="select"
+                          disabled={frameBusy}
+                          onClick={() => {
+                            if (frameLook(myFrameId)) void chooseFrame(null);
+                          }}
+                        >
+                          <img className="pf-frames__avatar" src={avatar} alt="" decoding="async" />
+                        </button>
+                        {(ownedFrames ?? [])
+                          .filter((id) => publishedFrames.has(id))
+                          .map((id) => {
+                            const on = id === myFrameId;
+                            const f = publishedFrames.get(id)!;
+                            return (
+                              <button
+                                key={id}
+                                type="button"
+                                role="radio"
+                                aria-checked={on}
+                                title={f.name}
+                                className={`pf-frames__item${on ? " is-on" : ""}`}
+                                data-sfx="select"
+                                disabled={frameBusy}
+                                onClick={() => {
+                                  if (!on) void chooseFrame(id);
+                                }}
+                              >
+                                <FramedAvatar className="pf-frames__avatar" src={avatar} frame={frameLook(id)} />
+                              </button>
+                            );
+                          })}
+                      </div>
+                      {ownedFrames && !ownedFrames.some((id) => publishedFrames.has(id)) ? (
+                        <p className="pf-frames__hint">
+                          Nenhuma moldura ainda.{" "}
+                          <button type="button" className="pf-frames__link" onClick={() => onNavigate("shop")}>
+                            Ver na loja
+                          </button>
+                        </p>
+                      ) : null}
+                      {frameError ? (
+                        <p className="pf-error" role="alert">
+                          {frameError}
+                        </p>
+                      ) : null}
+                    </div>
                   ) : null}
                 </div>
 
@@ -625,9 +733,12 @@ export function Profile({
                   </div>
                   <div className="pf-ac__meta">
                     <div>
-                      <h3 className="pf-ac__name">{acLabel}</h3>
+                      <h3 className="pf-ac__name">
+                        {acLabel}
+                        {emblemPub ? <img className="pf-ac__emblem" src={emblemPub.thumb} alt={`Emblema ${emblemPub.name}`} decoding="async" draggable={false} /> : null}
+                      </h3>
                       <p className="pf-ac__line">
-                        {skinName} · {progress.emblemId} · {effectName}
+                        {skinName} · {emblemName} · {effectName}
                       </p>
                     </div>
                     <div className="pf-ac__tags">

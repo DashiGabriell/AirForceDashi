@@ -1,0 +1,112 @@
+/* Moldura sobre o retrato do piloto (FramedAvatar): ocupa o lugar do retrato. */
+.fav {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  line-height: 0;
+  isolation: isolate;
+  vertical-align: middle;
+}
+
+/* Seletor forte: vence regras genéricas de img dos contêineres (ex.: "x img { height: 100% }"). */
+.fav > img.fav__frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  object-fit: contain;
+  transform: none;
+  pointer-events: none;
+  user-select: none;
+  z-index: 1;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  clip-path: none;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+}
+
+/* Perfil: escolha da moldura */
+.pf-frames {
+  margin-top: 12px;
+  display: grid;
+  gap: 6px;
+}
+
+.pf-frames__label {
+  font: 600 9px/1 var(--font-mono, ui-monospace, monospace);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--c-grey, #8c8c93);
+}
+
+.pf-frames__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pf-frames__item {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  padding: 0;
+  background: #11151b;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  opacity: 0.6;
+  cursor: pointer;
+  transition: opacity 0.15s, border-color 0.15s, transform 0.15s;
+}
+
+.pf-frames__item:hover:not(:disabled) {
+  opacity: 1;
+  transform: translateY(-2px);
+}
+
+.pf-frames__item.is-on {
+  opacity: 1;
+  border-color: var(--car-red-hot, #f22e29);
+  box-shadow: 0 0 0 1px var(--car-red, #d11e24), 0 0 12px rgba(209, 30, 36, 0.5);
+}
+
+.pf-frames__item:disabled {
+  cursor: progress;
+}
+
+.pf-frames__avatar {
+  display: block;
+  width: 42px;
+  height: 42px;
+  object-fit: cover;
+}
+
+.pf-frames__hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--c-grey, #8c8c93);
+}
+
+.pf-frames__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--car-red-hot, #f22e29);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Emblema publicado ao lado do nome da aeronave (Perfil). */
+.pf-ac__emblem {
+  width: 30px;
+  height: 30px;
+  margin-left: 10px;
+  object-fit: contain;
+  vertical-align: middle;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.6));
+}

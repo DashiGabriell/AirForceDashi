@@ -34,6 +34,7 @@ import {
   type Session,
 } from "./api/economyClient";
 import { gameAudio } from "./audio/GameAudio";
+import { frameIdFromInventory, setMyFrameId } from "./api/publishedCosmetics";
 import { Career } from "./Career";
 import { FreeFlight } from "./FreeFlight";
 import { Gameplay } from "./Gameplay";
@@ -240,6 +241,8 @@ export function App() {
       setMailUnread(snapshot.mail?.unread ?? 0);
       setLiveEvents(snapshot.events ?? []);
       setDaily(snapshot.daily ?? null);
+      // Moldura do retrato: a equipada no inventário do servidor.
+      setMyFrameId(frameIdFromInventory(snapshot.inventory));
       const next = snapshotToProgress(snapshot, base);
       // Perfil já tem configurações: estão em dia. Senão, a sincronização abaixo
       // envia as do aparelho para o perfil.
@@ -319,6 +322,7 @@ export function App() {
   const handleLogout = () => {
     if (playerId) stashLocalProgress(playerId);
     clearApiToken();
+    setMyFrameId(null);
     const fresh = freshProgress();
     saveProgress(fresh);
     setProgress(fresh);

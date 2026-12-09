@@ -5702,6 +5702,8 @@ body.tela.tela--config {
 .hg-opt__sub { font: 500 9px/1 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.6; }
 .hg-opt--swatch { flex-direction: row; align-items: center; gap: 8px; }
 .hg-opt__swatch { width: 18px; height: 18px; border: 1px solid rgba(255, 255, 255, 0.3); transform: rotate(45deg) scale(0.8); }
+/* Emblema publicado no painel: a miniatura ao lado do nome. */
+.hg-opt__emblem { width: 24px; height: 24px; object-fit: contain; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.6)); }
 /* Skin de textura da loja que o piloto ainda não tem: leva à Loja. */
 .hg-opt.is-locked { border-style: dashed; }
 .hg-opt.is-locked .hg-opt__swatch { filter: grayscale(0.85) brightness(0.6); }
@@ -6212,6 +6214,10 @@ body.tela.tela--config {
   transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .shp-item:hover .shp-item__thumb { transform: scale(1.06); }
+/* Moldura/decalque: mostra a arte inteira, sem cortar. */
+.shp-item__art.has-thumb.is-contain { position: relative; }
+.shp-item__art.is-contain .shp-item__thumb { position: absolute; top: 9%; left: 9%; width: 82%; height: 82%; object-fit: contain; }
+.shp-feature__art.has-thumb.is-contain img { object-fit: contain; padding: 4% 6%; }
 .shp-item__glyph {
   width: 56px;
   height: 56px;

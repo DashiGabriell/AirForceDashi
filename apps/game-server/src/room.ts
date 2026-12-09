@@ -76,6 +76,8 @@ export interface Peer {
   /** Gun ammo (GunAmmoId); "" or unknown = the gun's default. */
   gunAmmoId: string;
   avatarId: number;
+  /** Portrait frame ("frm_…"; "" = none). */
+  frameId?: string;
   /** Pilot level the client reported (cosmetic); 0 = unknown. */
   level?: number;
   /** Voice opt-ins (off unless the client sends `voice`). */
@@ -89,7 +91,7 @@ export interface Peer {
 /** What a player may change while waiting in the room. */
 export type PeerLoadout = Pick<
   Peer,
-  "aircraft" | "skinId" | "aaWeaponId" | "agWeaponId" | "gunAmmoId" | "avatarId" | "level"
+  "aircraft" | "skinId" | "aaWeaponId" | "agWeaponId" | "gunAmmoId" | "avatarId" | "frameId" | "level"
 >;
 
 interface Spawn {
@@ -705,6 +707,7 @@ export class Room {
         aircraft: s.peer.aircraft,
         skinId: s.peer.skinId,
         avatarId: s.peer.avatarId,
+        ...(s.peer.frameId ? { frameId: s.peer.frameId } : {}),
         ...(s.peer.level ? { level: s.peer.level } : {}),
         ready: s.ready,
         ...(s.peer.bot ? { bot: s.peer.bot } : {}),

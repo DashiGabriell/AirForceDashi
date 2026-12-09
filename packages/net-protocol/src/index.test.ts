@@ -137,9 +137,24 @@ describe("net-protocol", () => {
       ...rest,
       t: "loadout",
       avatarId: 2,
+      frameId: "",
       level: 0,
     });
     expect(decodeClient(JSON.stringify({ t: "loadout", aircraft: "x" }))).toBeNull();
+  });
+
+  it("parses the portrait frame: only published ids (frm_…), else empty", () => {
+    const base = {
+      t: "hello", v: 3, token: null, callsign: "A", aircraft: 0, skinId: "factory",
+      aaWeaponId: "", agWeaponId: "", gunAmmoId: "",
+    };
+    expect(decodeClient(JSON.stringify({ ...base, frameId: "frm_ouro" }))).toMatchObject({ frameId: "frm_ouro" });
+    expect(decodeClient(JSON.stringify(base))).toMatchObject({ frameId: "" });
+    expect(decodeClient(JSON.stringify({ ...base, frameId: "frame_steel" }))).toMatchObject({ frameId: "" });
+    expect(decodeClient(JSON.stringify({ ...base, frameId: "frm_<script>" }))).toMatchObject({ frameId: "" });
+    expect(decodeClient(JSON.stringify({ ...base, frameId: 7 }))).toMatchObject({ frameId: "" });
+    const { v: _v, token: _t, callsign: _c, ...rest } = base;
+    expect(decodeClient(JSON.stringify({ ...rest, t: "loadout", frameId: "frm_azul-2" }))).toMatchObject({ frameId: "frm_azul-2" });
   });
 
   it("parses the pilot level in hello and loadout, clamped to a whole 0..999", () => {

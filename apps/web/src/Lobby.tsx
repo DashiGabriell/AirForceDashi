@@ -22,6 +22,8 @@ import { FreeFlight } from "./FreeFlight";
 import { PTT_PROX_LABEL, PTT_TEAM_LABEL, VoiceChat, useVoice } from "./net/VoiceChat";
 import { VoiceHud } from "./net/VoiceHud";
 import { MatchResultModal } from "./net/MatchResultModal";
+import { FramedAvatar } from "./FramedAvatar";
+import { frameLook, useFrames, useMyFrameId } from "./api/publishedCosmetics";
 
 const BOT_SKILL_LABEL: Record<BotSkill, string> = {
   easy: "FÁCIL",
@@ -81,6 +83,11 @@ export function Lobby({
         ? progress.avatarId
         : (room?.players.find((p) => p.id === id)?.avatarId ?? 0),
     );
+  // Molduras: a nossa do inventário, a dos outros pelo que a sala informa.
+  const myFrameId = useMyFrameId();
+  useFrames();
+  const frameOf = (id: string) =>
+    frameLook(id === client?.selfId ? myFrameId : room?.players.find((p) => p.id === id)?.frameId);
   const closeResult = useMemo(() => () => setResult(null), []);
   const isTalking = (id: string) =>
     id === client?.selfId
@@ -103,6 +110,8 @@ export function Lobby({
     agWeaponId: loadout.agWeaponId,
     gunAmmoId: loadout.gunAmmoId ?? "",
     avatarId: progress.avatarId,
+    // Só ids publicados (frm_…): o protocolo descarta o resto.
+    frameId: myFrameId && myFrameId.startsWith("frm_") ? myFrameId : "",
     level: xpProgress(progress.xp).level,
   };
   const netLoadoutRef = useRef(netLoadout);
@@ -314,6 +323,7 @@ export function Lobby({
             reward={reward}
             noReward={noRewardFor === result.matchId}
             avatarOf={avatarOf}
+            frameOf={frameOf}
             mode="flight"
           />
         ) : null}
@@ -525,11 +535,7 @@ export function Lobby({
                             key={p.id}
                             className={`lobby-slot${isMe ? " is-you" : ""}${p.ready ? " is-ready" : ""}${isTalking(p.id) ? " is-talking" : ""}${p.bot && canEditBots ? " is-bot-editable" : ""}`}
                           >
-                            <img
-                              className="lobby-slot__avatar"
-                              src={pAvatar}
-                              alt=""
-                            />
+                            <FramedAvatar className="lobby-slot__avatar" src={pAvatar} frame={frameOf(p.id)} />
                             <div className="lobby-slot__info">
                               <span className="lobby-slot__name">
                                 {p.callsign.toUpperCase()}
@@ -617,6 +623,7 @@ export function Lobby({
             reward={reward}
             noReward={noRewardFor === result.matchId}
             avatarOf={avatarOf}
+            frameOf={frameOf}
             mode="lobby"
             onClose={closeResult}
           />

@@ -168,6 +168,7 @@ export function Drawer({
   saving,
   error,
   saveLabel = "Salvar",
+  wide = false,
   children,
 }: {
   kicker: string;
@@ -177,6 +178,8 @@ export function Drawer({
   saving: boolean;
   error: string | null;
   saveLabel?: string;
+  /** Painel largo (editores com prévia ao lado). */
+  wide?: boolean;
   children: ReactNode;
 }) {
   useEffect(() => {
@@ -191,7 +194,7 @@ export function Drawer({
     <div className="ops-drawer" role="dialog" aria-modal="true" aria-labelledby="ops-drawer-title">
       <button type="button" className="ops-drawer__scrim" aria-label="Fechar" onClick={() => !saving && onClose()} />
       <form
-        className="ops-drawer__panel"
+        className={`ops-drawer__panel${wide ? " is-wide" : ""}`}
         // Quem valida é o servidor: o erro volta no campo, no visual do painel.
         noValidate
         onSubmit={(e) => {

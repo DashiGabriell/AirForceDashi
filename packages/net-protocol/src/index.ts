@@ -71,6 +71,8 @@ export interface PlayerInfo {
   skinId: string;
   /** Pilot portrait (0..5); 0 when an older client did not send one. */
   avatarId: number;
+  /** Portrait frame (published cosmetic id, "frm_…"); missing = none. */
+  frameId?: string;
   /** Pilot level (cosmetic, client-reported); missing for bots and older clients. */
   level?: number;
   ready: boolean;
@@ -248,6 +250,8 @@ export type ClientMessage =
       gunAmmoId: string;
       /** Pilot portrait (0..5). Optional: older clients leave it out. */
       avatarId?: number;
+      /** Portrait frame ("frm_…"; "" / missing = none). */
+      frameId?: string;
       /** Pilot level shown to the others (cosmetic). 0 / missing = unknown. */
       level?: number;
     }
@@ -260,6 +264,8 @@ export type ClientMessage =
       agWeaponId: string;
       gunAmmoId: string;
       avatarId: number;
+      /** Portrait frame ("frm_…"; "" / missing = none). */
+      frameId?: string;
       /** Pilot level (it can go up between matches). 0 / missing = unknown. */
       level?: number;
     }
@@ -541,6 +547,12 @@ function avatarIdOf(v: unknown): number {
   return Math.min(MAX_AVATAR_ID, Math.max(0, Math.trunc(v)));
 }
 
+/** Portrait frame id from an untrusted frame: a published cosmetic id or "". */
+export const FRAME_ID_RE = /^frm_[a-z0-9][a-z0-9_-]{1,47}$/;
+function frameIdOf(v: unknown): string {
+  return typeof v === "string" && FRAME_ID_RE.test(v) ? v : "";
+}
+
 /** Highest pilot level a client may report. */
 export const MAX_PILOT_LEVEL = 999;
 
@@ -590,6 +602,7 @@ export function decodeClient(raw: string): ClientMessage | null {
         agWeaponId: m.agWeaponId.slice(0, 48),
         gunAmmoId: gunAmmoIdOf(m.gunAmmoId),
         avatarId: avatarIdOf(m.avatarId),
+        frameId: frameIdOf(m.frameId),
         level: levelOf(m.level),
       };
     case "loadout":
@@ -603,6 +616,7 @@ export function decodeClient(raw: string): ClientMessage | null {
         agWeaponId: m.agWeaponId.slice(0, 48),
         gunAmmoId: gunAmmoIdOf(m.gunAmmoId),
         avatarId: avatarIdOf(m.avatarId),
+        frameId: frameIdOf(m.frameId),
         level: levelOf(m.level),
       };
     case "create":

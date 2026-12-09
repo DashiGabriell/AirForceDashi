@@ -31,6 +31,7 @@ import {
   type LocalProgress,
   JET_EFFECTS,
   JET_EMBLEMS,
+  PUBLISHED_EMBLEM_RE,
 } from "@afd/game-core";
 import {
   CHALLENGE_EVENT_CAP,
@@ -47,13 +48,16 @@ import { Aircraft } from "@afd/shared-types";
 import {
   challengesFromSnapshot,
   chooseStarterApi,
+  equipItemApi,
   fetchMastery,
   fetchShop,
   loadErrorMessage,
   setActiveChallengeApi,
+  unequipKindApi,
   type MasteryRow,
   type Remote,
 } from "./api/economyClient";
+import { publishedEmblem, useEmblems } from "./api/publishedCosmetics";
 import {
   hangarChallenges,
   setLocalActiveChallenge,
@@ -456,6 +460,7 @@ export function Hangar({
 
   /** Cosméticos que o jogador tem (skins de textura só com posse). null = carregando. */
   const [ownedItems, setOwnedItems] = useState<ReadonlySet<string> | null>(null);
+  const publishedEmblems = useEmblems();
   const [, setSkinsRev] = useState(0);
   useEffect(() => onJetSkinsChanged(() => setSkinsRev((n) => n + 1)), []);
   useEffect(() => {
@@ -480,6 +485,35 @@ export function Hangar({
     () => ownedItems ?? new Set(progress.skinId ? [progress.skinId] : []),
     [ownedItems, progress.skinId],
   );
+
+  // Emblemas publicados no painel que o piloto tem (os do código são de todos).
+  const ownedEmblems = useMemo(
+    () => [...publishedEmblems.values()].filter((e) => (ownedItems ? ownedItems.has(e.id) : e.id === progress.emblemId)),
+    [publishedEmblems, ownedItems, progress.emblemId],
+  );
+  const emblemsInShop = useMemo(
+    () => !!ownedItems && [...publishedEmblems.values()].some((e) => !ownedItems.has(e.id)),
+    [publishedEmblems, ownedItems],
+  );
+  const chooseEmblem = (id: string) => {
+    showAircraftPreview();
+    onProgress(setEmblem(progress, id));
+    // O servidor guarda o emblema equipado (o Hangar já trocou na hora).
+    if (apiToken) {
+      const call = publishedEmblem(id) ? equipItemApi(apiToken, id) : unequipKindApi(apiToken, "emblem");
+      call.catch(() => {
+        /* fica a escolha local; o servidor acerta na próxima troca */
+      });
+    }
+  };
+
+  // Emblema publicado em uso sem posse (conta trocada): volta ao padrão.
+  useEffect(() => {
+    if (!ownedItems) return;
+    if (PUBLISHED_EMBLEM_RE.test(progress.emblemId) && !ownedItems.has(progress.emblemId)) {
+      onProgress(setEmblem(progress, "wing"));
+    }
+  }, [ownedItems, progress, onProgress]);
 
   // Skin de textura em uso sem posse (conta trocada, saiu da conta): volta à de fábrica.
   useEffect(() => {
@@ -519,6 +553,7 @@ export function Hangar({
     const preview = createJetHangarPreview(canvas, progress.aircraft, {
       skinId: progress.skinId,
       emblemId: progress.emblemId,
+      emblemImage: publishedEmblem(progress.emblemId)?.image ?? null,
       effectId: progress.effectId,
       loadout: currentLoadout(progress),
     });
@@ -536,7 +571,7 @@ export function Hangar({
     if (!preview || tab !== "equip") return;
     preview.setAircraft(progress.aircraft);
     preview.setSkin(progress.skinId);
-    preview.setEmblem(progress.emblemId);
+    preview.setEmblem(progress.emblemId, publishedEmblem(progress.emblemId)?.image ?? null);
     preview.setEffect(progress.effectId);
     preview.setLoadout(currentLoadout(progress));
     preview.focusWeapon(focusWeaponId);
@@ -548,6 +583,7 @@ export function Hangar({
     progress.effectId,
     progress.loadouts,
     focusWeaponId,
+    publishedEmblems,
   ]);
 
   const loadout = currentLoadout(progress);
@@ -1186,7 +1222,11 @@ export function Hangar({
                   <Slot
                     icon={ICO.emblem}
                     label="Emblema"
-                    current={JET_EMBLEMS.find((e) => e.id === progress.emblemId)?.label ?? "—"}
+                    current={
+                      JET_EMBLEMS.find((e) => e.id === progress.emblemId)?.label ??
+                      publishedEmblem(progress.emblemId)?.name ??
+                      "—"
+                    }
                     delay={260}
                   >
                     <div className="hg-opts">
@@ -1196,14 +1236,35 @@ export function Hangar({
                           type="button"
                           className={`hg-opt${progress.emblemId === e.id ? " is-on" : ""}`}
                           data-sfx="toggle"
-                          onClick={() => {
-                            showAircraftPreview();
-                            onProgress(setEmblem(progress, e.id));
-                          }}
+                          onClick={() => chooseEmblem(e.id)}
                         >
                           <span className="hg-opt__name">{e.label}</span>
                         </button>
                       ))}
+                      {ownedEmblems.map((e) => (
+                        <button
+                          key={e.id}
+                          type="button"
+                          className={`hg-opt hg-opt--swatch${progress.emblemId === e.id ? " is-on" : ""}`}
+                          data-sfx="toggle"
+                          onClick={() => chooseEmblem(e.id)}
+                        >
+                          <img className="hg-opt__emblem" src={e.thumb} alt="" decoding="async" draggable={false} />
+                          <span className="hg-opt__name">{e.name}</span>
+                        </button>
+                      ))}
+                      {emblemsInShop ? (
+                        <button
+                          type="button"
+                          className="hg-opt is-locked"
+                          data-sfx="select"
+                          title="Emblemas à venda na Loja"
+                          onClick={() => onNavigate("shop")}
+                        >
+                          <span className="hg-opt__name">Mais</span>
+                          <span className="hg-opt__lock">Na loja</span>
+                        </button>
+                      ) : null}
                     </div>
                   </Slot>
                   <Slot

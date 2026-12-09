@@ -588,6 +588,18 @@ export function createApiApp(
     }
   });
 
+  app.post("/inventory/unequip", async (c) => {
+    try {
+      const playerId = await resolvePlayer(c.req.header("Authorization"));
+      const body = await c.req.json();
+      const inventory = eco.unequipKind(playerId, body?.kind);
+      await afterWrite(playerId);
+      return c.json({ inventory });
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
   // ── Painel de operações (admin) ──
   registerAdminRoutes(app, {
     eco,
@@ -613,6 +625,13 @@ export function createApiApp(
   });
 
   // Skins de textura publicadas no painel: o jogo baixa ao abrir.
+  // Molduras publicadas no painel: o jogo baixa ao abrir (retratos dos pilotos).
+  app.get("/cosmetics", async (c) => {
+    await ensureBoot().catch(() => undefined);
+    c.header("Cache-Control", "public, max-age=60");
+    return c.json({ cosmetics: eco.publishedCosmetics() });
+  });
+
   app.get("/skins", async (c) => {
     await ensureBoot().catch(() => undefined);
     c.header("Cache-Control", "public, max-age=60");

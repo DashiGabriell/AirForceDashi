@@ -1,6 +1,6 @@
 import { Aircraft } from "@afd/shared-types";
 import { clampAvatarId } from "./avatars";
-import { jetEmblemById, jetEffectById } from "./cosmetics";
+import { jetEffectById, normalizeEmblemId } from "./cosmetics";
 import {
   F15_UNLOCK_COST,
   FLEET,
@@ -33,7 +33,7 @@ export interface LocalProgress {
   avatarId: number;
   /** Livrea do material Paint (`JET_SKINS`). */
   skinId: string;
-  /** Emblema cosmético do Hangar (`JET_EMBLEMS`). */
+  /** Emblema do Hangar: um de `JET_EMBLEMS` ou um publicado no painel (emb_…). */
   emblemId: string;
   /** Efeito cosmético do Hangar (`JET_EFFECTS`). */
   effectId: string;
@@ -114,9 +114,7 @@ export function loadProgress(): LocalProgress {
         typeof parsed.avatarId === "number" ? parsed.avatarId : 0,
       ),
       skinId: normalizeSkinId(parsed.skinId),
-      emblemId: jetEmblemById(
-        typeof parsed.emblemId === "string" ? parsed.emblemId : "wing",
-      ).id,
+      emblemId: normalizeEmblemId(typeof parsed.emblemId === "string" ? parsed.emblemId : "wing"),
       effectId: jetEffectById(
         typeof parsed.effectId === "string" ? parsed.effectId : "trail_off",
       ).id,
@@ -223,7 +221,7 @@ export function setSkin(progress: LocalProgress, skinId: string): LocalProgress 
 }
 
 export function setEmblem(progress: LocalProgress, emblemId: string): LocalProgress {
-  const next = { ...progress, emblemId: jetEmblemById(emblemId).id };
+  const next = { ...progress, emblemId: normalizeEmblemId(emblemId) };
   saveProgress(next);
   return next;
 }
