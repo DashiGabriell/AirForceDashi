@@ -705,13 +705,58 @@ export async function fetchPremiumShop(token?: string | null): Promise<{
   return req("/shop/premium", {}, token);
 }
 
-export async function stubCheckoutDc(
+export async function startCheckout(
   token: string,
-  packId: string,
-): Promise<{ creditedDc: number; wallet: { credits: number; dashiCoins: number } }> {
+  body: { kind: "dc_pack"; packId: string } | { kind: "pass"; offerId: string },
+): Promise<{ url: string; orderNsu: string }> {
+  return req("/payments/checkout", { method: "POST", body: JSON.stringify(body) }, token);
+}
+
+export interface CheckoutReturn {
+  orderNsu: string;
+  slug: string;
+  transactionNsu: string;
+}
+
+export function readCheckoutReturn(search = window.location.search): CheckoutReturn | null {
+  const q = new URLSearchParams(search);
+  const orderNsu = q.get("order_nsu");
+  const slug = q.get("slug");
+  const transactionNsu = q.get("transaction_nsu");
+  if (!orderNsu || !slug || !transactionNsu) return null;
+  return { orderNsu, slug, transactionNsu };
+}
+
+export function stripCheckoutReturn(): void {
+  const url = new URL(window.location.href);
+  for (const key of ["order_nsu", "slug", "transaction_nsu", "capture_method", "receipt_url"]) {
+    url.searchParams.delete(key);
+  }
+  window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+}
+
+export interface CheckoutConfirm {
+  ok: true;
+  status: "paid" | "pending";
+  kind: "dc_pack" | "pass";
+  productId: string;
+  creditedDc: number;
+  already: boolean;
+  delivered: boolean;
+  wallet: { credits: number; dashiCoins: number };
+}
+
+export async function confirmCheckout(token: string, body: CheckoutReturn): Promise<CheckoutConfirm> {
   return req(
-    "/payments/stub/checkout",
-    { method: "POST", body: JSON.stringify({ packId }) },
+    "/payments/checkout/confirm",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        orderNsu: body.orderNsu,
+        slug: body.slug,
+        transactionNsu: body.transactionNsu,
+      }),
+    },
     token,
   );
 }
@@ -729,17 +774,6 @@ export async function purchasePremiumApi(
 
 export async function fetchSeason(token: string): Promise<SeasonSnapshot> {
   return req("/season", {}, token);
-}
-
-export async function stubBuyPass(
-  token: string,
-  offerId: string,
-): Promise<{ season: SeasonSnapshot }> {
-  return req(
-    "/payments/stub/pass",
-    { method: "POST", body: JSON.stringify({ offerId }) },
-    token,
-  );
 }
 
 export async function buyPassWithDcApi(

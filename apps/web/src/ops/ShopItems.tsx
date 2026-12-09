@@ -369,7 +369,7 @@ function ItemEditor({ ctx, item, onClose }: { ctx: Ctx; item: AdminShopItem; onC
         {item.section !== "pack" ? (
           <p className="ops-form__full ops-field__hint">O preço vale na loja e é a base dos descontos da vitrine do dia.</p>
         ) : (
-          <p className="ops-form__full ops-field__hint">O checkout ainda é de teste (sem cobrança real): o valor em R$ é só exibido.</p>
+          <p className="ops-form__full ops-field__hint">O preço em reais abre o checkout da InfinitePay. Este painel só muda o valor e a quantidade.</p>
         )}
       </div>
     </Drawer>

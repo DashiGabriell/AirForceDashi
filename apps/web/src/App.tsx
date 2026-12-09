@@ -14,6 +14,7 @@ import {
 } from "@afd/game-core";
 import {
   clearApiToken,
+  confirmCheckout,
   fetchDaily,
   fetchEvents,
   fetchMail,
@@ -23,7 +24,9 @@ import {
   loadApiToken,
   loadErrorMessage,
   restoreLocalProgress,
+  readCheckoutReturn,
   restoreSession,
+  stripCheckoutReturn,
   hasServerSettings,
   saveSettingsApi,
   snapshotToProgress,
@@ -55,6 +58,7 @@ import { PreMission, type MissionLaunch } from "./PreMission";
 import { Profile } from "./Profile";
 import { Settings } from "./Settings";
 import { Shop } from "./Shop";
+import type { NoticeData } from "./Notice";
 import { HubFx } from "./HubFx";
 import { TitleBgCycle } from "./TitleBgCycle";
 import { closeLobbySession } from "./net/lobbySession";
@@ -109,6 +113,9 @@ export function App() {
   const [launch, setLaunch] = useState<MissionLaunch | null>(null);
   const [runId, setRunId] = useState(0);
   const [freeMap, setFreeMap] = useState<MapIdValue>(MapId.PACIFIC);
+  const [payNotice, setPayNotice] = useState<NoticeData | null>(null);
+  const checkoutStarted = useRef(false);
+  const consumePayNotice = useCallback(() => setPayNotice(null), []);
 
   const updateProgress = useCallback((p: LocalProgress) => {
     saveProgress(p);
@@ -289,6 +296,60 @@ export function App() {
       cancelled = true;
     };
   }, [applySession]);
+
+  // Volta do checkout InfinitePay: order_nsu, slug e transaction_nsu na URL.
+  useEffect(() => {
+    if (checkoutStarted.current) return;
+    if (authStage !== "ready" || !apiToken || !apiOnline) return;
+    const ret = readCheckoutReturn();
+    if (!ret) return;
+    checkoutStarted.current = true;
+    void (async () => {
+      try {
+        const res = await confirmCheckout(apiToken, ret);
+        if (res.status === "paid") stripCheckoutReturn();
+        setDashiCoins(res.wallet.dashiCoins);
+        setProgress((prev) => {
+          const next = { ...prev, credits: res.wallet.credits };
+          saveProgress(next);
+          return next;
+        });
+        const paid = res.status === "paid";
+        setPayNotice({
+          tone: "ok",
+          kicker: paid ? "Pagamento confirmado" : "Pagamento em análise",
+          title: !paid
+            ? "Ainda não confirmado"
+            : res.kind === "pass"
+              ? "Passe Premium liberado"
+              : `+${res.creditedDc.toLocaleString("pt-BR")} Dashi Coins`,
+          detail: paid
+            ? "O pagamento entrou na sua conta."
+            : "Se o Pix já foi pago, espere alguns segundos e atualize a página.",
+          action:
+            paid && res.kind === "pass"
+              ? {
+                  label: "Ver o passe",
+                  onClick: () => {
+                    setCareerTab("season");
+                    setScreen("career");
+                    setPayNotice(null);
+                  },
+                }
+              : undefined,
+        });
+        setScreen("shop");
+      } catch {
+        setPayNotice({
+          tone: "err",
+          kicker: "Pagamento",
+          title: "Não foi possível confirmar",
+          detail: "Atualize a página. Se o valor foi debitado, a entrega entra quando a confirmação chegar.",
+        });
+        setScreen("shop");
+      }
+    })();
+  }, [authStage, apiToken, apiOnline]);
 
   const freshProgress = (): LocalProgress => ({
     ...(JSON.parse(JSON.stringify(DEFAULT_PROGRESS)) as LocalProgress),
@@ -523,7 +584,10 @@ export function App() {
         onProgress={updateProgress}
         onDashiCoins={setDashiCoins}
         apiToken={apiToken}
+        accountEmail={accountEmail}
         onNavigate={goHub}
+        payNotice={payNotice}
+        onPayNoticeConsumed={consumePayNotice}
         onOpenSeason={() => {
           setCareerTab("season");
           setScreen("career");

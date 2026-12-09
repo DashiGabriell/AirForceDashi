@@ -155,6 +155,18 @@ export class SupabaseEconomyPersist {
     return this.hydrateAccount(store, "player_id", playerId);
   }
 
+  /** Saldo gravado, sem trazer o jogador inteiro para a memória. */
+  async readWallet(playerId: string): Promise<{ credits: number; dashiCoins: number } | null> {
+    const { data, error } = await this.db
+      .from("afd_player_wallets")
+      .select("credits, dashi_coins")
+      .eq("player_id", playerId)
+      .maybeSingle();
+    if (error) throw new Error(`read_wallet: ${error.message}`);
+    if (!data) return null;
+    return { credits: Number(data.credits), dashiCoins: Number(data.dashi_coins) };
+  }
+
   private async hydrateAccount(
     store: EconomyStore,
     column: "token" | "email" | "player_id",

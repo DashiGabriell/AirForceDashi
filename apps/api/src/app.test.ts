@@ -3,7 +3,7 @@ import { createApiApp } from "./app";
 
 /** Unit tests always run in-memory (no live Supabase). */
 function testApp() {
-  return createApiApp(undefined, { persist: null });
+  return createApiApp(undefined, { persist: null, checkout: { apiKey: "" } });
 }
 
 describe("API routes", () => {

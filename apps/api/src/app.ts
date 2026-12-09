@@ -19,6 +19,10 @@ import type { AdminStore } from "@afd/economy";
 import { createAdminService, registerAdminRoutes } from "./admin";
 import { burnPasswordCheck, hashPassword, verifyPassword } from "./auth/password";
 import { FailureLimiter } from "./auth/rateLimit";
+import { resolveCheckoutConfig, type CheckoutOverrides } from "./payments/checkout";
+import { MemoryCheckoutOrders, SupabaseCheckoutOrders, type CheckoutOrderStore } from "./payments/orders";
+import { releasePlayerCache } from "./payments/playerCache";
+import { registerCheckoutRoutes } from "./payments/routes";
 import { createAfdSupabase } from "./supabase/client";
 import { SupabaseEconomyPersist } from "./supabase/persist";
 
@@ -30,6 +34,11 @@ export function createApiApp(
     gameServerSecret?: string;
     /** Painel de operações; padrão: Supabase com banco, memória sem (ADMIN_PLAYER_IDS). */
     admin?: AdminStore | null;
+    /** Checkout InfinitePay. Sem `apiKey` no objeto, lê INFINITYPAY_API_KEY. */
+    checkout?: CheckoutOverrides & {
+      fetchImpl?: typeof fetch;
+      orders?: CheckoutOrderStore;
+    };
   },
 ) {
   const app = new Hono();
@@ -44,6 +53,11 @@ export function createApiApp(
         ? new SupabaseEconomyPersist(db)
         : null
       : options.persist;
+  const checkout = resolveCheckoutConfig(options?.checkout);
+  const orders =
+    options?.checkout?.orders ??
+    (db ? new SupabaseCheckoutOrders(db) : new MemoryCheckoutOrders());
+  const fetchImpl = options?.checkout?.fetchImpl ?? fetch;
 
   let bootstrapped = false;
   async function ensureBoot(): Promise<void> {
@@ -893,6 +907,7 @@ export function createApiApp(
 
   app.post("/payments/stub/checkout", async (c) => {
     try {
+      if (checkout.apiKey) return c.json({ error: "checkout_required" }, 410);
       const playerId = await resolvePlayer(c.req.header("Authorization"));
       const body = await c.req.json();
       if (!body?.packId) return c.json({ error: "invalid_body" }, 400);
@@ -928,6 +943,7 @@ export function createApiApp(
 
   app.post("/payments/stub/pass", async (c) => {
     try {
+      if (checkout.apiKey) return c.json({ error: "checkout_required" }, 410);
       const playerId = await resolvePlayer(c.req.header("Authorization"));
       const body = await c.req.json();
       if (!body?.offerId) return c.json({ error: "invalid_body" }, 400);
@@ -976,6 +992,37 @@ export function createApiApp(
     } catch (e) {
       return err(c, e);
     }
+  });
+
+  registerCheckoutRoutes(app, {
+    eco,
+    orders,
+    apiKey: checkout.apiKey,
+    handle: checkout.handle,
+    webhookUrl: checkout.webhookUrl,
+    webOrigin: checkout.webOrigin,
+    fetchImpl,
+    loadPlayerFresh: async (playerId, orderNsu) => {
+      if (!persist) {
+        if (!eco.store.accounts.has(playerId)) throw new EconomyError("not_found", 404);
+        return;
+      }
+      releasePlayerCache(eco.store, playerId, orderNsu);
+      const id = await persist.hydrateByPlayerId(eco.store, playerId);
+      if (!id) throw new EconomyError("not_found", 404);
+    },
+    readWallet: async (playerId) => {
+      if (persist) {
+        const row = await persist.readWallet(playerId);
+        if (row) return row;
+      }
+      const wallet = eco.store.getWallet(playerId);
+      if (!wallet) throw new EconomyError("not_found", 404);
+      return { credits: wallet.credits, dashiCoins: wallet.dashiCoins };
+    },
+    afterWrite,
+    resolvePlayer,
+    ensureBoot,
   });
 
   return { app, eco, persist };

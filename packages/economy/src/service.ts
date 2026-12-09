@@ -29,6 +29,7 @@ import {
 import {
   DEFAULT_DAILY_CONFIG,
   FREE_REROLLS_PER_DAY,
+  LOGIN_CYCLE_ITEM_ID,
   emptyDailyState,
   type PlayerDailyState,
 } from "./daily";
@@ -756,13 +757,15 @@ export class EconomyService {
     const scale = Math.min(1, Math.max(0, input.rewardScale ?? 1));
     if (scale < 1) xp = Math.round(xp * scale);
 
-    // Evento ao vivo no modo: multiplica o XP (o maior entre os eventos). Como
-    // carreira e passe usam o mesmo XP, vale o maior multiplicador de XP.
+    // Evento ao vivo no modo. O multiplicador de XP vale para a carreira e para
+    // o passe. O de temporada só aumenta o passe, e pode ser maior que o da carreira.
     const boost = eventBoostFor(this.liveOps.events, input.mode, this.now());
-    const xpBoost = Math.max(boost.xp, boost.seasonXp);
-    if (xpBoost > 1) xp = Math.round(xp * xpBoost);
+    const passMult = Math.max(boost.xp, boost.seasonXp);
+    const passXp = passMult > 1 ? Math.round(xp * passMult) : xp;
+    if (boost.xp > 1) xp = Math.round(xp * boost.xp);
 
-    this.grantXp(playerId, xp);
+    if (xp > 0) this.store.addXp(playerId, xp);
+    const seasonXp = this.addSeasonXp(playerId, passXp);
     this.store.grantIds.add(input.matchId);
     this.store.telemetry.matchesRewarded += 1;
 
@@ -834,8 +837,8 @@ export class EconomyService {
       xp,
       penalty: 0,
       masteryXp,
-      // O mesmo XP enche a carreira e o passe.
-      seasonXp: xp,
+      // XP que entrou no passe (0 fora da janela da temporada).
+      seasonXp,
       medalsUnlocked,
       operationsUpdated,
       /** Multiplicadores de evento aplicados (ausente = nenhum). */
@@ -1583,6 +1586,36 @@ export class EconomyService {
     return PASS_OFFERS.map((o) => ({ ...o }));
   }
 
+  /** Preço em reais de um pacote ou do passe, antes de abrir o checkout. */
+  quoteBrlCheckout(playerId: string, kind: "dc_pack" | "pass", productId: string) {
+    if (!this.flags.shopEnabled) throw new EconomyError("shop_disabled", 403);
+    if (kind === "dc_pack") {
+      const pack = this.dcPack(productId);
+      if (!pack) throw new EconomyError("unknown_pack", 404);
+      if (pack.hidden) throw new EconomyError("item_unavailable", 410);
+      const season = this.ensureSeason(playerId);
+      if (pack.oneTime && season.starterPackOwned) throw new EconomyError("starter_owned", 409);
+      return {
+        kind,
+        productId,
+        description: `${pack.dashiCoins.toLocaleString("pt-BR")} Dashi Coins`,
+        priceBrl: pack.priceBrl,
+        dashiCoins: pack.dashiCoins,
+      };
+    }
+    const offer = PASS_OFFERS.find((o) => o.id === productId);
+    if (!offer) throw new EconomyError("unknown_offer", 404);
+    const season = this.ensureSeason(playerId);
+    if (season.hasPremium) throw new EconomyError("already_premium", 409);
+    return {
+      kind,
+      productId,
+      description: offer.name,
+      priceBrl: offer.priceBrl,
+      dashiCoins: 0,
+    };
+  }
+
   /** Stub checkout — no real payment provider. */
   stubCheckoutDc(playerId: string, packId: string) {
     const pack = this.dcPack(packId);
@@ -1687,6 +1720,125 @@ export class EconomyService {
     };
   }
 
+  private paidRef(orderNsu: string, refund = false) {
+    return refund ? `ipay_refund_${orderNsu}` : `ipay_${orderNsu}`;
+  }
+
+  private refApplied(playerId: string, refId: string) {
+    return (
+      this.store.grantIds.has(refId) ||
+      this.store.txs.some((t) => t.playerId === playerId && t.refId === refId)
+    );
+  }
+
+  /**
+   * Entrega um pagamento já confirmado. Idempotente pelo orderNsu.
+   * Credita o valor gravado no pedido, não o preço atual do catálogo.
+   */
+  fulfillPaidCheckout(
+    playerId: string,
+    order: { orderNsu: string; kind: "dc_pack" | "pass"; productId: string; dashiCoins: number },
+  ) {
+    const refId = this.paidRef(order.orderNsu);
+    const wallet = () => this.store.getWallet(playerId)!;
+    const season = () => this.getSeasonSnapshot(playerId);
+    if (this.refApplied(playerId, refId)) {
+      return {
+        ok: true as const,
+        already: true as const,
+        delivered: true as const,
+        creditedDc: order.kind === "dc_pack" ? order.dashiCoins : 0,
+        wallet: wallet(),
+        season: season(),
+      };
+    }
+    if (order.kind === "dc_pack") {
+      const pack = this.dcPack(order.productId);
+      const progress = this.ensureSeason(playerId);
+      if (pack?.oneTime && progress.starterPackOwned) {
+        this.store.grantIds.add(refId);
+        return {
+          ok: true as const,
+          already: false as const,
+          delivered: false as const,
+          creditedDc: 0,
+          wallet: wallet(),
+          season: season(),
+        };
+      }
+      const coins = Math.max(0, Math.floor(order.dashiCoins));
+      this.store.appendTx(playerId, 0, "dc_purchase", refId, coins);
+      this.store.grantIds.add(refId);
+      if (pack?.oneTime) {
+        progress.starterPackOwned = true;
+        this.store.telemetry.starterPackClaims += 1;
+      }
+      return {
+        ok: true as const,
+        already: false as const,
+        delivered: coins > 0,
+        creditedDc: coins,
+        wallet: wallet(),
+        season: season(),
+      };
+    }
+    const progress = this.ensureSeason(playerId);
+    if (progress.hasPremium) {
+      this.store.grantIds.add(refId);
+      return {
+        ok: true as const,
+        already: false as const,
+        delivered: false as const,
+        creditedDc: 0,
+        wallet: wallet(),
+        season: season(),
+      };
+    }
+    progress.hasPremium = true;
+    this.store.grantIds.add(refId);
+    this.store.telemetry.passPurchases += 1;
+    return {
+      ok: true as const,
+      already: false as const,
+      delivered: true as const,
+      creditedDc: 0,
+      wallet: wallet(),
+      season: season(),
+    };
+  }
+
+  /**
+   * Desfaz a entrega quando a InfinitePay não considera mais o pagamento pago.
+   * Moedas só saem se o saldo ainda cobre o pacote inteiro.
+   */
+  reversePaidCheckout(
+    playerId: string,
+    order: { orderNsu: string; kind: "dc_pack" | "pass"; dashiCoins: number },
+  ) {
+    const refId = this.paidRef(order.orderNsu, true);
+    const wallet = () => this.store.getWallet(playerId)!;
+    if (this.refApplied(playerId, refId)) {
+      return { ok: true as const, already: true as const, reversed: true as const, wallet: wallet() };
+    }
+    if (order.kind === "dc_pack") {
+      const coins = Math.max(0, Math.floor(order.dashiCoins));
+      try {
+        this.store.appendTx(playerId, 0, "dc_refund", refId, -coins);
+      } catch {
+        return { ok: true as const, already: false as const, reversed: false as const, wallet: wallet() };
+      }
+      this.store.grantIds.add(refId);
+      return { ok: true as const, already: false as const, reversed: true as const, wallet: wallet() };
+    }
+    const progress = this.ensureSeason(playerId);
+    if (progress.hasPremium && progress.claimedPremium.length === 0) {
+      progress.hasPremium = false;
+      this.store.grantIds.add(refId);
+      return { ok: true as const, already: false as const, reversed: true as const, wallet: wallet() };
+    }
+    return { ok: true as const, already: false as const, reversed: false as const, wallet: wallet() };
+  }
+
   /** Passe premium pago com Dashi Coins (mesmo passe, sem nível de brinde). */
   buyPassWithDc(playerId: string, offerId: string) {
     const offer = PASS_OFFERS.find((o) => o.id === offerId);
@@ -1740,15 +1892,19 @@ export class EconomyService {
     } else if (reward.kind === "dc" && reward.amount) {
       this.store.appendTx(playerId, 0, "battle_pass_dc", refId, reward.amount);
     } else if (reward.kind === "cosmetic" && reward.itemId) {
-      const inv = this.store.inventory.get(playerId) ?? [];
-      if (!inv.some((i) => i.itemId === reward.itemId)) {
-        inv.push({
-          playerId,
-          itemId: reward.itemId,
-          equipped: false,
-          acquiredAt: new Date().toISOString(),
-        });
-        this.store.inventory.set(playerId, inv);
+      // Trilha gerada usa ids que não existem no catálogo. O resgate marca o
+      // nível, mas não cria item morto no inventário.
+      if (this.cosmeticIsReal(reward.itemId)) {
+        const inv = this.store.inventory.get(playerId) ?? [];
+        if (!inv.some((i) => i.itemId === reward.itemId)) {
+          inv.push({
+            playerId,
+            itemId: reward.itemId,
+            equipped: false,
+            acquiredAt: new Date().toISOString(),
+          });
+          this.store.inventory.set(playerId, inv);
+        }
       }
       this.store.grantIds.add(refId);
     }
@@ -2242,10 +2398,21 @@ export class EconomyService {
     return gain;
   }
 
+  /** Item que o jogo sabe vestir (loja, publicado, premium ou emblema de login). */
+  private cosmeticIsReal(itemId: string): boolean {
+    if (itemId === LOGIN_CYCLE_ITEM_ID) return true;
+    if (PREMIUM_CATALOG.some((i) => i.id === itemId)) return true;
+    return this.itemCatalog().some((i) => i.id === itemId);
+  }
+
   private addSeasonXp(playerId: string, amount: number): number {
     const season = this.ensureSeason(playerId);
     const def = this.seasonDef(season.seasonId);
-    const gain = Math.max(0, amount);
+    const t = this.now().getTime();
+    // Fora da janela o passe continua visível, mas não acumula.
+    if (!(Date.parse(def.startsAt) <= t && t < Date.parse(def.endsAt))) return 0;
+    const gain = Math.max(0, Math.floor(amount));
+    if (!gain) return 0;
     season.xp += gain;
     season.level = seasonLevelFromXp(season.xp, def.levels, def.xpPerLevel);
     return gain;

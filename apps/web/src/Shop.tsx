@@ -18,9 +18,8 @@ import {
   purchaseItemApi,
   purchasePremiumApi,
   purchaseRotationApi,
-  stubBuyPass,
   buyPassWithDcApi,
-  stubCheckoutDc,
+  startCheckout,
   type DcPack,
   type PassOffer,
   type PremiumItem,
@@ -47,8 +46,13 @@ interface Props {
   onProgress: (p: LocalProgress) => void;
   onDashiCoins: (n: number) => void;
   apiToken: string | null;
+  /** null = convidado. Pix e cartão exigem e-mail. */
+  accountEmail: string | null;
   onNavigate: (hub: HubId) => void;
   onOpenSeason?: () => void;
+  /** Aviso vindo da volta do checkout (a loja mostra e descarta). */
+  payNotice?: NoticeData | null;
+  onPayNoticeConsumed?: () => void;
 }
 
 /** Compra aguardando confirmação no diálogo. */
@@ -574,8 +578,11 @@ export function Shop({
   onProgress,
   onDashiCoins,
   apiToken,
+  accountEmail,
   onNavigate,
   onOpenSeason,
+  payNotice,
+  onPayNoticeConsumed,
 }: Props) {
   const [tab, setTab] = useState<Tab>("offers");
   useDecals();
@@ -647,8 +654,15 @@ export function Shop({
   }, [rotationStale]);
 
   useEffect(() => {
+    if (!payNotice) return;
+    setToast(payNotice);
+    onPayNoticeConsumed?.();
+  }, [payNotice, onPayNoticeConsumed]);
+
+  useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToastState(null), NOTICE_MS);
+    const ms = toast.kicker.startsWith("Pagamento") ? 12_000 : NOTICE_MS;
+    const t = window.setTimeout(() => setToastState(null), ms);
     return () => window.clearTimeout(t);
   }, [toast]);
 
@@ -707,6 +721,16 @@ export function Shop({
       });
       return;
     }
+    const money = p.kind === "pack" || (p.kind === "pass" && p.pay === "brl");
+    if (money && !accountEmail) {
+      setToast({
+        tone: "err",
+        kicker: "Conta necessária",
+        title: "Cadastre um e-mail para pagar com Pix ou cartão",
+        detail: "A conta fica em Configurações.",
+      });
+      return;
+    }
     setPending(p);
   };
 
@@ -732,17 +756,16 @@ export function Shop({
         onProgress({ ...progress, credits: res.wallet.credits });
         setToast(done(pending.item.name));
       } else if (pending.kind === "pack") {
-        const res = await stubCheckoutDc(apiToken, pending.pack.id);
-        onDashiCoins(res.wallet.dashiCoins);
-        onProgress({ ...progress, credits: res.wallet.credits });
-        setToast(done(`+${fmt(res.creditedDc)} Dashi Coins`));
+        const res = await startCheckout(apiToken, { kind: "dc_pack", packId: pending.pack.id });
+        window.location.assign(res.url);
+        return;
+      } else if (pending.pay === "brl") {
+        const res = await startCheckout(apiToken, { kind: "pass", offerId: pending.offer.id });
+        window.location.assign(res.url);
+        return;
       } else {
-        if (pending.pay === "dc") {
-          const res = await buyPassWithDcApi(apiToken, pending.offer.id);
-          onDashiCoins(res.wallet.dashiCoins);
-        } else {
-          await stubBuyPass(apiToken, pending.offer.id);
-        }
+        const res = await buyPassWithDcApi(apiToken, pending.offer.id);
+        onDashiCoins(res.wallet.dashiCoins);
         setToast(done(`${pending.offer.name} desbloqueado`));
         setPending(null);
         onOpenSeason?.();
@@ -1224,7 +1247,14 @@ export function Shop({
         </section>
       </main>
 
-      {toast ? <Notice key={toast.id} data={toast} onClose={() => setToastState(null)} /> : null}
+      {toast ? (
+        <Notice
+          key={toast.id}
+          data={toast}
+          ms={toast.kicker.startsWith("Pagamento") ? 12_000 : NOTICE_MS}
+          onClose={() => setToastState(null)}
+        />
+      ) : null}
 
       {viewing ? (() => {
         const cur = items?.find((i) => i.id === viewing.id) ?? viewing;
@@ -1380,13 +1410,21 @@ export function Shop({
                 </>
               )}
             </dl>
-            <p className="shp-confirm__note">Itens cosméticos · sem efeito em combate</p>
+            <p className="shp-confirm__note">
+              {pending.kind === "pack" || (pending.kind === "pass" && pending.pay === "brl")
+                ? "O pagamento abre na InfinitePay, com Pix ou cartão. O item entra na conta quando o pagamento for confirmado."
+                : "Itens cosméticos · sem efeito em combate"}
+            </p>
             <footer className="hg-info__foot">
               <button type="button" className="hg-ghost" data-sfx="select" disabled={busy} onClick={() => setPending(null)}>
                 Cancelar
               </button>
               <button type="button" className="hg-cta" data-sfx="confirm" disabled={busy} onClick={() => void confirm()}>
-                {busy ? "Processando…" : "Confirmar"}
+                {(() => {
+                  const money = pending.kind === "pack" || (pending.kind === "pass" && pending.pay === "brl");
+                  if (busy) return money ? "Abrindo…" : "Processando…";
+                  return money ? "Ir ao pagamento" : "Confirmar";
+                })()}
               </button>
             </footer>
           </div>

@@ -21,7 +21,28 @@ const BY_CODE: Record<string, Omit<FriendlyError, "code">> = {
   already_claimed: { title: "Recompensa já resgatada" },
   not_claimable: { title: "Ainda não dá para resgatar", detail: "Complete o objetivo primeiro." },
   not_owned: { title: "Item não está no seu inventário" },
-  starter_owned: { title: "Você já escolheu sua aeronave inicial" },
+  starter_owned: { title: "Esta oferta já foi usada nesta conta" },
+  account_required: {
+    title: "Conta necessária",
+    detail: "Cadastre um e-mail em Configurações para pagar com Pix ou cartão.",
+  },
+  checkout_unconfigured: {
+    title: "Pagamento indisponível",
+    detail: "A loja ainda não está recebendo pagamentos.",
+  },
+  checkout_failed: {
+    title: "Não foi possível abrir o pagamento",
+    detail: "Tente de novo em instantes.",
+  },
+  checkout_disabled: {
+    title: "Checkout ainda não habilitado",
+    detail: "Ative o checkout integrado na conta InfinitePay.",
+  },
+  checkout_limited: {
+    title: "Muitas tentativas",
+    detail: "Espere alguns minutos e tente de novo.",
+  },
+  invalid_price: { title: "Preço indisponível" },
   premium_required: { title: "Exclusivo do Passe Premium" },
   level_locked: { title: "Nível ainda bloqueado" },
   shop_disabled: { title: "Loja temporariamente fechada" },

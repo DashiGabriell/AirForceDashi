@@ -19,8 +19,9 @@ import {
   fetchOperations,
   fetchSeason,
   loadErrorMessage,
-  stubBuyPass,
+  startCheckout,
   buyPassWithDcApi,
+  ApiError,
   claimSeasonReward,
   type LeaderboardEntry,
   type LeaderboardPeriod,
@@ -519,7 +520,7 @@ function SeasonTab({
                 {offer ? (
                   <>
                     <button type="button" className="car-btn car-btn--gold" data-sfx="confirm" onClick={() => onBuy("brl")}>
-                      Desbloquear · {priceBrl(offer)}
+                      Pagar · {priceBrl(offer)}
                     </button>
                     <button
                       type="button"
@@ -1093,15 +1094,22 @@ export function Career({
         const res = await buyPassWithDcApi(apiToken, offer.id);
         setSeason({ status: "ready", data: res.season });
         onDashiCoins?.(res.wallet.dashiCoins);
-      } else {
-        const res = await stubBuyPass(apiToken, offer.id);
-        setSeason({ status: "ready", data: res.season });
+        setMsg({ text: "Passe Premium ativo", ok: true });
+        return;
       }
-      setMsg({ text: "Passe Premium ativo", ok: true });
+      const res = await startCheckout(apiToken, { kind: "pass", offerId: offer.id });
+      window.location.assign(res.url);
     } catch (e) {
-      const m = e instanceof Error ? e.message : "";
+      const code = e instanceof ApiError ? e.code : e instanceof Error ? e.message : "";
       setMsg({
-        text: m.includes("insufficient_dc") ? "Dashi Coins insuficientes" : m || "Falha na compra",
+        text:
+          code === "insufficient_dc"
+            ? "Dashi Coins insuficientes"
+            : code === "account_required"
+              ? "Cadastre um e-mail em Configurações para pagar com Pix ou cartão."
+              : code === "already_premium"
+                ? "Você já tem o Passe Premium"
+                : "Não foi possível abrir o pagamento",
         ok: false,
       });
     }
