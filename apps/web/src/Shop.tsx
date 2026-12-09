@@ -490,12 +490,16 @@ function DealCard({
   now,
   delay,
   onBuy,
+  thumb,
+  onView,
 }: {
   deal: RotationOfferRow;
   balance: number;
   now: number;
   delay: number;
   onBuy: () => void;
+  thumb?: string | undefined;
+  onView?: (() => void) | undefined;
 }) {
   const short = !deal.owned && balance < deal.price;
   const unit = deal.currency === "cr" ? "créditos" : "Dashi Coins";
@@ -506,13 +510,29 @@ function DealCard({
       }`}
       style={{ animationDelay: `${delay}ms` }}
     >
-      <div className="shp-item__art">
-        <span className="shp-item__glyph">
-          <Ico d={ICO[deal.kind] ?? ICO.emblem!} />
-        </span>
+      <div className={`shp-item__art${thumb ? " has-thumb" : ""}${thumb && deal.kind !== "skin" ? " is-contain" : ""}`}>
+        {thumb ? (
+          <img className="shp-item__thumb" src={skinAssetUrl(thumb)} alt="" loading="lazy" />
+        ) : (
+          <span className="shp-item__glyph">
+            <Ico d={ICO[deal.kind] ?? ICO.emblem!} />
+          </span>
+        )}
         <span className="shp-item__rarity">{RARITY_LABEL[deal.rarity] ?? deal.rarity}</span>
         <span className="shp-deal__off">-{deal.discountPct}%</span>
         {deal.featured ? <span className="shp-deal__flag">Oferta do dia</span> : null}
+        {onView ? (
+          <button
+            type="button"
+            className="shp-item__view"
+            data-sfx="select"
+            onClick={onView}
+            aria-label={`Ver ${deal.name} em 3D`}
+          >
+            <Ico d={VIEW_3D_ICO} />
+            Ver em 3D
+          </button>
+        ) : null}
       </div>
       <div className="shp-item__body">
         <span className="shp-item__kind">{KIND_LABEL[deal.kind] ?? deal.kind}</span>
@@ -844,16 +864,21 @@ export function Shop({
                           Itens com desconto que trocam todo dia. Cosméticos, sem efeito em combate.
                         </p>
                         <div className="shp-grid shp-deals">
-                          {data.offers.map((deal, i) => (
-                            <DealCard
-                              key={deal.offerId}
-                              deal={deal}
-                              balance={deal.currency === "cr" ? progress.credits : dashiCoins}
-                              now={now}
-                              delay={i * 60}
-                              onBuy={() => ask({ kind: "deal", deal })}
-                            />
-                          ))}
+                          {data.offers.map((deal, i) => {
+                            const catItem = (items ?? []).find((it) => it.id === deal.itemId);
+                            return (
+                              <DealCard
+                                key={deal.offerId}
+                                deal={deal}
+                                balance={deal.currency === "cr" ? progress.credits : dashiCoins}
+                                now={now}
+                                delay={i * 60}
+                                onBuy={() => ask({ kind: "deal", deal })}
+                                thumb={catItem?.thumb}
+                                onView={catItem && viewable(catItem) ? () => setViewing(catItem) : undefined}
+                              />
+                            );
+                          })}
                         </div>
                       </>
                     )
