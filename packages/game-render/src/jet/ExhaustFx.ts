@@ -13,7 +13,7 @@ export type NozzleLayout = { twin: boolean; x: number; z: number; y?: number };
 export const EXHAUST_NOZZLES: Record<Aircraft, NozzleLayout> = {
   // Meshy model (2026-12): exits sit low and well ahead of the stabilators.
   [Aircraft.F22_RAPTOR]: { twin: true, x: 0.3, z: 3.45, y: -0.48 },
-  [Aircraft.F15_EAGLE]: { twin: true, x: 0.7, z: 4.2, y: 0 },
+  [Aircraft.F15_EAGLE]: { twin: true, x: 0.38, z: 3.95, y: -0.6 },
   [Aircraft.F16_FALCON]: { twin: false, x: 0, z: 4.05, y: 0 },
   [Aircraft.FA18_SUPER_HORNET]: { twin: true, x: 0.55, z: 4.15, y: 0 },
   [Aircraft.TYPHOON]: { twin: true, x: 0.5, z: 4.1, y: 0 },
@@ -27,7 +27,7 @@ export const EXHAUST_NOZZLES: Record<Aircraft, NozzleLayout> = {
   [Aircraft.MIG29]: { twin: true, x: 0.55, z: 4.15, y: 0 },
   [Aircraft.MIG35]: { twin: true, x: 0.55, z: 4.15, y: 0 },
   [Aircraft.SU57]: { twin: true, x: 0.55, z: 4.2, y: 0 },
-  [Aircraft.YF23]: { twin: true, x: 0.45, z: 4.1, y: 0 },
+  [Aircraft.YF23]: { twin: true, x: 0.83, z: 3.93, y: -0.49 },
   [Aircraft.F4_PHANTOM]: { twin: true, x: 0.5, z: 4.15, y: 0 },
   [Aircraft.SU34]: { twin: true, x: 0.6, z: 4.2, y: 0 },
   [Aircraft.A10]: { twin: true, x: 0.8, z: 2.9, y: 0.05 },

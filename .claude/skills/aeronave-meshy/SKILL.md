@@ -88,6 +88,9 @@ No jogo (painel do navegador, `preview_start` com os nomes `api`, `game-server` 
    ```
    Depois envie o `keyup` e pressione Escape para pausar.
 5. Se o usuário não estiver logado no painel, **peça para ele logar**. Não crie conta nem entre como convidado.
+6. **Aeronave bloqueada na conta** (quase todas): não mexa no progresso. Crie uma página temporária
+   `apps/web/_jettest.html` + `_jettest.ts` que use `attachFlightJet` e `ExhaustFx` com uma câmera própria
+   (de trás e de 3/4, hash `#ab` para o pós-combustor), confira e **apague os dois arquivos**.
 
 ## 6. Commit
 

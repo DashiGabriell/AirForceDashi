@@ -75,7 +75,7 @@ type NozzleLayout = { twin: boolean; x: number; z: number; y?: number; builtIn?:
 
 const NOZZLES: Record<Aircraft, NozzleLayout> = {
   [Aircraft.F22_RAPTOR]: { twin: true, x: 0.3, y: -0.48, z: 3.45, builtIn: true },
-  [Aircraft.F15_EAGLE]: { twin: true, x: 0.7, z: 4.2 },
+  [Aircraft.F15_EAGLE]: { twin: true, x: 0.38, y: -0.6, z: 3.93, builtIn: true },
   [Aircraft.F16_FALCON]: { twin: false, x: 0, z: 4.05 },
   [Aircraft.FA18_SUPER_HORNET]: { twin: true, x: 0.55, z: 4.15 },
   [Aircraft.TYPHOON]: { twin: true, x: 0.5, z: 4.1 },
@@ -90,7 +90,7 @@ const NOZZLES: Record<Aircraft, NozzleLayout> = {
   [Aircraft.MIG29]: { twin: true, x: 0.55, z: 4.15 },
   [Aircraft.MIG35]: { twin: true, x: 0.55, z: 4.15 },
   [Aircraft.SU57]: { twin: true, x: 0.55, z: 4.2 },
-  [Aircraft.YF23]: { twin: true, x: 0.45, z: 4.1 },
+  [Aircraft.YF23]: { twin: true, x: 0.83, y: -0.49, z: 3.91, builtIn: true },
   [Aircraft.F4_PHANTOM]: { twin: true, x: 0.5, z: 4.15 },
   [Aircraft.SU34]: { twin: true, x: 0.6, z: 4.2 },
   // Podded engines end ahead of the twin tail.

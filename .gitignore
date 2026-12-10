@@ -51,3 +51,6 @@ assets/maps/pacific_islands/pacific_islands_16km.blend1
 
 # São Paulo: dados crus baixados pelo pipeline (DEM, Overpass)
 assets/maps/sao-paulo/source/
+
+# Pasta de descarte local (não versionar)
+_to_delete/
