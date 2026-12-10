@@ -125,3 +125,39 @@ describe("admin routes", () => {
     expect(junk.status).toBe(400);
   });
 });
+
+describe("match recording permission", () => {
+  it("only an admin grants it, and the player sees the change", async () => {
+    const { app, mem } = setup();
+    const a = await guest(app, "OPS");
+    const p = await guest(app, "PILOT");
+    mem.admins.add(a.playerId);
+
+    const allowed = async () =>
+      ((await (await app.request("/me/recorder", { headers: p.headers })).json()) as { allowed: boolean }).allowed;
+    const put = (who: typeof a, id: string, body: unknown) =>
+      app.request(`/admin/players/${id}/recorder`, { method: "PUT", headers: who.headers, body: JSON.stringify(body) });
+
+    expect((await app.request("/me/recorder")).status).toBe(401);
+    expect(await allowed()).toBe(false);
+    // O próprio jogador não se libera.
+    expect((await put(p, p.playerId, { allowed: true })).status).toBe(403);
+    expect((await put(a, "p_missing", { allowed: true })).status).toBe(404);
+    expect((await put(a, p.playerId, { allowed: "yes" })).status).toBe(400);
+    expect(await allowed()).toBe(false);
+
+    expect((await put(a, p.playerId, { allowed: true })).status).toBe(200);
+    expect(await allowed()).toBe(true);
+    const list = (await (await app.request("/admin/players", { headers: a.headers })).json()) as {
+      players: { playerId: string; canRecord: boolean }[];
+    };
+    expect(list.players.find((x) => x.playerId === p.playerId)?.canRecord).toBe(true);
+    const detail = (await (await app.request(`/admin/players/${p.playerId}`, { headers: a.headers })).json()) as {
+      account: { canRecord: boolean };
+    };
+    expect(detail.account.canRecord).toBe(true);
+
+    expect((await put(a, p.playerId, { allowed: false })).status).toBe(200);
+    expect(await allowed()).toBe(false);
+  });
+});

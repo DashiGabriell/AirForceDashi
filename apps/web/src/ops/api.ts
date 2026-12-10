@@ -58,6 +58,12 @@ export const opsApi = {
     return call<{ players: AdminPlayerRow[]; total: number }>(`/admin/players${qs ? `?${qs}` : ""}`);
   },
   player: (playerId: string) => call<AdminPlayerDetail>(`/admin/players/${encodeURIComponent(playerId)}`),
+  /** Libera ou bloqueia a gravação de partida deste piloto. */
+  setRecorder: (playerId: string, allowed: boolean) =>
+    call<{ allowed: boolean }>(`/admin/players/${encodeURIComponent(playerId)}/recorder`, {
+      method: "PUT",
+      body: { allowed },
+    }),
   audit: (limit = 100) => call<{ entries: AuditEntry[] }>(`/admin/audit?limit=${limit}`),
   saveMission: (row: Row) => call<SavedResult>("/admin/missions", { method: "PUT", body: row }),
   saveSeason: (row: Row) => call<SavedResult>("/admin/seasons", { method: "PUT", body: row }),

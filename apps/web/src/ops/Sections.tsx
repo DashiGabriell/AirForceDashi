@@ -1138,6 +1138,19 @@ export function Players({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [saving, setSaving] = useState<string | null>(null);
+
+  const toggleRecorder = (p: AdminPlayerRow) => {
+    setSaving(p.playerId);
+    setErr(null);
+    opsApi
+      .setRecorder(p.playerId, !p.canRecord)
+      .then(({ allowed }) =>
+        setList((l) => l?.map((x) => (x.playerId === p.playerId ? { ...x, canRecord: allowed } : x)) ?? l),
+      )
+      .catch((e) => setErr(opsErrorText(e)))
+      .finally(() => setSaving(null));
+  };
 
   useEffect(() => {
     let cancel = false;
@@ -1241,6 +1254,7 @@ export function Players({
                   <th className="num">Nível</th>
                   <th className="num">DC</th>
                   <th>Desde</th>
+                  <th>Gravação</th>
                   <th />
                 </tr>
               </thead>
@@ -1268,6 +1282,19 @@ export function Players({
                     <td className="num">{p.level}</td>
                     <td className="num">{fmt(p.dashiCoins)}</td>
                     <td>{fmtDate(p.createdAt)}</td>
+                    <td onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={p.canRecord}
+                        aria-label={`Gravação de partida para ${p.callsign}`}
+                        className={`ops-chip${p.canRecord ? " is-on" : ""}`}
+                        disabled={saving === p.playerId}
+                        onClick={() => toggleRecorder(p)}
+                      >
+                        {p.canRecord ? "● Liberada" : "Bloqueada"}
+                      </button>
+                    </td>
                     <td className="actions">
                       <button
                         type="button"
@@ -1312,6 +1339,7 @@ const ENTITY_LABEL: Record<string, string> = {
   mail: "Correio",
   shop_offers: "Loja",
   liveops_settings: "Retorno diário",
+  recorder: "Gravação",
 };
 
 export function Audit() {

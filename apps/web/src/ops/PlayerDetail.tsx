@@ -44,6 +44,19 @@ export function PlayerDetail({
   const [data, setData] = useState<AdminPlayerDetail | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [recErr, setRecErr] = useState<string | null>(null);
+
+  const toggleRecorder = () => {
+    if (!data) return;
+    setSaving(true);
+    setRecErr(null);
+    opsApi
+      .setRecorder(playerId, !data.account.canRecord)
+      .then(({ allowed }) => setData((d) => (d ? { ...d, account: { ...d.account, canRecord: allowed } } : d)))
+      .catch((e) => setRecErr(opsErrorText(e)))
+      .finally(() => setSaving(false));
+  };
 
   useEffect(() => {
     let cancel = false;
@@ -174,6 +187,20 @@ export function PlayerDetail({
             <Kv label="Avatar">{account.avatarId}</Kv>
             <Kv label="Criada em">{fmtDateTime(account.createdAt)}</Kv>
             <Kv label="CheckPoint liberado">nível {unlocks.checkpoint}</Kv>
+            <Kv label="Gravação de partida">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={account.canRecord}
+                aria-label="Gravação de partida"
+                className={`ops-chip${account.canRecord ? " is-on" : ""}`}
+                disabled={saving}
+                onClick={toggleRecorder}
+              >
+                {account.canRecord ? "● Liberada" : "Bloqueada"}
+              </button>
+              {recErr ? <p className="ops-note ops-note--warn">{recErr}</p> : null}
+            </Kv>
           </dl>
         </Panel>
 

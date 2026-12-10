@@ -33,6 +33,7 @@ import { FlightBoot } from "./FlightBoot";
 import { FlightHud } from "./FlightHud";
 import { PauseMenu } from "./PauseMenu";
 import { PerfHud } from "./PerfHud";
+import { RecorderPanel, useMatchRecorder } from "./record/RecorderPanel";
 import { MatchHud } from "./net/MatchHud";
 
 interface Props {
@@ -72,6 +73,7 @@ export function FreeFlight({
   netLabel,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rec = useMatchRecorder(canvasRef);
   const sceneRef = useRef<FlightSceneHandle | null>(null);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -269,6 +271,11 @@ export function FreeFlight({
         gameAudio.setMode(isPaused ? "paused" : "flight");
         const hear = hearFromJet(frame.view, frame.jet);
         gameAudio.playEvents(frame.sfx, hear);
+        rec.recorder.note({
+          sfx: frame.sfx,
+          view: frame.view,
+          ...(frame.net ? { feed: frame.net.feed, killcam: !!frame.net.killcam } : {}),
+        });
         gameAudio.setGunFiring(!isPaused && frame.weapon.firing, frame.weapon.sound);
         gameAudio.tick(dt, frame.telemetry, {
           lock: frame.aimHud
@@ -378,6 +385,7 @@ export function FreeFlight({
           versus={!!net}
         />
       ) : null}
+      <RecorderPanel rec={rec} menuOpen={briefOpen || paused} online={!!net} />
       {/* Diagnóstico de rede junto do FPS (F3), fora do HUD do jogador. */}
       <PerfHud snap={perf} extra={net ? netInfo : null} />
       {net && matchHud ? <MatchHud hud={matchHud} onSkipKillcam={() => sceneRef.current?.skipKillcam()} /> : null}

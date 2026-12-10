@@ -38,6 +38,28 @@ export class SupabaseAdminStore implements AdminStore {
     return !!data;
   }
 
+  async canRecord(playerId: string): Promise<boolean> {
+    return (await this.recorderIds([playerId])).has(playerId);
+  }
+
+  async setRecorder(playerId: string, allowed: boolean, grantedBy: string): Promise<void> {
+    const table = this.db.from("afd_recorders");
+    const { error } = allowed
+      ? await table.upsert({ player_id: playerId, granted_by: grantedBy })
+      : await table.delete().eq("player_id", playerId);
+    if (error) throw dbError("admin_recorder", error);
+  }
+
+  /** Sem a tabela (migration não aplicada) ninguém grava. */
+  private async recorderIds(ids: string[]): Promise<Set<string>> {
+    const { data, error } = await this.db.from("afd_recorders").select("player_id").in("player_id", ids);
+    if (error) {
+      if (!isMissingTable(error)) console.error("[afd-api] recorder check failed", error.message);
+      return new Set();
+    }
+    return new Set((data ?? []).map((r) => r.player_id as string));
+  }
+
   async rows(): Promise<AdminRows> {
     const results = await Promise.all(
       ADMIN_TABLES.map((t) => this.db.from(`afd_${t}`).select("*").limit(2000)),
@@ -79,9 +101,10 @@ export class SupabaseAdminStore implements AdminStore {
     const { accounts, total } = await loadAccounts(this.db, query, scan);
     if (!accounts.length) return { players: [], total };
     const ids = accounts.map((a) => a.player_id);
-    const [wallets, progression] = await Promise.all([
+    const [wallets, progression, recorders] = await Promise.all([
       rowsIn(this.db, "afd_player_wallets", "player_id, credits, dashi_coins", ids),
       rowsIn(this.db, "afd_player_progression", "player_id, level", ids),
+      this.recorderIds(ids),
     ]);
     const w = new Map(wallets.map((r) => [r.player_id as string, r]));
     const prog = new Map(progression.map((r) => [r.player_id as string, r]));
@@ -94,6 +117,7 @@ export class SupabaseAdminStore implements AdminStore {
       credits: Number(w.get(a.player_id)?.credits ?? 0),
       dashiCoins: Number(w.get(a.player_id)?.dashi_coins ?? 0),
       level: Number(prog.get(a.player_id)?.level ?? 1),
+      canRecord: recorders.has(a.player_id),
     }));
     return { players: sortPlayers(rows, query.sort).slice(0, PLAYER_LIST_CAP), total };
   }

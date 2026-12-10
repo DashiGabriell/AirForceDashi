@@ -1283,6 +1283,15 @@ class GameAudioBus {
     return current + Math.sign(d) * maxDelta;
   }
 
+  /** Cópia do som do jogo para o gravador (o chat de voz fica de fora). */
+  async openRecordingStream(): Promise<{ stream: MediaStream; close: () => void }> {
+    await this.ensure();
+    const limiter = this.limiter!;
+    const out = this.ctx!.createMediaStreamDestination();
+    limiter.connect(out);
+    return { stream: out.stream, close: () => limiter.disconnect(out) };
+  }
+
   private async ensure(): Promise<void> {
     if (this.ctx) {
       if (this.loadPromise) await this.loadPromise;

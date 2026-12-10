@@ -676,6 +676,28 @@ export function createApiApp(
   });
 
   // ── Painel de operações (admin) ──
+  const admin = createAdminService(eco, {
+    db,
+    store: options?.admin,
+    // Quem salvou já vê a mudança; as outras instâncias releem em até LIVEOPS_TTL_MS.
+    refresh: async () => {
+      // Uma leitura já em andamento pode ter começado antes da gravação.
+      if (liveOpsLoading) await liveOpsLoading;
+      liveOpsLoadedAt = -Infinity;
+      await refreshLiveOps();
+    },
+  });
+
+  // Gravação de partida: o jogo só mostra o gravador a quem o admin liberou.
+  app.get("/me/recorder", async (c) => {
+    try {
+      const playerId = await resolvePlayer(c.req.header("Authorization"));
+      return c.json({ allowed: await admin.canRecord(playerId) });
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
   registerAdminRoutes(app, {
     eco,
     resolvePlayer,
@@ -686,17 +708,7 @@ export function createApiApp(
       const id = await persist.hydrateByPlayerId(eco.store, playerId);
       return !!id;
     },
-    admin: createAdminService(eco, {
-      db,
-      store: options?.admin,
-      // Quem salvou já vê a mudança; as outras instâncias releem em até LIVEOPS_TTL_MS.
-      refresh: async () => {
-        // Uma leitura já em andamento pode ter começado antes da gravação.
-        if (liveOpsLoading) await liveOpsLoading;
-        liveOpsLoadedAt = -Infinity;
-        await refreshLiveOps();
-      },
-    }),
+    admin,
   });
 
   // Skins de textura publicadas no painel: o jogo baixa ao abrir.

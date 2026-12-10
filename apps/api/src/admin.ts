@@ -147,6 +147,15 @@ export function registerAdminRoutes(
     }),
   );
 
+  app.put(
+    "/admin/players/:playerId/recorder",
+    handle(async (c) => {
+      const a = await actor(c);
+      const b = await body(c);
+      return admin.setRecorder(a, String(c.req.param("playerId") ?? "").trim(), b.allowed);
+    }),
+  );
+
   app.get(
     "/admin/audit",
     handle(async (c) => {

@@ -637,6 +637,13 @@ export async function setDecalApi(
 }
 
 /** Snapshot da conta logada (carteira, progressão…), direto do servidor. */
+/** Gravação de partida liberada pelo admin (página Jogadores do Ops)? */
+export async function fetchRecorderAllowed(token: string): Promise<boolean> {
+  const res = await fetch(`${API_BASE}/me/recorder`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) return false;
+  return ((await res.json()) as { allowed?: boolean }).allowed === true;
+}
+
 export async function fetchMe(token: string): Promise<ApiSnapshot> {
   return req("/me", {}, token);
 }

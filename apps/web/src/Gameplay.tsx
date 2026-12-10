@@ -52,6 +52,7 @@ import { FlightBoot } from "./FlightBoot";
 import { FlightHud } from "./FlightHud";
 import { PauseMenu } from "./PauseMenu";
 import { PerfHud } from "./PerfHud";
+import { RecorderPanel, useMatchRecorder } from "./record/RecorderPanel";
 import { ResultOverlay } from "./ResultOverlay";
 import { TouchControls } from "./TouchControls";
 
@@ -86,6 +87,7 @@ export function Gameplay({
   onNextLevel,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rec = useMatchRecorder(canvasRef);
   const sceneRef = useRef<FlightSceneHandle | null>(null);
   const inputRef = useRef<KeyboardFlightInput | null>(null);
   const [touchInput, setTouchInput] = useState<KeyboardFlightInput | null>(null);
@@ -388,6 +390,8 @@ export function Gameplay({
       );
       const hear = hearFromJet(frame.view, frame.jet);
       gameAudio.playEvents(frame.sfx, hear);
+      const score = frame.antidrone?.kills ?? frame.attack?.destroyed ?? frame.targetPractice?.kills;
+      rec.recorder.note({ sfx: frame.sfx, view: frame.view, ...(score != null ? { score } : {}) });
       gameAudio.setGunFiring(
         !isPaused && !endedRef.current && frame.weapon.firing,
         frame.weapon.sound,
@@ -561,6 +565,7 @@ export function Gameplay({
         />
       ) : null}
       <PerfHud snap={perf} />
+      <RecorderPanel rec={rec} menuOpen={briefOpen || (paused && !reward)} />
       <FlightHud
         telemetry={telemetry}
         view={view}

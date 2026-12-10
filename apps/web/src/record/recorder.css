@@ -1,0 +1,165 @@
+/* Gravador de partida (só para pilotos liberados no Ops). Acima do briefing (z 60). */
+.rec-panel {
+  position: fixed;
+  left: 20px;
+  bottom: 20px;
+  z-index: 70;
+  width: 280px;
+  padding: 14px 16px 16px;
+  background: linear-gradient(160deg, rgba(26, 26, 30, 0.97), rgba(14, 14, 16, 0.97));
+  border-left: 3px solid var(--c-red);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
+  color: var(--c-white);
+  font-family: var(--font-ui);
+}
+
+.rec-panel__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.rec-panel__head h2 {
+  flex: 1;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+}
+
+.rec-panel__time {
+  margin-right: 8px;
+  color: var(--c-grey);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.1em;
+}
+
+.rec-panel__modes {
+  display: grid;
+  gap: 6px;
+}
+
+.rec-mode {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  text-align: left;
+  color: var(--c-white);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.rec-mode b {
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.rec-mode small {
+  color: var(--c-grey);
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.rec-mode:hover:not(:disabled) {
+  border-color: rgba(242, 46, 41, 0.6);
+}
+
+.rec-mode.is-on {
+  border-color: var(--c-red-hot);
+  background: rgba(209, 30, 36, 0.16);
+}
+
+.rec-mode:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.rec-panel__go {
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px 0 6px;
+  color: var(--c-white);
+  font-family: var(--font-display);
+  font-size: 20px;
+  letter-spacing: 0.12em;
+  background: var(--c-red);
+  border: 0;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+
+.rec-panel__go:hover:not(:disabled) {
+  background: var(--c-red-hot);
+}
+
+.rec-panel__go.is-stop {
+  color: var(--c-black);
+  background: var(--c-white);
+}
+
+.rec-panel__note {
+  margin: 8px 0 0;
+  color: var(--c-grey);
+  font-size: 11px;
+}
+
+.rec-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--c-grey-dim);
+}
+
+.rec-dot.is-on {
+  background: var(--c-red-hot);
+  box-shadow: 0 0 10px var(--c-red-hot);
+  animation: rec-blink 1.2s ease-in-out infinite;
+}
+
+@keyframes rec-blink {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.rec-badge,
+.rec-toast {
+  position: fixed;
+  left: 50%;
+  z-index: 70;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 18px;
+  color: var(--c-white);
+  background: rgba(14, 14, 16, 0.82);
+  pointer-events: none;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+
+.rec-badge {
+  bottom: 8px;
+  font-family: var(--font-display);
+  font-size: 17px;
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+}
+
+.rec-toast {
+  top: 14px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rec-dot.is-on {
+    animation: none;
+  }
+}

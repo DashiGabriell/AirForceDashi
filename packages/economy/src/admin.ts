@@ -166,6 +166,8 @@ export interface AdminPlayerRow {
   credits: number;
   dashiCoins: number;
   level: number;
+  /** Liberado para gravar a partida. */
+  canRecord: boolean;
 }
 
 /** Quantas movimentações de carteira a ficha do piloto devolve (mais recentes). */
@@ -184,6 +186,7 @@ export interface AdminPlayerDetail {
     registered: boolean;
     email: string | null;
     isAdmin: boolean;
+    canRecord: boolean;
   };
   wallet: ReturnType<EconomyService["getSnapshot"]>["wallet"];
   progression: ReturnType<EconomyService["getSnapshot"]>["progression"];
@@ -205,7 +208,7 @@ export interface AdminPlayerDetail {
 export function buildAdminPlayerDetail(
   eco: EconomyService,
   playerId: string,
-  opts: { isAdmin?: boolean; txLimit?: number } = {},
+  opts: { isAdmin?: boolean; canRecord?: boolean; txLimit?: number } = {},
 ): AdminPlayerDetail {
   const account = eco.store.accounts.get(playerId);
   if (!account) throw new EconomyError("not_found", 404);
@@ -225,6 +228,7 @@ export function buildAdminPlayerDetail(
       registered: !!account.email,
       email: account.email ?? null,
       isAdmin: opts.isAdmin === true,
+      canRecord: opts.canRecord === true,
     },
     wallet: snap.wallet,
     progression: snap.progression,
@@ -324,6 +328,9 @@ export interface AdminOverview {
 /** Onde o painel lê e grava (Supabase em produção, memória em dev/testes). */
 export interface AdminStore {
   isAdmin(playerId: string): Promise<boolean>;
+  /** Gravação de partida liberada para este piloto? */
+  canRecord(playerId: string): Promise<boolean>;
+  setRecorder(playerId: string, allowed: boolean, grantedBy: string): Promise<void>;
   rows(): Promise<AdminRows>;
   /** Upsert pela chave primária da tabela. */
   upsert(table: AdminTable, rows: Row[]): Promise<void>;
@@ -973,6 +980,7 @@ export function overviewFromStore(store: EconomyStore, days: number, now: Date):
 export class MemoryAdminStore implements AdminStore {
   readonly tables: AdminRows;
   readonly admins: Set<string>;
+  readonly recorders = new Set<string>();
   private readonly log: AuditEntry[] = [];
 
   constructor(
@@ -986,6 +994,15 @@ export class MemoryAdminStore implements AdminStore {
 
   async isAdmin(playerId: string) {
     return this.admins.has(playerId) && this.store.accounts.has(playerId);
+  }
+
+  async canRecord(playerId: string) {
+    return this.recorders.has(playerId);
+  }
+
+  async setRecorder(playerId: string, allowed: boolean) {
+    if (allowed) this.recorders.add(playerId);
+    else this.recorders.delete(playerId);
   }
 
   async rows() {
@@ -1034,6 +1051,7 @@ export class MemoryAdminStore implements AdminStore {
           credits: w?.credits ?? 0,
           dashiCoins: w?.dashiCoins ?? 0,
           level: this.store.progression.get(a.playerId)?.level ?? 1,
+          canRecord: this.recorders.has(a.playerId),
         };
       });
     return { players: sortPlayers(rows, query.sort).slice(0, PLAYER_LIST_CAP), total: rows.length };
@@ -1434,7 +1452,25 @@ export class AdminService {
     const id = String(playerId ?? "").trim();
     if (!id) throw new EconomyError("not_found", 404);
     if (!eco.store.accounts.has(id)) throw new EconomyError("not_found", 404);
-    return buildAdminPlayerDetail(eco, id, { isAdmin: await this.store.isAdmin(id) });
+    return buildAdminPlayerDetail(eco, id, {
+      isAdmin: await this.store.isAdmin(id),
+      canRecord: await this.store.canRecord(id),
+    });
+  }
+
+  /** O jogo pergunta se mostra o gravador. */
+  async canRecord(playerId: string): Promise<boolean> {
+    return this.store.canRecord(playerId);
+  }
+
+  /** Página Jogadores: libera ou bloqueia a gravação de partida. */
+  async setRecorder(actor: AdminActor, playerId: string, allowed: unknown): Promise<{ allowed: boolean }> {
+    if (typeof allowed !== "boolean") bad("allowed");
+    if (!playerId || !(await this.store.playerExists(playerId))) throw new EconomyError("not_found", 404);
+    await this.store.setRecorder(playerId, allowed, actor.playerId);
+    await this.done(actor, "toggle", "recorder", playerId,
+      `Gravação de partida ${allowed ? "liberada" : "bloqueada"} para ${playerId}`);
+    return { allowed };
   }
 
   async audit(limit = 50): Promise<AuditEntry[]> {
