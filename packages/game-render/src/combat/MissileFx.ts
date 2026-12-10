@@ -129,7 +129,8 @@ export class MissileFx {
       _dir.set(vx, vy, vz);
       if (_dir.lengthSq() > 1e-6) {
         _dir.normalize();
-        _look.copy(mesh.position).add(_dir);
+        // lookAt aponta o +Z do objeto para o alvo; o bico do modelo é −Z.
+        _look.copy(mesh.position).sub(_dir);
         mesh.lookAt(_look);
       }
     }

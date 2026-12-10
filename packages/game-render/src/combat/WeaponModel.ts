@@ -46,10 +46,30 @@ function cloneScene(src: Object3D): Object3D {
   return clone;
 }
 
-/** Nose on −Z, length ~`targetLength` (game units). */
-function normalizeWeapon(root: Object3D, targetLength = 1.45): void {
+/**
+ * Os GLB de `/models/missiles/` vêm com o comprimento em Y. A maioria tem o bico
+ * em +Y; estes têm o bico em −Y. Modelo novo: conferir o lado do bico.
+ */
+const NOSE_DOWN_MODELS = new Set([
+  "gbu-24-paveway.glb",
+  "jdam.glb",
+  "jdam-b.glb",
+  "kh-29.glb",
+  "mbda-brimstone.glb",
+  "mk83-bomb.glb",
+  "pack1-missile-01.glb",
+  "r-27.glb",
+  "ty-90.glb",
+]);
+
+/** Nose on −Z (como os jatos), length ~`targetLength` (game units). */
+function normalizeWeapon(
+  root: Object3D,
+  noseDown: boolean,
+  targetLength = 1.45,
+): void {
   root.position.set(0, 0, 0);
-  root.rotation.set(0, 0, 0);
+  root.rotation.set(noseDown ? Math.PI / 2 : -Math.PI / 2, 0, 0);
   root.scale.set(1, 1, 1);
   root.updateMatrixWorld(true);
   _box.setFromObject(root);
@@ -74,7 +94,8 @@ export async function createWeaponInstance(
   const wrap = new Group();
   wrap.name = "Weapon";
   const model = cloneScene(gltf.scene);
-  normalizeWeapon(model, targetLength);
+  const file = modelUrl.slice(modelUrl.lastIndexOf("/") + 1);
+  normalizeWeapon(model, NOSE_DOWN_MODELS.has(file), targetLength);
   wrap.add(model);
   return wrap;
 }
