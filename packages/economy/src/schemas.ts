@@ -195,10 +195,18 @@ export interface MasteryLevelReward {
   label: string;
 }
 
+export type MedalCategory = "missions" | "combat" | "career" | "fleet" | "routine";
+export type MedalTier = "bronze" | "silver" | "gold";
+
 export interface MedalDef {
   id: string;
   name: string;
   description: string;
+  category: MedalCategory;
+  /** PNG emprestado de outra medalha, enquanto esta não tem arte própria. */
+  art?: string;
+  /** Metal da arte emprestada, para distinguir os degraus de uma série. */
+  tier?: MedalTier;
 }
 
 export interface PlayerMedal {

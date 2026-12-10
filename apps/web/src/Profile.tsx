@@ -109,6 +109,27 @@ function BigStat({
   );
 }
 
+const MEDAL_GROUPS: { id: NonNullable<MedalRow["category"]>; label: string }[] = [
+  { id: "missions", label: "Missões" },
+  { id: "combat", label: "Combate" },
+  { id: "career", label: "Carreira" },
+  { id: "fleet", label: "Frota" },
+  { id: "routine", label: "Rotina" },
+];
+
+/** Arte da medalha; as conquistadas ganham um reflexo recortado no formato do PNG. */
+function MedalArt({ medal, shine }: { medal: MedalRow; shine: boolean }) {
+  const src = medalPublicPath(medal.art ?? medal.id);
+  return (
+    <span className={`pf-art${medal.tier ? ` pf-art--${medal.tier}` : ""}`}>
+      <img src={src} alt="" decoding="async" />
+      {shine ? (
+        <span className="pf-art__shine" aria-hidden style={{ maskImage: `url(${src})`, WebkitMaskImage: `url(${src})` }} />
+      ) : null}
+    </span>
+  );
+}
+
 function fmtDate(iso: string | null): string | null {
   if (!iso) return null;
   const d = new Date(iso);
@@ -312,6 +333,7 @@ export function Profile({
   const [medalsRetry, setMedalsRetry] = useState(0);
   const [mastery, setMastery] = useState<MasteryRow[] | null>(null);
   const [medalSel, setMedalSel] = useState<string | null>(null);
+  const [medalGroup, setMedalGroup] = useState<MedalRow["category"] | "all">("all");
   const [record, setRecord] = useState<Remote<PlayerRecord>>(
     apiOnline && apiToken ? { status: "loading" } : { status: "signedout" },
   );
@@ -478,7 +500,13 @@ export function Profile({
   const showcase = [...unlocked]
     .sort((a, b) => (b.unlockedAt ?? "").localeCompare(a.unlockedAt ?? ""))
     .slice(0, 3);
-  const selMedal = medalRows.find((m) => m.id === medalSel) ?? unlocked[0] ?? medalRows[0] ?? null;
+  const shownMedals =
+    medalGroup === "all" ? medalRows : medalRows.filter((m) => m.category === medalGroup);
+  const selMedal =
+    shownMedals.find((m) => m.id === medalSel) ??
+    shownMedals.find((m) => m.unlocked) ??
+    shownMedals[0] ??
+    null;
 
   const skinName =
     progress.skinId === "factory" ? "Default" : progress.skinId === "ghost" ? "Lake Dusk" : progress.skinId === "night" ? "Night Ops" : progress.skinId;
@@ -779,11 +807,12 @@ export function Profile({
                           data-sfx="select"
                           title={m.description}
                           onClick={() => {
+                            setMedalGroup("all");
                             setMedalSel(m.id);
                             setTab("medals");
                           }}
                         >
-                          <img src={medalPublicPath(m.id)} alt="" decoding="async" />
+                          <MedalArt medal={m} shine={false} />
                           <strong>{m.name}</strong>
                         </button>
                       );
@@ -868,11 +897,34 @@ export function Profile({
                 ) : medalRows.length === 0 ? (
                   <p className="car-empty car-card">Nenhuma medalha cadastrada ainda.</p>
                 ) : (
+                <>
+                {medalRows.some((m) => m.category) ? (
+                  <div className="hg-filter pf-filter" role="group" aria-label="Categoria">
+                    {[{ id: "all" as const, label: "Todas" }, ...MEDAL_GROUPS].map((g) => {
+                      const rows = g.id === "all" ? medalRows : medalRows.filter((m) => m.category === g.id);
+                      return (
+                        <button
+                          key={g.id}
+                          type="button"
+                          className={`hg-filter__btn${medalGroup === g.id ? " is-on" : ""}`}
+                          aria-pressed={medalGroup === g.id}
+                          data-sfx="select"
+                          onClick={() => setMedalGroup(g.id)}
+                        >
+                          {g.label}
+                          <small>
+                            {rows.filter((m) => m.unlocked).length}/{rows.length}
+                          </small>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
                 <div className="pf-medals">
                   {selMedal ? (
                     <aside className={`pf-mdetail car-card${selMedal.unlocked ? "" : " is-locked"}`} key={selMedal.id}>
                       <div className="pf-mdetail__art">
-                        <img src={medalPublicPath(selMedal.id)} alt="" decoding="async" />
+                        <MedalArt medal={selMedal} shine={selMedal.unlocked} />
                       </div>
                       <p className="pf-mdetail__state">
                         {selMedal.unlocked ? (
@@ -889,17 +941,17 @@ export function Profile({
                   ) : null}
 
                   <div className="pf-mgrid">
-                    {medalRows.map((m, i) => (
+                    {shownMedals.map((m, i) => (
                       <button
                         key={m.id}
                         type="button"
                         className={`pf-medal${m.unlocked ? "" : " is-locked"}${selMedal?.id === m.id ? " is-on" : ""}`}
-                        style={{ animationDelay: `${i * 45}ms` }}
+                        style={{ animationDelay: `${Math.min(i, 12) * 45}ms` }}
                         data-sfx="select"
                         onClick={() => setMedalSel(m.id)}
                       >
                         <span className="pf-medal__art">
-                          <img src={medalPublicPath(m.id)} alt="" decoding="async" />
+                          <MedalArt medal={m} shine={m.unlocked} />
                           {!m.unlocked ? (
                             <span className="pf-medal__lock">
                               <LockIco />
@@ -907,10 +959,14 @@ export function Profile({
                           ) : null}
                         </span>
                         <span className="pf-medal__name">{m.name}</span>
+                        <span className="pf-medal__meta">
+                          {m.unlocked ? (fmtDate(m.unlockedAt) ?? "Conquistada") : "Bloqueada"}
+                        </span>
                       </button>
                     ))}
                   </div>
                 </div>
+                </>
                 )}
               </div>
             ) : null}

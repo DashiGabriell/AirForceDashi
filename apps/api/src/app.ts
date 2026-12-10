@@ -119,6 +119,8 @@ export function createApiApp(
     }
     if (!playerId) throw new EconomyError("unauthorized", 401);
     await settleCredits(playerId);
+    // Medalhas que a conta já merece (inclusive as criadas depois que ela jogou).
+    if (eco.syncMedals(playerId).length > 0) await afterWrite(playerId);
     return playerId;
   }
 

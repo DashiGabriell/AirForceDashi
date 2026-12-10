@@ -174,6 +174,10 @@ export interface MedalRow {
   description: string;
   unlocked: boolean;
   unlockedAt: string | null;
+  /** Ausentes em APIs anteriores às 50 medalhas. */
+  category?: "missions" | "combat" | "career" | "fleet" | "routine";
+  art?: string;
+  tier?: "bronze" | "silver" | "gold";
 }
 
 export interface LeaderboardEntry {

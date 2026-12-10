@@ -74,7 +74,6 @@ import {
 } from "./liveops";
 import {
   MASTERY_XP_CAP,
-  MEDAL_CATALOG,
   masteryLevelFromXp,
   masteryRewardsFor,
   nextResetIso,
@@ -107,6 +106,7 @@ import {
   type PublishedCosmeticDef,
 } from "./cosmetics";
 import { EconomyStore, type DecalLoadout } from "./store";
+import { MEDAL_CATALOG, medalsFromDailyDays, medalsFromMatch, medalsFromState } from "./medals";
 import { CREDITS_TO_XP_RATE, PIONEER_ITEM_ID, PIONEER_MEDAL_ID, rankFromLevel, xpProgress } from "./xp";
 
 export interface GrantMatchInput {
@@ -783,12 +783,6 @@ export class EconomyService {
       won: input.won,
     });
     const challenge = this.progressChallenge(playerId, input);
-    const medalsUnlocked = this.evaluateMedals(playerId, {
-      mode: input.mode,
-      won: input.won,
-      kills: input.kills ?? 0,
-    });
-
     // Vitória verificada (tempo plausível, nível liberado) abre o próximo nível.
     if (cp && cpLevel != null && input.won && !cp.rejected) {
       this.unlockCheckpointAfter(playerId, cpLevel);
@@ -827,6 +821,27 @@ export class EconomyService {
     }
 
     this.noteSortie(playerId, input, xp + (firstWin?.xp ?? 0));
+
+    // Depois da carreira gravada. Medalha de fase só com a vitória conferida:
+    // CheckPoint exige o nível liberado (circuito fixo não tem fase) e
+    // Anti-Drone, uma corrida plausível.
+    const medalLevel = cp
+      ? cp.rejected
+        ? null
+        : cpLevel
+      : ad?.rejected
+        ? null
+        : (input.level ?? null);
+    const medalsUnlocked = [
+      ...medalsFromMatch({
+        mode: input.mode,
+        won: input.won,
+        kills: input.kills ?? 0,
+        deaths: input.deaths,
+        level: medalLevel,
+      }).filter((id) => this.unlockMedal(playerId, id)),
+      ...this.syncMedals(playerId),
+    ];
 
     return {
       idempotent: false as const,
@@ -1012,11 +1027,21 @@ export class EconomyService {
     // Diária fechada (o bônus, quando o painel ainda usa o quadro de três).
     const dailyHasBonus = ops.some((o) => o.kind === "daily" && o.isBonus);
     if (op.kind === "daily" && (op.isBonus || !dailyHasBonus)) {
-      this.unlockMedal(playerId, "daily_complete");
+      // As linhas de missão nunca são apagadas: dão os dias já fechados.
+      const days = new Set(
+        rows
+          .filter((r) => r.claimed && /^\d{4}-\d{2}-\d{2}$/.test(r.periodKey))
+          .filter((r) => !dailyHasBonus || r.defId === op.id)
+          .map((r) => r.periodKey),
+      ).size;
+      for (const id of medalsFromDailyDays(days)) this.unlockMedal(playerId, id);
     }
     // Fechar as semanais dá o selo da semana (cosmético de inventário).
     const seal = op.isBonus && op.kind === "weekly" ? weeklySealId(op.periodKey) : null;
-    if (seal) this.addInventoryItem(playerId, seal);
+    if (seal) {
+      this.addInventoryItem(playerId, seal);
+      this.unlockMedal(playerId, "weekly_done");
+    }
     return {
       ok: true as const,
       credited: 0,
@@ -2754,19 +2779,29 @@ export class EconomyService {
     return true;
   }
 
-  private evaluateMedals(
-    playerId: string,
-    ev: { mode: MatchMode; won: boolean; kills: number },
-  ): string[] {
-    const unlocked: string[] = [];
-    const tryUnlock = (id: string) => {
-      if (this.unlockMedal(playerId, id)) unlocked.push(id);
-    };
-    tryUnlock("first_flight");
-    if (ev.won && ev.mode === "checkpoint") tryUnlock("checkpoint_clear");
-    if (ev.won && ev.mode === "antidrone") tryUnlock("antidrone_ace");
-    if (ev.kills >= 10) tryUnlock("ten_kills");
-    return unlocked;
+  /**
+   * Entrega o que a conta já fez por merecer (carreira, frota, maestria,
+   * patente). Repetir não duplica. Devolve só as liberadas agora.
+   */
+  syncMedals(playerId: string): string[] {
+    if (!this.store.accounts.has(playerId)) return [];
+    const record = this.store.records.get(playerId) ?? emptyRecord();
+    const mastery = this.store.mastery.get(playerId) ?? [];
+    const flown = new Set<string>([
+      ...mastery.filter((r) => r.xp > 0).map((r) => r.aircraftId),
+      ...record.history.flatMap((h) => (h.aircraftId ? [h.aircraftId] : [])),
+    ]);
+    return medalsFromState({
+      career: record.career,
+      aircraftOwned: this.store.aircraft.get(playerId)?.length ?? 0,
+      fleetSize: AIRCRAFT_CATALOG.length,
+      aircraftFlown: flown.size,
+      masteryLevels: mastery.map((r) => r.level),
+      careerLevel: xpProgress(this.store.progression.get(playerId)?.xp ?? 0).level,
+      // Só lê: checkpointUnlocked() guardaria um valor antes da hora.
+      checkpointCleared: (this.store.cpUnlocked.get(playerId) ?? 1) - 1,
+      weeklySeals: (this.store.inventory.get(playerId) ?? []).filter((i) => i.itemId.startsWith("seal_")).length,
+    }).filter((id) => this.unlockMedal(playerId, id));
   }
 
   private unlockMedal(playerId: string, medalId: string): boolean {

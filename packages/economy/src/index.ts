@@ -4,6 +4,7 @@ export * from "./flags";
 export * from "./credentials";
 export * from "./xp";
 export * from "./retention";
+export * from "./medals";
 export * from "./monetization";
 export * from "./liveops";
 export * from "./mail";

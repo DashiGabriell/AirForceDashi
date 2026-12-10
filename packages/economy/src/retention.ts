@@ -1,6 +1,5 @@
 import type {
   AircraftId,
-  MedalDef,
   MasteryLevelReward,
   OperationDef,
 } from "./schemas";
@@ -142,49 +141,6 @@ export function masteryRewardsFor(aircraftId: AircraftId): MasteryLevelReward[] 
     },
   ];
 }
-
-export const MEDAL_CATALOG: MedalDef[] = [
-  {
-    id: "first_flight",
-    name: "Primeiro Voo",
-    description: "Complete sua primeira partida recompensada",
-  },
-  {
-    id: "checkpoint_clear",
-    name: "Anel Limpo",
-    description: "Vença um nível de CheckPoint",
-  },
-  {
-    id: "antidrone_ace",
-    name: "Caça-Drone",
-    description: "Vença uma partida Anti-Drone",
-  },
-  {
-    id: "ten_kills",
-    name: "Dez Alvos",
-    description: "Acumule 10 kills em uma partida",
-  },
-  {
-    id: "second_jet",
-    name: "Frota Dupla",
-    description: "Desbloqueie a segunda aeronave",
-  },
-  {
-    id: "daily_complete",
-    name: "Operador Diário",
-    description: "Claim o bônus daily",
-  },
-  {
-    id: "mastery_5",
-    name: "Especialista",
-    description: "Alcance Mastery nível 5 em qualquer aeronave",
-  },
-  {
-    id: "pioneer",
-    name: "Pioneiro",
-    description: "Voou antes da nova economia: seus créditos viraram XP",
-  },
-];
 
 export function utcDayKey(d = new Date()): string {
   return d.toISOString().slice(0, 10);
