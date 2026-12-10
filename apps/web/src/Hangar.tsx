@@ -82,6 +82,7 @@ import {
   swapLocalStarter,
 } from "./aircraftChallenges";
 import { RemoteGate } from "./Career";
+import { CountryFlag } from "./CountryFlag";
 import { FleetCardThumb } from "./FleetCardThumb";
 import type { HubId } from "./HubNav";
 import { MenuTop } from "./MenuTop";
@@ -1519,9 +1520,7 @@ export function Hangar({
             <>
               <div className="hg-info__hero">
                 <FleetCardThumb aircraft={infoAircraft} label={infoEntry.label} active />
-                <span className="hg-info__flag" aria-hidden>
-                  {infoProfile.origin.flag}
-                </span>
+                <CountryFlag className="hg-info__flag" code={infoProfile.origin.code} />
                 <button
                   type="button"
                   className="hg-x"

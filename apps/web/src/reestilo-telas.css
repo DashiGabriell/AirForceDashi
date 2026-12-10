@@ -5978,7 +5978,7 @@ body.tela.tela--config {
 }
 .hg-info__hero .hangar__thumb { position: absolute; inset: 0; height: 100%; margin: 0; background: none; }
 .hg-info__hero .hg-x { position: absolute; top: 14px; right: 14px; z-index: 2; }
-.hg-info__flag { position: absolute; left: 22px; bottom: 14px; z-index: 2; font-size: 2rem; line-height: 1; filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.6)); }
+.hg-info__flag { position: absolute; left: 22px; bottom: 16px; z-index: 2; display: block; width: 54px; height: 36px; outline: 1px solid rgba(255, 255, 255, 0.22); filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.6)); }
 .hg-info__body { display: grid; grid-template-columns: minmax(0, 1fr) 236px; gap: 20px; align-items: center; padding: 20px 24px 8px; }
 @media (max-width: 680px) { .hg-info__body { grid-template-columns: 1fr; } }
 .hg-info__meta { display: flex; flex-wrap: wrap; gap: 0; margin: 8px 0 12px; font: 600 10px/1 var(--font-mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--c-grey); }
