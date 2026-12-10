@@ -7,6 +7,7 @@ tools/_sfx_tmp/
 
 # Docs & design prototypes (not needed to build)
 docs/
+marketing/
 reestilo/
 *.md
 !README.md

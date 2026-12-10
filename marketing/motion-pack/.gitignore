@@ -1,0 +1,7 @@
+node_modules/
+out/
+# Gravações brutas da partida (grandes)
+public/clips/*
+!public/clips/LEIA-ME.txt
+# Cópia dos modelos do jogo (npm run assets); só servem para gerar public/jets
+public/models/
