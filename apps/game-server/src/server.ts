@@ -400,7 +400,8 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
 
     const peer = c.peer;
     // Shutting down: the matches under way finish, nothing new starts.
-    if (draining && (msg.t === "create" || msg.t === "join" || (msg.t === "ready" && msg.ready))) {
+    const opens = msg.t === "create" || msg.t === "join" || msg.t === "quick";
+    if (draining && (opens || (msg.t === "ready" && msg.ready))) {
       fail(c, "draining");
       return;
     }
@@ -409,8 +410,15 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
         return;
       case "create": {
         leaveRoom(c);
-        c.room = lobby.create(peer, msg.teamSize);
-        log("room_create", { code: c.room.code, player: peer.id });
+        c.room = lobby.create(peer, msg.teamSize, msg.public ? "public" : "private");
+        log("room_create", { code: c.room.code, player: peer.id, kind: c.room.kind });
+        return;
+      }
+      case "quick": {
+        leaveRoom(c);
+        const { room, created } = lobby.quick(peer);
+        c.room = room;
+        log(created ? "room_create" : "room_join", { code: room.code, player: peer.id, kind: room.kind, quick: true });
         return;
       }
       case "join": {
@@ -472,6 +480,7 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
       return;
     }
     if (msg.t === "ready") room.setReady(peer.id, msg.ready);
+    else if (msg.t === "away") room.setAway(peer.id, msg.away);
     else if (msg.t === "team") room.setTeam(peer.id, msg.team);
     else if (msg.t === "input") {
       const dropped = room.pushInputs(peer.id, msg.frames);

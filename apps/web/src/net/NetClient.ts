@@ -287,8 +287,17 @@ export class NetClient implements FlightNetLink {
     };
   }
 
-  create(teamSize: TeamSize): void {
-    this.send({ t: "create", teamSize });
+  /** `isPublic`: quick match may send strangers to the room. */
+  create(teamSize: TeamSize, isPublic = false): void {
+    this.send({ t: "create", teamSize, ...(isPublic ? { public: true } : {}) });
+  }
+  /** Any open room in lobby, or a new one that starts by itself. */
+  quick(): void {
+    this.send({ t: "quick" });
+  }
+  /** Quick room: off at the hangar, which holds the automatic start for a while. */
+  setAway(away: boolean): void {
+    this.send({ t: "away", away });
   }
   join(code: string): void {
     this.send({ t: "join", code });

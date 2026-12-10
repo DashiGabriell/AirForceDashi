@@ -208,3 +208,16 @@ Matchmaking por habilidade, ranking competitivo, salas públicas listadas, chat,
 | Qual versão está no ar | `curl -s https://srv1975703.hstgr.cloud/afd/health` → `version` |
 | Lado a lado na VPS | `SPAWN_MODE=formation` no `/opt/afd-game/.env` e recriar |
 | Voltar o Caddy | `cat /opt/n8n-stack/Caddyfile.bak-afd > /opt/n8n-stack/Caddyfile` e `caddy reload` |
+
+---
+
+## Partida rápida (dez/2026)
+
+Entrar sem código. Compatível com o `PROTOCOL_VERSION` 5 (mensagens e campos novos são opcionais).
+
+- [x] `quick`: entra na sala aberta no lobby com mais pessoas; se não houver, cria uma sala rápida 2v2
+- [x] "Criar sala" segue privada; com "Aberta ao público" a partida rápida também envia gente para ela (o dono continua mandando)
+- [x] Sala rápida começa sozinha: 10 s com pessoas nas duas equipes, sem bots; senão, em 30 s completa com bots. "Começar já" (todos) pula a espera
+- [x] Sozinho depois de uma partida, a próxima contra bots pede um clique (aba parada não gera XP)
+- [x] Ida ao hangar segura o relógio por até 60 s (`away`)
+- [ ] Publicar na VPS (antes da web) e testar com dois navegadores

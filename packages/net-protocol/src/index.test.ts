@@ -317,3 +317,21 @@ describe("net-protocol", () => {
     expect(decodeClient(JSON.stringify({ ...rtc, data: "x".repeat(MAX_RTC_DATA + 1) }))).toBeNull();
   });
 });
+
+describe("quick match messages", () => {
+  it("decodes quick, away and the public flag of create", () => {
+    expect(decodeClient(JSON.stringify({ t: "quick" }))).toEqual({ t: "quick" });
+    expect(decodeClient(JSON.stringify({ t: "away", away: true }))).toEqual({ t: "away", away: true });
+    expect(decodeClient(JSON.stringify({ t: "away", away: 1 }))).toBeNull();
+    expect(decodeClient(JSON.stringify({ t: "create", teamSize: 2, public: true }))).toEqual({
+      t: "create",
+      teamSize: 2,
+      public: true,
+    });
+    // Anything but `true` keeps the room private.
+    expect(decodeClient(JSON.stringify({ t: "create", teamSize: 4, public: "yes" }))).toEqual({
+      t: "create",
+      teamSize: 4,
+    });
+  });
+});

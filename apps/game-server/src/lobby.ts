@@ -1,5 +1,8 @@
 import { makeRoomCode, type TeamSize } from "@afd/net-protocol";
-import { Room, type Peer, type RoomOptions } from "./room";
+import { Room, type Peer, type RoomKind, type RoomOptions } from "./room";
+
+/** Size of the rooms quick match opens: small, so they fill and start sooner. */
+export const QUICK_TEAM_SIZE: TeamSize = 2;
 
 /** All live rooms, by code. */
 export class Lobby {
@@ -7,12 +10,26 @@ export class Lobby {
 
   constructor(private readonly opts: RoomOptions) {}
 
-  create(host: Peer, teamSize: TeamSize): Room {
+  create(host: Peer, teamSize: TeamSize, kind: RoomKind = "private"): Room {
     let code = makeRoomCode();
     while (this.rooms.has(code)) code = makeRoomCode();
-    const room = new Room(code, teamSize, host, this.opts);
+    const room = new Room(code, teamSize, host, this.opts, kind);
     this.rooms.set(code, room);
     return room;
+  }
+
+  /**
+   * Quick match: joins the open room with the most people (ties go to the ones
+   * that start by themselves), or opens a new one.
+   */
+  quick(peer: Peer): { room: Room; created: boolean } {
+    const open = [...this.rooms.values()]
+      .filter((r) => r.joinableByQuick)
+      .sort((a, b) => b.humans - a.humans || Number(b.kind === "quick") - Number(a.kind === "quick"));
+    for (const room of open) {
+      if (!room.join(peer)) return { room, created: false };
+    }
+    return { room: this.create(peer, QUICK_TEAM_SIZE, "quick"), created: true };
   }
 
   get(code: string): Room | undefined {

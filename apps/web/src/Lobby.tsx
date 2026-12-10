@@ -76,6 +76,11 @@ export function Lobby({
   const [joining, setJoining] = useState(false);
   const [joinCode, setJoinCode] = useState("");
   const [botSkill, setBotSkill] = useState<BotSkill>("normal");
+  const [openRoom, setOpenRoom] = useState(false);
+  /** Waiting for the answer to "Partida rápida" (an old server does not know it). */
+  const quickPendingRef = useRef(false);
+  /** Room and phase last shown: a quick room sends its clock every second. */
+  const shownRef = useRef("");
 
   const loadout = currentLoadout(progress);
   // Voice lives as long as the connection (a hangar trip keeps it).
@@ -141,7 +146,11 @@ export function Lobby({
         setJoining(false);
         // The room answered the create/join: the dock buttons are free again.
         setBusy(false);
-        setMsg(null);
+        quickPendingRef.current = false;
+        // Only a new room or phase clears the message (not each tick of the clock).
+        const shown = `${r.code}:${r.phase}`;
+        if (shown !== shownRef.current) setMsg(null);
+        shownRef.current = shown;
         // After match ends, server puts everyone back in lobby
         if (r.phase === "lobby") setFlying(false);
       }),
@@ -187,7 +196,12 @@ export function Lobby({
           draining: "O servidor vai reiniciar em instantes. Tente de novo daqui a pouco.",
           not_host: "Só o dono da sala pode adicionar ou remover bots.",
         };
-        setMsg(errorMessages[code] || `Erro: ${code}${m ? ` (${m})` : ""}`);
+        setMsg(
+          code === "bad_message" && quickPendingRef.current
+            ? "Este servidor ainda não tem partida rápida. Crie uma sala ou entre com um código."
+            : errorMessages[code] || `Erro: ${code}${m ? ` (${m})` : ""}`,
+        );
+        quickPendingRef.current = false;
         setBusy(false);
         setCreating(false);
         setJoining(false);
@@ -213,11 +227,14 @@ export function Lobby({
       setFlying(true);
     }
     setReconnecting(client.reconnecting);
+    // Back from the hangar: the quick room's clock may run again.
+    if (client.room?.quick && client.room.phase === "lobby") client.setAway(false);
     return () => {
       for (const off of offs) off();
       // Leaving for the hangar (or anywhere): never sit "ready" while away.
       const me = client.room?.players.find((p) => p.id === client.selfId);
       if (client.room?.phase === "lobby" && me?.ready) client.setReady(false);
+      if (client.room?.phase === "lobby" && client.room.quick) client.setAway(true);
     };
   }, [client]);
 
@@ -233,7 +250,7 @@ export function Lobby({
       });
       setLobbySession(c);
       setClient(c);
-      setMsg("Conectado! Crie ou entre em uma sala.");
+      setMsg("Conectado! Jogue uma partida rápida, crie ou entre em uma sala.");
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Falha ao conectar");
     } finally {
@@ -247,7 +264,16 @@ export function Lobby({
     setCreating(true);
     setBusy(true);
     setMsg("Criando sala...");
-    client.create(teamSize);
+    client.create(teamSize, openRoom);
+  };
+
+  // Quick match: any open room, or a new one
+  const handleQuick = () => {
+    if (!client || busy) return;
+    quickPendingRef.current = true;
+    setBusy(true);
+    setMsg("Procurando partida...");
+    client.quick();
   };
 
   // Join room
@@ -347,7 +373,16 @@ export function Lobby({
   );
   const readyCount = room?.players.filter((p) => p.ready).length ?? 0;
   const totalSlots = room ? room.teamSize * 2 : 8;
-  const canEditBots = !!room && !!client && room.hostId === client.selfId && room.phase === "lobby";
+  const quick = !!room?.quick;
+  const canEditBots =
+    !!room && !!client && !quick && room.hostId === client.selfId && room.phase === "lobby";
+  const bothSides = teams.every((t) => t.some((p) => !p.bot));
+  const quickStatus =
+    room?.startsIn === undefined
+      ? "Aguardando pilotos"
+      : bothSides
+        ? `Começa em ${room.startsIn}s`
+        : `Procurando pilotos · bots em ${room.startsIn}s`;
 
   return (
     <>
@@ -383,19 +418,29 @@ export function Lobby({
           </section>
         ) : !room ? (
           <section className="lobby-match glitch-el">
-            <p className="lobby-match__mode">CRIAR OU ENTRAR</p>
+            <p className="lobby-match__mode">JOGAR AGORA</p>
             <h2 className="lobby-match__map">Escolha o modo</h2>
+            <button
+              type="button"
+              className="btn btn--primary lobby-quick"
+              onClick={handleQuick}
+              disabled={busy}
+              data-sfx="confirm"
+            >
+              Partida rápida
+            </button>
+            <p className="lobby-quick__hint">Entra numa sala aberta. Sem código.</p>
+            <p className="lobby-quick__or">ou monte a sua sala</p>
             <div
               style={{
                 display: "flex",
                 gap: "1rem",
                 justifyContent: "center",
-                marginTop: "2rem",
               }}
             >
               <button
                 type="button"
-                className="btn btn--primary"
+                className="btn btn--ghost"
                 onClick={() => handleCreate(2)}
                 disabled={busy}
                 data-sfx="confirm"
@@ -404,7 +449,7 @@ export function Lobby({
               </button>
               <button
                 type="button"
-                className="btn btn--primary"
+                className="btn btn--ghost"
                 onClick={() => handleCreate(4)}
                 disabled={busy}
                 data-sfx="confirm"
@@ -412,6 +457,14 @@ export function Lobby({
                 Criar 4v4
               </button>
             </div>
+            <label className="lobby-quick__open">
+              <input
+                type="checkbox"
+                checked={openRoom}
+                onChange={(e) => setOpenRoom(e.target.checked)}
+              />
+              <span>Aberta ao público (outros pilotos entram sem código)</span>
+            </label>
             <div
               style={{
                 display: "flex",
@@ -454,7 +507,9 @@ export function Lobby({
         ) : (
           <>
             <section className="lobby-match glitch-el" aria-label="Partida">
-              <p className="lobby-match__mode">TEAM VS TEAM</p>
+              <p className="lobby-match__mode">
+                {quick ? "PARTIDA RÁPIDA" : room.public ? "TEAM VS TEAM · SALA ABERTA" : "TEAM VS TEAM"}
+              </p>
               <h2 className="lobby-match__map">Arena</h2>
               <p className="lobby-match__rules">
                 {room.teamSize}v{room.teamSize} · código:{" "}
@@ -470,11 +525,15 @@ export function Lobby({
                     ? "Iniciando..."
                     : room.phase === "playing"
                       ? "Em jogo"
-                      : `Aguardando prontos · ${readyCount} / ${totalSlots}`}
+                      : quick
+                        ? quickStatus
+                        : `Aguardando prontos · ${readyCount} / ${totalSlots}`}
                 </span>
               </div>
-              <p className="lobby-match__note">
-                Avião pago não altera combate — só identidade.
+              <p className={`lobby-match__note${quick ? " lobby-quick__note" : ""}`}>
+                {quick
+                  ? "“Começar já” não espera o relógio. Partidas com bots rendem menos XP."
+                  : "Avião pago não altera combate — só identidade."}
               </p>
               {canEditBots ? (
                 <div className="lobby-bots" role="group" aria-label="Dificuldade dos bots">
@@ -492,7 +551,7 @@ export function Lobby({
                     </button>
                   ))}
                   <span className="lobby-bots__hint">
-                    Partidas com bots rendem menos Credits.
+                    Partidas com bots rendem menos XP.
                   </span>
                 </div>
               ) : null}
@@ -549,7 +608,7 @@ export function Lobby({
                             <div className="lobby-slot__info">
                               <span className="lobby-slot__name">
                                 {p.callsign.toUpperCase()}
-                                {p.id === room.hostId ? " ★" : ""}
+                                {!quick && p.id === room.hostId ? " ★" : ""}
                                 {isMe ? (
                                   <span className="lobby-slot__you"> VOCÊ</span>
                                 ) : null}
@@ -753,7 +812,7 @@ export function Lobby({
                 data-sfx="confirm"
                 onClick={handleReady}
               >
-                Pronto
+                {quick ? "Começar já" : "Pronto"}
               </button>
             </>
           )}

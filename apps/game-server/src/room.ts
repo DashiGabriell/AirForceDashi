@@ -168,9 +168,19 @@ interface Slot {
   brain: BotBrain | null;
   /** Radar lock range of a bot's jet, m (what its brain plans launches with). */
   botLockRange: number;
+  /** Quick room: the player is at the hangar. */
+  away: boolean;
 }
 
 export const COUNTDOWN_SECONDS = 5;
+/** Quick room with people on one side only: after this, bots fill it. */
+export const QUICK_FILL_SEC = 30;
+/** Quick room with people on both sides: starts after this. */
+export const QUICK_START_SEC = 10;
+/** Longest players at the hangar can hold a quick room's start (per lobby stay). */
+export const QUICK_AWAY_HOLD_SEC = 60;
+/** Difficulty of the bots that fill a quick room. */
+const QUICK_BOT_SKILL: BotSkill = "normal";
 /** Proximity voice is re-checked this often (ticks; 15 = 0.5 s). */
 export const VOICE_CHECK_TICKS = 15;
 /** Inputs buffered beyond this are dropped (client running ahead / flooding). */
@@ -248,6 +258,12 @@ export const DEFAULT_TIME_LIMIT_SEC = 600;
 export const DEFAULT_END_SCREEN_SEC = 8;
 
 /**
+ * "private": joined by code only. "public": also found by quick match, run by
+ * its host. "quick": made by quick match, starts by itself.
+ */
+export type RoomKind = "private" | "public" | "quick";
+
+/**
  * One match: lobby → countdown → playing → ended → lobby. Authoritative
  * flight and combat at SIM_HZ; `step()` is driven by the server loop, one call
  * per sim tick.
@@ -295,12 +311,19 @@ export class Room {
   private matchBots = 0;
   /** Bots each player shot down this match. */
   private botKills = new Map<PlayerId, number>();
+  /** Quick room: ticks to the automatic start; null = waits for someone to ask. */
+  private autoTicks: number | null = QUICK_FILL_SEC * SIM_HZ;
+  /** Quick room: both teams had a person at the last check. */
+  private autoBothSides = false;
+  /** Quick room: ticks the hangar may still hold the start. */
+  private awayHoldTicks = QUICK_AWAY_HOLD_SEC * SIM_HZ;
 
   constructor(
     readonly code: string,
     readonly teamSize: TeamSize,
     host: Peer,
     private readonly opts: RoomOptions,
+    readonly kind: RoomKind = "private",
   ) {
     this.hostId = host.id;
     this.killLimit = opts.killLimit ?? DEFAULT_KILL_LIMIT;
@@ -337,6 +360,11 @@ export class Room {
     return this.slots.has(id);
   }
 
+  /** Quick match may send someone here: open, in lobby, with a seat for a person. */
+  get joinableByQuick(): boolean {
+    return this.kind !== "private" && this.phase === "lobby" && this.humanCount() < this.teamSize * 2;
+  }
+
   /** Adds a player to the emptier team. Returns an error code on refusal. */
   join(peer: Peer): ErrorCode | null {
     if (this.slots.has(peer.id)) {
@@ -367,7 +395,9 @@ export class Room {
       voiceEpoch: 0,
       brain: null,
       botLockRange: 0,
+      away: false,
     });
+    this.syncQuickTimer();
     this.broadcastRoom();
     this.refreshVoice();
     return null;
@@ -378,9 +408,16 @@ export class Room {
    * error code on refusal.
    */
   addBot(by: PlayerId, team: TeamId, skill: BotSkill): ErrorCode | null {
-    if (by !== this.hostId || !this.slots.has(by)) return "not_host";
+    // Quick rooms have no owner: they bring their own bots.
+    if (this.kind === "quick" || by !== this.hostId || !this.slots.has(by)) return "not_host";
     if (this.phase !== "lobby") return "room_full";
     if (this.teamCount(team) >= this.teamSize) return "room_full";
+    this.seatBot(team, skill);
+    this.lineupChanged();
+    return null;
+  }
+
+  private seatBot(team: TeamId, skill: BotSkill): void {
     const n = ++this.botSeq;
     const used = new Set([...this.slots.values()].map((s) => s.peer.callsign));
     // Always "BOT-…": every screen that shows a callsign shows it is a bot.
@@ -413,14 +450,13 @@ export class Room {
       voiceEpoch: 0,
       brain: null,
       botLockRange: sensorFor(aircraft).lockRange,
+      away: false,
     });
-    this.lineupChanged();
-    return null;
   }
 
   /** Host only, lobby only: takes a bot out. */
   removeBot(by: PlayerId, botId: PlayerId): ErrorCode | null {
-    if (by !== this.hostId || !this.slots.has(by)) return "not_host";
+    if (this.kind === "quick" || by !== this.hostId || !this.slots.has(by)) return "not_host";
     const s = this.slots.get(botId);
     if (!s?.peer.bot) return "bad_message";
     if (this.phase !== "lobby") return "room_full";
@@ -494,7 +530,9 @@ export class Room {
     if (this.phase === "countdown" && !this.canStart()) {
       this.phase = "lobby";
       this.match = null;
+      if (this.kind === "quick") this.resetQuickLobby(QUICK_FILL_SEC);
     }
+    this.syncQuickTimer();
     if (this.phase === "playing") this.checkVictory();
     this.broadcastRoom();
     this.refreshVoice();
@@ -504,7 +542,21 @@ export class Room {
     const s = this.slots.get(id);
     if (!s || this.phase !== "lobby") return;
     s.ready = ready;
-    if (this.canStart()) this.beginCountdown();
+    if (this.kind === "quick") {
+      // Everyone here ready: no need to wait for the clock.
+      if (this.everyPersonReady()) this.startQuick();
+    } else if (this.canStart()) {
+      this.beginCountdown();
+    }
+    this.broadcastRoom();
+  }
+
+  /** Quick room: a player went to the hangar, or came back. */
+  setAway(id: PlayerId, away: boolean): void {
+    const s = this.slots.get(id);
+    if (!s || this.kind !== "quick" || this.phase !== "lobby") return;
+    s.away = away;
+    if (away) s.ready = false;
     this.broadcastRoom();
   }
 
@@ -533,6 +585,7 @@ export class Room {
     s.ack = 0;
     s.last = { seq: 0, bank: s.last.bank, pitch: s.last.pitch, buttons: s.last.buttons & ~PULSE_BUTTONS };
     s.budget = 0;
+    s.away = false;
     // The old socket's WebRTC connections are gone: everyone negotiates again.
     s.voiceEpoch++;
     this.voiceSent.delete(id);
@@ -556,6 +609,7 @@ export class Room {
     if (this.teamCount(team) >= this.teamSize) return;
     s.team = team;
     s.ready = false;
+    this.syncQuickTimer();
     this.broadcastRoom();
     this.refreshVoice();
   }
@@ -660,6 +714,7 @@ export class Room {
       if (--this.endLeft <= 0) this.backToLobby();
       return;
     }
+    if (this.phase === "lobby" && this.kind === "quick") this.stepQuickLobby();
     if (this.phase !== "playing") return;
     this.playTicks++;
 
@@ -722,6 +777,11 @@ export class Room {
       phase: this.phase,
       hostId: this.hostId,
       players,
+      ...(this.kind !== "private" ? { public: true } : {}),
+      ...(this.kind === "quick" ? { quick: true } : {}),
+      ...(this.kind === "quick" && this.phase === "lobby" && this.autoTicks !== null
+        ? { startsIn: Math.ceil(this.autoTicks / SIM_HZ) }
+        : {}),
     };
   }
 
@@ -741,12 +801,79 @@ export class Room {
     if (this.slots.size < Math.max(1, this.opts.minPlayers)) return false;
     // A room of bots alone never starts: someone has to be there to play.
     if (this.humanCount() === 0) return false;
-    for (const s of this.slots.values()) if (!s.ready) return false;
+    // Quick rooms start on their clock, ready or not.
+    if (this.kind !== "quick") {
+      for (const s of this.slots.values()) if (!s.ready) return false;
+    }
     // Solo test rooms (minPlayers 1) may start with one team empty.
     if (this.opts.minPlayers >= 2 && (this.teamCount(0) === 0 || this.teamCount(1) === 0)) {
       return false;
     }
     return true;
+  }
+
+  private everyPersonReady(): boolean {
+    for (const s of this.slots.values()) if (!s.peer.bot && !s.ready) return false;
+    return this.humanCount() > 0;
+  }
+
+  private peopleOnBothSides(): boolean {
+    return this.humansOn(0) > 0 && this.humansOn(1) > 0;
+  }
+
+  /**
+   * Quick room: the clock changes only when "people on both sides" changes, so
+   * more pilots arriving never push the start further away.
+   */
+  private syncQuickTimer(): void {
+    if (this.kind !== "quick" || this.phase !== "lobby") return;
+    const both = this.peopleOnBothSides();
+    if (both === this.autoBothSides) return;
+    this.autoBothSides = both;
+    this.autoTicks = (both ? QUICK_START_SEC : QUICK_FILL_SEC) * SIM_HZ;
+  }
+
+  private stepQuickLobby(): void {
+    if (this.autoTicks === null) return;
+    if (this.awayHoldTicks > 0 && [...this.slots.values()].some((s) => s.away)) {
+      this.awayHoldTicks--;
+      return;
+    }
+    if (--this.autoTicks <= 0) {
+      this.startQuick();
+      this.broadcastRoom();
+    } else if (this.autoTicks % SIM_HZ === 0) {
+      this.broadcastRoom();
+    }
+  }
+
+  /**
+   * Starts a quick room now. Bots only come in when one side has no person:
+   * with people on both sides the match stays human (and pays in full).
+   */
+  private startQuick(): void {
+    if (!this.peopleOnBothSides()) {
+      for (const team of [0, 1] as const) {
+        while (this.teamCount(team) < this.teamSize) this.seatBot(team, QUICK_BOT_SKILL);
+      }
+    }
+    if (this.canStart()) {
+      this.beginCountdown();
+      return;
+    }
+    // Could not start (server shutting down): try again later.
+    this.resetQuickLobby(QUICK_FILL_SEC);
+  }
+
+  /** Quick room back to waiting: bots out, nobody ready, new clock (null = on request). */
+  private resetQuickLobby(waitSec: number | null): void {
+    for (const [id, s] of this.slots) {
+      if (s.peer.bot) this.slots.delete(id);
+      else s.ready = false;
+    }
+    this.autoBothSides = this.peopleOnBothSides();
+    this.autoTicks = waitSec === null ? null : waitSec * SIM_HZ;
+    this.awayHoldTicks = QUICK_AWAY_HOLD_SEC * SIM_HZ;
   }
 
   private beginCountdown(): void {
@@ -1387,6 +1514,11 @@ export class Room {
       s.combat = null;
       s.brain = null;
       s.inputs = [];
+    }
+    if (this.kind === "quick") {
+      // Alone, another match against bots takes a click: an idle tab never farms.
+      this.resetQuickLobby(null);
+      if (this.autoBothSides) this.autoTicks = QUICK_FILL_SEC * SIM_HZ;
     }
     this.broadcastRoom();
   }

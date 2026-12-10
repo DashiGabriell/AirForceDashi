@@ -180,6 +180,24 @@ describe("game server", () => {
     expect(room.phase).toBe("playing");
   });
 
+  it("quick match: no code needed, two players meet in the same room", async () => {
+    await boot();
+    const a = await connect();
+    const b = await connect();
+    a.send(hello(null, "ALPHA"));
+    b.send(hello(null, "BRAVO"));
+    await a.next("welcome");
+    await b.next("welcome");
+    a.send({ t: "quick" });
+    const first = await a.next("room");
+    expect(first.room).toMatchObject({ quick: true, public: true });
+    b.send({ t: "quick" });
+    const second = await b.next("room");
+    expect(second.room.code).toBe(first.room.code);
+    expect(second.room.players).toHaveLength(2);
+    expect(server!.lobby.stats()).toEqual({ rooms: 1, players: 2, bots: 0, live: 0 });
+  });
+
   describe("reconnection", () => {
     /** a and b (fixed tokens, so dev auth gives the same ids again) in a running match. */
     async function match(extra: Partial<GameServerOptions> = {}) {

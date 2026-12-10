@@ -7597,3 +7597,43 @@ button.car-bp-node:focus-visible { outline: 2px solid var(--car-gold, #f5c24b); 
   text-transform: uppercase;
   color: var(--c-grey);
 }
+
+/* Partida rápida */
+.lobby-quick {
+  margin-top: 1.5rem;
+  min-width: 16rem;
+  align-self: center;
+  font-size: 1.1rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.lobby-quick__hint {
+  margin: 0.5rem 0 0;
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+.lobby-quick__or {
+  margin: 1.4rem 0 0.7rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  opacity: 0.55;
+}
+.lobby-quick__open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.7rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.lobby-quick__open input {
+  accent-color: currentColor;
+}
+
+/* A dica da sala rápida precisa ser lida sobre o céu claro. */
+.lobby-match__note.lobby-quick__note {
+  color: #e6e6ea;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+}

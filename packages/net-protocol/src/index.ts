@@ -282,8 +282,13 @@ export type ClientMessage =
       /** Pilot level (it can go up between matches). 0 / missing = unknown. */
       level?: number;
     }
-  | { t: "create"; teamSize: TeamSize }
+  /** `public`: quick match may send strangers to this room. Default: code only. */
+  | { t: "create"; teamSize: TeamSize; public?: boolean }
   | { t: "join"; code: string }
+  /** Quick match: the fullest open room in lobby, or a new one that starts by itself. */
+  | { t: "quick" }
+  /** Quick room only: off at the hangar, which holds the automatic start for a while. */
+  | { t: "away"; away: boolean }
   | { t: "leave" }
   | { t: "ready"; ready: boolean }
   | { t: "team"; team: TeamId }
@@ -306,6 +311,12 @@ export interface RoomState {
   phase: RoomPhase;
   hostId: PlayerId;
   players: PlayerInfo[];
+  /** Open to quick match (public and quick rooms). */
+  public?: boolean;
+  /** Made by quick match: nobody runs it, it starts by itself. */
+  quick?: boolean;
+  /** Quick room in lobby: seconds to the automatic start (missing = waiting for a person to ask). */
+  startsIn?: number;
 }
 
 export interface MatchStart {
@@ -667,9 +678,16 @@ export function decodeClient(raw: string): ClientMessage | null {
         level: levelOf(m.level),
       };
     case "create":
-      return m.teamSize === 2 || m.teamSize === 4
-        ? { t: "create", teamSize: m.teamSize }
-        : null;
+      if (m.teamSize !== 2 && m.teamSize !== 4) return null;
+      return {
+        t: "create",
+        teamSize: m.teamSize,
+        ...(m.public === true ? { public: true } : {}),
+      };
+    case "quick":
+      return { t: "quick" };
+    case "away":
+      return typeof m.away === "boolean" ? { t: "away", away: m.away } : null;
     case "join":
       return typeof m.code === "string"
         ? { t: "join", code: m.code.toUpperCase().slice(0, ROOM_CODE_LENGTH) }
