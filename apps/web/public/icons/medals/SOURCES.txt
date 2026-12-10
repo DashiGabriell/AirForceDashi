@@ -1,5 +1,5 @@
 Air Force Dashi — medal icons (v1)
-Mapped to MEDAL_CATALOG ids in packages/economy/src/retention.ts
+Mapped to MEDAL_CATALOG ids in packages/economy/src/medals.ts
 Served at /icons/medals/{id}.png (not /medals — that route is the economy API).
 PNG 512x512 com fundo transparente. Arte gerada pelo usuário.
 pioneer.png usa provisoriamente a arte da antiga medalha "credits_5k".
