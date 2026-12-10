@@ -54,3 +54,6 @@ assets/maps/sao-paulo/source/
 
 # Pasta de descarte local (não versionar)
 _to_delete/
+
+# Protótipo de vídeo: clipes, quadros e MP4 gerados
+tools/video/out/

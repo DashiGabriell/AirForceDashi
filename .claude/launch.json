@@ -94,6 +94,19 @@
         "skins/server.py"
       ],
       "port": 8790
+    },
+    {
+      "name": "studio-web",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["vite", "--port", "5175", "--strictPort"],
+      "cwd": "apps/web",
+      "port": 5175
+    },
+    {
+      "name": "studio-frames",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["tools/video/server.mjs"],
+      "port": 8795
     }
   ]
 }
