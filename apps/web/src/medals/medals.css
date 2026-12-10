@@ -1,0 +1,298 @@
+/* Aviso de medalha conquistada. O impacto cai em 0,38 s (ver medalSting). */
+.medal-pop {
+  --medal: clamp(100px, 19vh, 168px);
+  --hit: 0.38s;
+  position: fixed;
+  z-index: 70;
+  left: 50%;
+  /* Terço inferior: não cobre a mira, a aeronave nem os painéis do HUD. */
+  bottom: clamp(10px, 3.5vh, 44px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 2vw, 30px);
+  width: max-content;
+  max-width: 100vw;
+  pointer-events: none;
+  text-align: left;
+  animation: medal-shake 0.34s linear var(--hit);
+}
+
+.medal-pop__shade {
+  position: absolute;
+  inset: -34px -110px;
+  background: radial-gradient(closest-side, rgba(4, 5, 8, 0.86), rgba(4, 5, 8, 0.66) 58%, transparent);
+  animation: medal-fade 0.3s ease-out both;
+}
+
+.medal-pop__stage {
+  flex: none;
+  position: relative;
+  width: var(--medal);
+  height: var(--medal);
+  perspective: 700px;
+}
+
+.medal-pop__stage > * {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+
+.medal-pop__rays {
+  width: 250%;
+  height: 250%;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: repeating-conic-gradient(rgba(255, 205, 110, 0.3) 0deg 5deg, transparent 5deg 18deg);
+  mask-image: radial-gradient(closest-side, #000 20%, transparent 78%);
+  mix-blend-mode: screen;
+  animation:
+    medal-rays-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) var(--hit) both,
+    medal-spin 14s linear infinite;
+}
+
+.medal-pop__beam {
+  width: min(520px, 96vw);
+  height: 2px;
+  translate: -50% -50%;
+  background: linear-gradient(90deg, transparent, rgba(255, 214, 130, 0.95), #fff, rgba(255, 214, 130, 0.95), transparent);
+  box-shadow: 0 0 18px 3px rgba(255, 180, 70, 0.55);
+  animation: medal-beam 0.9s cubic-bezier(0.15, 0.85, 0.2, 1) both;
+}
+
+.medal-pop__flash {
+  width: 170%;
+  height: 170%;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #fff, rgba(255, 214, 130, 0.75) 35%, transparent);
+  mix-blend-mode: screen;
+  opacity: 0;
+  animation: medal-flash 0.55s ease-out var(--hit) both;
+}
+
+.medal-pop__ring {
+  width: 100%;
+  height: 100%;
+  translate: -50% -50%;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 224, 160, 0.95);
+  opacity: 0;
+  animation: medal-ring 0.7s cubic-bezier(0.1, 0.7, 0.2, 1) var(--hit) both;
+}
+
+.medal-pop__ring--late {
+  border-width: 1px;
+  animation-delay: calc(var(--hit) + 0.14s);
+  animation-duration: 0.95s;
+}
+
+.medal-pop__sparks {
+  width: calc(var(--medal) * 3.2);
+  height: calc(var(--medal) * 3.2);
+  translate: -50% -50%;
+  z-index: 2;
+}
+
+.medal-pop__medal {
+  width: 112%;
+  height: 112%;
+  translate: -50% -50%;
+  z-index: 1;
+  animation:
+    medal-slam 0.52s cubic-bezier(0.55, 0, 0.85, 0.35) both,
+    medal-float 2.8s ease-in-out 0.9s infinite;
+}
+
+.medal-pop__medal img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 14px 22px rgba(0, 0, 0, 0.65)) drop-shadow(0 0 16px rgba(255, 184, 80, 0.45));
+}
+
+.medal-pop__shine {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(112deg, transparent 44%, rgba(255, 244, 214, 0.6) 50%, transparent 56%) no-repeat;
+  background-size: 260% 100%;
+  background-position: 130% 0;
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mix-blend-mode: screen;
+  animation: medal-shine 1.9s ease-in-out 0.75s 2 both;
+}
+
+.medal-pop__text {
+  position: relative;
+  min-width: min(300px, 50vw);
+  color: #fff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+}
+
+.medal-pop__text p {
+  margin: 0;
+}
+
+.medal-pop__kicker {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.42em;
+  color: var(--car-gold, #f2c14e);
+  animation: medal-track 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--hit) + 0.08s) both;
+}
+
+.medal-pop__name {
+  font-family: var(--font-display);
+  font-size: clamp(30px, 5.8vh, 54px);
+  line-height: 1.02;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.medal-pop__name span {
+  display: inline-block;
+  padding: 2px 0;
+  animation: medal-wipe 0.5s cubic-bezier(0.7, 0, 0.2, 1) calc(var(--hit) + 0.16s) both;
+}
+
+.medal-pop__desc {
+  font-size: 15px;
+  color: rgba(255, 255, 255, 0.84);
+  animation: medal-rise 0.4s ease-out calc(var(--hit) + 0.4s) both;
+}
+
+.medal-pop__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px !important;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  animation: medal-rise 0.4s ease-out calc(var(--hit) + 0.52s) both;
+}
+
+.medal-pop__meta b {
+  padding: 3px 8px 3px 10px;
+  background: var(--c-red, #d11e24);
+}
+
+.medal-pop__meta span {
+  color: var(--car-gold, #f2c14e);
+}
+
+/* Saída: o conjunto sobe e se desfaz. */
+.medal-pop.is-out > * {
+  animation: medal-leave 0.42s cubic-bezier(0.6, 0, 0.9, 0.5) forwards;
+}
+
+@keyframes medal-slam {
+  0% { opacity: 0; transform: scale(3.4) rotateY(-70deg) rotate(-14deg); filter: blur(10px); }
+  35% { opacity: 1; }
+  73% { transform: scale(0.88) rotateY(0deg) rotate(0deg); filter: blur(0); }
+  86% { transform: scale(1.08); }
+  100% { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+
+@keyframes medal-float {
+  50% { transform: translateY(-5px) rotateY(9deg); }
+}
+
+@keyframes medal-shake {
+  20% { margin: 0 0 -7px -4px; }
+  40% { margin: 0 0 5px 4px; }
+  60% { margin: 0 0 -3px -2px; }
+  80% { margin: 0 0 1px 1px; }
+}
+
+@keyframes medal-flash {
+  0% { opacity: 0; transform: scale(0.4); }
+  14% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.5); }
+}
+
+@keyframes medal-ring {
+  0% { opacity: 1; transform: scale(0.7); }
+  100% { opacity: 0; transform: scale(2.7); }
+}
+
+@keyframes medal-beam {
+  0% { opacity: 0; transform: scaleX(0); }
+  40% { opacity: 1; transform: scaleX(1); }
+  100% { opacity: 0; transform: scaleX(1.1) scaleY(0.4); }
+}
+
+@keyframes medal-rays-in {
+  from { opacity: 0; scale: 0.3; }
+  to { opacity: 1; scale: 1; }
+}
+
+@keyframes medal-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes medal-shine {
+  to { background-position: -60% 0; }
+}
+
+@keyframes medal-track {
+  from { opacity: 0; letter-spacing: 1.2em; }
+  to { opacity: 1; }
+}
+
+@keyframes medal-wipe {
+  from { clip-path: inset(0 50% 0 50%); filter: brightness(3); }
+  to { clip-path: inset(0 0 0 0); filter: brightness(1); }
+}
+
+@keyframes medal-rise {
+  from { opacity: 0; transform: translateY(10px); }
+}
+
+@keyframes medal-fade {
+  from { opacity: 0; }
+}
+
+@keyframes medal-leave {
+  to { opacity: 0; transform: translateY(-34px) scale(0.86); filter: blur(5px); }
+}
+
+/* No fim da partida o rodapé tem botões: o aviso sobe para a faixa livre do topo. */
+body:has(.result-overlay, .mres) .medal-pop {
+  --medal: clamp(90px, 15vh, 132px);
+  bottom: auto;
+  top: clamp(8px, 3vh, 32px);
+}
+
+/* Tela baixa ou estreita (celular): os controles de toque ocupam o rodapé. */
+@media (max-height: 520px), (max-width: 720px) {
+  .medal-pop {
+    --medal: 84px;
+    bottom: auto;
+    top: 12px;
+    flex-direction: column;
+    gap: 6px;
+    text-align: center;
+  }
+  .medal-pop__kicker { padding-left: 0.42em; }
+  .medal-pop__desc { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .medal-pop,
+  .medal-pop * { animation: none !important; }
+  .medal-pop { animation: medal-fade 0.3s ease-out !important; }
+  .medal-pop__rays,
+  .medal-pop__beam,
+  .medal-pop__flash,
+  .medal-pop__ring,
+  .medal-pop__shine { display: none; }
+  .medal-pop.is-out { opacity: 0; transition: opacity 0.3s; }
+}

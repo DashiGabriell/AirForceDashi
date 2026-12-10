@@ -2,6 +2,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { DecalAnchorsDev } from "./dev/DecalAnchors";
+import { MedalPreview } from "./dev/MedalPreview";
+import { MedalCelebration } from "./medals/MedalCelebration";
 import { loadPublishedSkins } from "./api/publishedSkins";
 import { loadPublishedCosmetics } from "./api/publishedCosmetics";
 import "./styles.css";
@@ -19,8 +21,10 @@ if (!root) {
   throw new Error("#root missing");
 }
 
-const isDevDecals =
-  new URLSearchParams(window.location.search).get("dev") === "decals";
+const devPage = new URLSearchParams(window.location.search).get("dev");
+const isDevDecals = devPage === "decals";
+// Palco para ver o aviso de medalha sem jogar (só no servidor de desenvolvimento).
+const isDevMedals = import.meta.env.DEV && devPage === "medals";
 
 // Skins de textura publicadas no painel (loja): registra antes do hangar abrir.
 loadPublishedSkins();
@@ -29,7 +33,8 @@ loadPublishedCosmetics();
 
 createRoot(root).render(
   <StrictMode>
-    {isDevDecals ? <DecalAnchorsDev /> : <App />}
+    {isDevDecals ? <DecalAnchorsDev /> : isDevMedals ? <MedalPreview /> : <App />}
+    <MedalCelebration />
   </StrictMode>,
 );
 

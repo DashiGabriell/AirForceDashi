@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MEDAL_CATALOG, medalsFromMatch, medalsFromState } from "./medals";
+import { MEDAL_CATALOG, medalsFromMatch, medalsFromState, medalsLive } from "./medals";
 import { emptyRecord } from "./record";
 import { EconomyService } from "./service";
 
@@ -117,5 +117,14 @@ describe("medals", () => {
       expect.arrayContaining(["checkpoint_clear", "cp_10", "cp_20"]),
     );
     expect(unlocked(eco, account.playerId)).not.toContain("cp_30");
+  });
+});
+
+describe("medalhas em pleno voo", () => {
+  it("avisa só o que a partida já cumpriu, somando a carreira", () => {
+    const base = { careerKills: 95, careerMissiles: 99 };
+    expect(medalsLive({ ...base, kills: 0, missiles: 0 })).toEqual([]);
+    expect(medalsLive({ ...base, kills: 5, missiles: 1 })).toEqual(["kills_100", "missiles_100"]);
+    expect(medalsLive({ ...base, kills: 10, missiles: 0 })).toEqual(["ten_kills", "kills_100"]);
   });
 });

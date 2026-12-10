@@ -86,6 +86,30 @@ function reached(value: number, goals: Goal[]): string[] {
   return goals.filter(([goal]) => value >= goal).map(([, id]) => id);
 }
 
+const KILL_GOALS: Goal[] = [[100, "kills_100"], [500, "kills_500"], [2000, "kills_2000"]];
+const MISSILE_GOALS: Goal[] = [[100, "missiles_100"], [1000, "missiles_1000"]];
+
+export interface MedalFlight {
+  /** Abates e mísseis desta partida, até agora. */
+  kills: number;
+  missiles: number;
+  /** O que a conta já tinha quando a partida começou. */
+  careerKills: number;
+  careerMissiles: number;
+}
+
+/**
+ * Medalhas cuja meta dá para cumprir em pleno voo. Serve para avisar na hora;
+ * quem concede continua sendo o servidor, ao fim da partida.
+ */
+export function medalsLive(f: MedalFlight): string[] {
+  return [
+    ...reached(f.kills, [[10, "ten_kills"]]),
+    ...reached(f.careerKills + f.kills, KILL_GOALS),
+    ...reached(f.careerMissiles + f.missiles, MISSILE_GOALS),
+  ];
+}
+
 const LEVEL_GOALS: Partial<Record<MatchMode, Goal[]>> = {
   checkpoint: [[10, "cp_10"], [20, "cp_20"], [30, "cp_30"]],
   antidrone: [[10, "ad_10"], [20, "ad_20"], [30, "ad_30"]],
@@ -142,8 +166,8 @@ export function medalsFromState(s: MedalState): string[] {
   const tvt = mode("tvt");
   const specialists = s.masteryLevels.filter((l) => l >= 5).length;
   return [
-    ...reached(s.career.kills, [[100, "kills_100"], [500, "kills_500"], [2000, "kills_2000"]]),
-    ...reached(s.career.missiles, [[100, "missiles_100"], [1000, "missiles_1000"]]),
+    ...reached(s.career.kills, KILL_GOALS),
+    ...reached(s.career.missiles, MISSILE_GOALS),
     ...reached(s.career.matches - free, [[50, "matches_50"], [250, "matches_250"]]),
     ...reached(s.career.flightSec, [[5 * 3600, "flight_5h"], [25 * 3600, "flight_25h"]]),
     ...reached(s.career.wins, [[100, "wins_100"]]),

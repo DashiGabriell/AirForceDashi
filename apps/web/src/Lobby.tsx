@@ -22,6 +22,7 @@ import { FreeFlight } from "./FreeFlight";
 import { PTT_PROX_LABEL, PTT_TEAM_LABEL, VoiceChat, useVoice } from "./net/VoiceChat";
 import { VoiceHud } from "./net/VoiceHud";
 import { MatchResultModal } from "./net/MatchResultModal";
+import { MedalWatch } from "./medals/medalFeed";
 import { FramedAvatar } from "./FramedAvatar";
 import { frameLook, myNetDecals, useFrames, useMyDecalLoadout, useMyFrameId } from "./api/publishedCosmetics";
 
@@ -55,6 +56,10 @@ export function Lobby({
   onSettingsChange,
 }: Props) {
   // Handlers live as long as the client; they must call the latest callback.
+  /** Medalhas de antes da partida TvT, para mostrar as que ela render. */
+  const medalWatchRef = useRef<MedalWatch | null>(null);
+  const apiTokenRef = useRef(apiToken);
+  apiTokenRef.current = apiToken;
   const onCreditsRef = useRef(onCredits);
   onCreditsRef.current = onCredits;
   const [client, setClient] = useState<NetClient | null>(null);
@@ -141,6 +146,7 @@ export function Lobby({
         if (r.phase === "lobby") setFlying(false);
       }),
       client.on("start", () => {
+        medalWatchRef.current = new MedalWatch(apiTokenRef.current);
         setResult(null);
         setReward(null);
         setNoRewardFor(null);
@@ -153,6 +159,8 @@ export function Lobby({
       // The game server reports the match to the economy and tells us what it paid.
       client.on("reward", (r) => {
         setReward(r);
+        // A partida já está gravada: confere se saiu medalha.
+        void medalWatchRef.current?.refresh([200, 2000]);
         onCreditsRef.current(r.balance);
         if (r.penalty > 0) {
           setMsg(`Partida abandonada: −${r.penalty} CR`);

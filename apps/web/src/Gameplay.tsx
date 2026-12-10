@@ -50,6 +50,7 @@ import { BriefingCard } from "./BriefingCard";
 import { briefFor } from "./briefing";
 import { FlightBoot } from "./FlightBoot";
 import { FlightHud } from "./FlightHud";
+import { MedalWatch } from "./medals/medalFeed";
 import { PauseMenu } from "./PauseMenu";
 import { PerfHud } from "./PerfHud";
 import { RecorderPanel, useMatchRecorder } from "./record/RecorderPanel";
@@ -181,6 +182,7 @@ export function Gameplay({
       aircraft: session.aircraft ?? progressRef.current.aircraft,
     });
     const monitor = new PerfMonitor();
+    const medals = new MedalWatch(apiTokenRef.current);
     let raf = 0;
     let alive = true;
     let detach = () => {};
@@ -265,6 +267,7 @@ export function Gameplay({
             },
             res.idempotent ? undefined : res.challenge,
           );
+          if (res.medalsUnlocked) medals.award(res.medalsUnlocked);
           if (res.challenge && !res.idempotent) setChallenge(res.challenge);
           if (!res.idempotent) setXpGain({ xp: res.xp, firstWin: res.firstWin?.xp ?? 0 });
           onProgressRef.current(next);
@@ -392,6 +395,9 @@ export function Gameplay({
       gameAudio.playEvents(frame.sfx, hear);
       const score = frame.antidrone?.kills ?? frame.attack?.destroyed ?? frame.targetPractice?.kills;
       rec.recorder.note({ sfx: frame.sfx, view: frame.view, ...(score != null ? { score } : {}) });
+      if (!endedRef.current && frame.session.playMode !== PlayMode.FREE_FLIGHT) {
+        medals.live(score ?? 0, frame.sortie.missiles);
+      }
       gameAudio.setGunFiring(
         !isPaused && !endedRef.current && frame.weapon.firing,
         frame.weapon.sound,

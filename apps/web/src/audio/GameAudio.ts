@@ -8,6 +8,7 @@ import {
   type JetTelemetry,
   type RwrLevel,
 } from "@afd/game-core";
+import { scheduleMedalSting } from "./medalSting";
 
 /** menu = hubs · loading = FlightBoot (silêncio) · flight · paused */
 export type AudioMode = "menu" | "loading" | "flight" | "paused";
@@ -481,6 +482,13 @@ class GameAudioBus {
         /* noop */
       }
     };
+  }
+
+  /** Toque da medalha conquistada (sintetizado, sem arquivo). */
+  playMedal(): void {
+    if (this.isMuted) return;
+    if (!this.ctx || !this.uiBus || !this.unlocked) return;
+    scheduleMedalSting(this.ctx, this.uiBus, this.ctx.currentTime);
   }
 
   /** Throttle para sliders (telas.js data-range-out). */
