@@ -2,9 +2,9 @@ import type { CareerRecord } from "./record";
 import type { MatchMode, MedalCategory, MedalDef, MedalTier } from "./schemas";
 
 /**
- * As 50 medalhas e as regras que as liberam. `art` aponta para um PNG
- * emprestado enquanto a medalha não tem desenho próprio: para trocar, grave
- * `icons/medals/{id}.png` no web e apague o `art` (e o `tier`).
+ * As 50 medalhas e as regras que as liberam. Cada uma tem desenho próprio em
+ * `icons/medals/{id}.png` no web. Uma medalha nova, ainda sem desenho, pode
+ * apontar `art` para um PNG emprestado (com `tier` para a cor).
  */
 
 function medal(
@@ -58,26 +58,26 @@ export const MEDAL_CATALOG: MedalDef[] = [
   medal("career", "flight_5h", "Asas Firmes", "Some 5 horas de voo"),
   medal("career", "flight_25h", "Mil Nuvens", "Some 25 horas de voo"),
   medal("career", "wins_100", "Vencedor Nato", "Alcance 100 vitórias"),
-  medal("career", "rank_16", "Oficial", "Chegue a Segundo-Tenente (nível 16)", "daily_complete", "bronze"),
-  medal("career", "rank_26", "Comandante", "Chegue a Capitão (nível 26)", "daily_complete", "silver"),
-  medal("career", "rank_46", "Estrela de Brigadeiro", "Chegue a Brigadeiro (nível 46)", "daily_complete", "gold"),
+  medal("career", "rank_16", "Oficial", "Chegue a Segundo-Tenente (nível 16)"),
+  medal("career", "rank_26", "Comandante", "Chegue a Capitão (nível 26)"),
+  medal("career", "rank_46", "Estrela de Brigadeiro", "Chegue a Brigadeiro (nível 46)"),
   medal("career", "pioneer", "Pioneiro", "Voou antes da nova economia: seus créditos viraram XP"),
 
   // Frota
   medal("fleet", "second_jet", "Frota Dupla", "Desbloqueie a segunda aeronave"),
-  medal("fleet", "fleet_5", "Esquadrilha", "Tenha 5 aeronaves", "second_jet", "bronze"),
-  medal("fleet", "fleet_10", "Esquadrão", "Tenha 10 aeronaves", "second_jet", "silver"),
-  medal("fleet", "fleet_all", "Força Aérea Dashi", "Tenha todas as aeronaves", "second_jet", "gold"),
-  medal("fleet", "flown_10", "Piloto de Testes", "Voe com 10 aeronaves diferentes", "first_flight", "silver"),
+  medal("fleet", "fleet_5", "Esquadrilha", "Tenha 5 aeronaves"),
+  medal("fleet", "fleet_10", "Esquadrão", "Tenha 10 aeronaves"),
+  medal("fleet", "fleet_all", "Força Aérea Dashi", "Tenha todas as aeronaves"),
+  medal("fleet", "flown_10", "Piloto de Testes", "Voe com 10 aeronaves diferentes"),
   medal("fleet", "mastery_5", "Especialista", "Alcance maestria 5 em qualquer aeronave"),
-  medal("fleet", "mastery_10", "Mestre de Voo", "Alcance maestria 10 em uma aeronave", "mastery_5", "gold"),
-  medal("fleet", "mastery_5x5", "Versátil", "Alcance maestria 5 em 5 aeronaves", "mastery_5", "silver"),
+  medal("fleet", "mastery_10", "Mestre de Voo", "Alcance maestria 10 em uma aeronave"),
+  medal("fleet", "mastery_5x5", "Versátil", "Alcance maestria 5 em 5 aeronaves"),
 
   // Rotina
   medal("routine", "daily_complete", "Operador Diário", "Feche as missões diárias"),
-  medal("routine", "weekly_done", "Semana Cumprida", "Feche todas as missões semanais", "daily_complete", "bronze"),
-  medal("routine", "daily_7", "Disciplina", "Feche as diárias em 7 dias diferentes", "daily_complete", "silver"),
-  medal("routine", "daily_30", "Compromisso", "Feche as diárias em 30 dias diferentes", "daily_complete", "gold"),
+  medal("routine", "weekly_done", "Semana Cumprida", "Feche todas as missões semanais"),
+  medal("routine", "daily_7", "Disciplina", "Feche as diárias em 7 dias diferentes"),
+  medal("routine", "daily_30", "Compromisso", "Feche as diárias em 30 dias diferentes"),
 ];
 
 type Goal = [goal: number, id: string];
