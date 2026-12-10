@@ -445,3 +445,13 @@
     animation: none;
   }
 }
+
+.mbx__tag--medal {
+  color: var(--car-gold, #f4c35a);
+}
+
+.mbx__medal {
+  align-self: flex-start;
+  margin: 2px 0 4px;
+  filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.6));
+}

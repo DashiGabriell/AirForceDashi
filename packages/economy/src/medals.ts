@@ -189,3 +189,12 @@ export function medalsFromState(s: MedalState): string[] {
 export function medalsFromDailyDays(days: number): string[] {
   return ["daily_complete", ...reached(days, [[7, "daily_7"], [30, "daily_30"]])];
 }
+
+/** Carta do correio que avisa de uma medalha: o id carrega qual é. */
+export function medalMailId(medalId: string, playerId: string): string {
+  return `m_medal.${medalId}.${playerId}`;
+}
+
+export function medalIdFromMail(mailId: string): string | null {
+  return /^m_medal\.([a-z0-9_]+)\./.exec(mailId)?.[1] ?? null;
+}

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import { medalIdFromMail } from "@afd/economy";
+import { medalPublicPath } from "@afd/game-core";
 import {
   claimAllMailApi,
   claimMailApi,
@@ -23,6 +25,9 @@ const REWARD_ICON: Partial<Record<MailRow["rewards"][number]["kind"], string>> =
   credits: "/ui/currency/icon_cr.png",
   dc: "/ui/currency/icon_dc.png",
 };
+
+const tagOf = (m: MailRow) => (medalIdFromMail(m.id) ? "medal" : m.kind);
+const tagLabel = (m: MailRow) => (medalIdFromMail(m.id) ? "Medalha" : KIND_LABEL[m.kind]);
 
 function timeLeft(iso: string | null, now: number): string | null {
   if (!iso) return null;
@@ -89,6 +94,7 @@ export function MailPanel({ token, onClose, onWallet, onUnread }: Props) {
 
   const mail = box.status === "ready" ? box.data.mail : [];
   const open = useMemo(() => mail.find((m) => m.id === openId) ?? null, [mail, openId]);
+  const openMedal = open ? medalIdFromMail(open.id) : null;
 
   // Abrir uma carta sem recompensa = lida. Com recompensa, lida ao resgatar.
   useEffect(() => {
@@ -188,7 +194,7 @@ export function MailPanel({ token, onClose, onWallet, onUnread }: Props) {
                     data-sfx="select"
                     onClick={() => setOpenId(m.id)}
                   >
-                    <span className={`mbx__tag mbx__tag--${m.kind}`}>{KIND_LABEL[m.kind]}</span>
+                    <span className={`mbx__tag mbx__tag--${tagOf(m)}`}>{tagLabel(m)}</span>
                     <span className="mbx__item-title">{m.title}</span>
                     <span className="mbx__item-meta">
                       {sentAt(m.startsAt)}
@@ -202,7 +208,10 @@ export function MailPanel({ token, onClose, onWallet, onUnread }: Props) {
 
             {open ? (
               <article className="mbx__read" key={open.id}>
-                <span className={`mbx__tag mbx__tag--${open.kind}`}>{KIND_LABEL[open.kind]}</span>
+                <span className={`mbx__tag mbx__tag--${tagOf(open)}`}>{tagLabel(open)}</span>
+                {openMedal ? (
+                  <img className="mbx__medal" src={medalPublicPath(openMedal)} alt="" width={132} height={132} />
+                ) : null}
                 <h3 className="mbx__read-title">{open.title}</h3>
                 <p className="mbx__soft">
                   {sentAt(open.startsAt)}

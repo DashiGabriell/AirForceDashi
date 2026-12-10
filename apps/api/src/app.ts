@@ -151,8 +151,25 @@ export function createApiApp(
       origin: corsOriginAllow,
       allowHeaders: ["Content-Type", "Authorization"],
       allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      exposeHeaders: ["X-AFD-Medals"],
     }),
   );
+
+  /**
+   * Medalhas na hora: o que a ação deste pedido liberou (compra, missão,
+   * partida) sai no cabeçalho `X-AFD-Medals: id1,id2;total` da própria resposta.
+   */
+  app.use("*", async (c, next) => {
+    await next();
+    const token = bearer(c.req.header("Authorization"));
+    const playerId = token ? eco.store.playerIdFromToken(token) : null;
+    if (!playerId) return;
+    if (eco.syncMedals(playerId).length > 0) await afterWrite(playerId);
+    const news = eco.takeMedalNews(playerId);
+    if (news.length) {
+      c.res.headers.set("X-AFD-Medals", `${news.join(",")};${eco.store.medals.get(playerId)?.length ?? 0}`);
+    }
+  });
 
   app.get("/health", (c) =>
     c.json({

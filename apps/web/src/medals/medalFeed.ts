@@ -1,5 +1,5 @@
 import { MEDAL_CATALOG, medalsLive } from "@afd/economy";
-import { fetchMedals, fetchRecord } from "../api/economyClient";
+import { fetchMedals, fetchRecord, onMedalNews } from "../api/economyClient";
 
 /** Uma medalha esperando a vez de aparecer na tela. */
 export interface MedalPop {
@@ -34,6 +34,22 @@ export const medalFeed = {
   },
 };
 
+/** `token:medalha` já mostradas nesta aba, para não animar duas vezes. */
+const shown = new Set<string>();
+
+/** Confirmação do servidor: anima só o que ainda não passou. */
+function announce(token: string, id: string, count: number | null): void {
+  const key = `${token}:${id}`;
+  if (shown.has(key)) return;
+  shown.add(key);
+  medalFeed.push(id, count);
+}
+
+// Qualquer resposta da API (compra, missão, partida) pode trazer medalha nova.
+onMedalNews((token, ids, total) => {
+  ids.forEach((id, i) => announce(token, id, total ? total - (ids.length - 1 - i) : null));
+});
+
 /**
  * Acompanha uma partida: sabe o que a conta já tinha, avisa em pleno voo o que
  * for cumprido e não repete quando o servidor confirmar.
@@ -67,16 +83,26 @@ export class MedalWatch {
     const mark = `${kills}/${missiles}`;
     if (mark === this.seen) return;
     this.seen = mark;
-    this.award(
-      medalsLive({ kills, missiles, careerKills: this.career.kills, careerMissiles: this.career.missiles }),
-    );
+    const reached = medalsLive({
+      kills,
+      missiles,
+      careerKills: this.career.kills,
+      careerMissiles: this.career.missiles,
+    });
+    // Em voo o servidor ainda não sabe: mostra já e marca para não repetir.
+    for (const id of reached) {
+      if (this.have.has(id)) continue;
+      this.have.add(id);
+      shown.add(`${this.token}:${id}`);
+      medalFeed.push(id, this.have.size);
+    }
   }
 
   award(ids: readonly string[]): void {
     for (const id of ids) {
-      if (this.have.has(id)) continue;
+      if (this.have.has(id) || !this.token) continue;
       this.have.add(id);
-      medalFeed.push(id, this.known ? this.have.size : null);
+      announce(this.token, id, this.known ? this.have.size : null);
     }
   }
 

@@ -113,7 +113,7 @@ describe("EconomyService events", () => {
     expect(last.finalMail).toBe(eventFinalMailId("drone_wknd", playerId));
     expect(last.events.live[0]!.finalSent).toBe(true);
     const box = eco.listMail(playerId);
-    expect(box.mail[0]!.title).toContain("Caça-Drone");
+    expect(box.mail.find((m) => m.id === last.finalMail)!.title).toContain("Caça-Drone");
     eco.claimMail(playerId, last.finalMail!);
     expect(eco.store.inventory.get(playerId)!.some((i) => i.itemId === "emb_dronehunter")).toBe(true);
   });

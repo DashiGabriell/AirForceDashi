@@ -18,6 +18,7 @@ import {
   fetchDaily,
   fetchEvents,
   fetchMail,
+  onMedalNews,
   type DailyView,
   type LiveEventChip,
   fetchOperations,
@@ -208,6 +209,9 @@ export function App() {
       // Sem correio (API antiga / offline): só não mostra o contador.
     }
   }, []);
+
+  // Medalha nova = carta nova: atualiza o contador do correio.
+  useEffect(() => onMedalNews((token) => void refreshMailBadge(token)), [refreshMailBadge]);
 
   const refreshDaily = useCallback(async (token: string | null) => {
     if (!token) {

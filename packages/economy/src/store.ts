@@ -47,6 +47,8 @@ export class EconomyStore {
   mastery = new Map<string, AircraftMasteryRow[]>();
   /** playerId → medals */
   medals = new Map<string, PlayerMedal[]>();
+  /** playerId → medalhas liberadas que o jogo ainda não anunciou (só em memória). */
+  medalNews = new Map<string, string[]>();
   /** playerId → season progress */
   seasons = new Map<string, PlayerSeason>();
   /** playerId → cartas só dele (afd_mail com player_id). */

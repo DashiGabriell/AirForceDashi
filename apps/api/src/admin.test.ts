@@ -43,7 +43,8 @@ describe("admin routes", () => {
       items: unknown[];
     };
     expect(state.rows.mission_pool.length).toBeGreaterThan(0);
-    expect(state.items.length).toBeGreaterThan(0);
+    // Banco vazio: as ofertas só listam itens que existem nele.
+    expect(state.items).toEqual([]);
 
     const bad = await app.request("/admin/shop-offers", {
       method: "PUT",

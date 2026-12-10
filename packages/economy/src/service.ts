@@ -106,7 +106,7 @@ import {
   type PublishedCosmeticDef,
 } from "./cosmetics";
 import { EconomyStore, type DecalLoadout } from "./store";
-import { MEDAL_CATALOG, medalsFromDailyDays, medalsFromMatch, medalsFromState } from "./medals";
+import { MEDAL_CATALOG, medalMailId, medalsFromDailyDays, medalsFromMatch, medalsFromState } from "./medals";
 import { CREDITS_TO_XP_RATE, PIONEER_ITEM_ID, PIONEER_MEDAL_ID, rankFromLevel, xpProgress } from "./xp";
 
 export interface GrantMatchInput {
@@ -2804,12 +2804,32 @@ export class EconomyService {
     }).filter((id) => this.unlockMedal(playerId, id));
   }
 
+  /** Medalhas liberadas desde a última chamada, para o jogo animar. */
+  takeMedalNews(playerId: string): string[] {
+    const news = this.store.medalNews.get(playerId) ?? [];
+    this.store.medalNews.delete(playerId);
+    return news;
+  }
+
+  /** Ponto único de entrega: grava, anuncia e avisa pelo correio. */
   private unlockMedal(playerId: string, medalId: string): boolean {
-    if (!MEDAL_CATALOG.some((m) => m.id === medalId)) return false;
+    const def = MEDAL_CATALOG.find((m) => m.id === medalId);
+    if (!def) return false;
     const list = this.store.medals.get(playerId) ?? [];
     if (list.some((m) => m.medalId === medalId)) return false;
     list.push({ medalId, unlockedAt: new Date().toISOString() });
     this.store.medals.set(playerId, list);
+    this.store.medalNews.set(playerId, [...(this.store.medalNews.get(playerId) ?? []), medalId]);
+    if (this.store.accounts.has(playerId)) {
+      this.sendMail(playerId, {
+        id: medalMailId(medalId, playerId),
+        kind: "system",
+        title: `Medalha conquistada: ${def.name}`,
+        body:
+          `Parabéns, piloto! Você conquistou a medalha ${def.name}.\n\n` +
+          `Requisito cumprido: ${def.description}.\n\nEla já está na sua coleção de medalhas.`,
+      });
+    }
     return true;
   }
 }

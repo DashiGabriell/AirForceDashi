@@ -216,6 +216,15 @@ export class ApiError extends Error {
   }
 }
 
+type MedalNewsListener = (token: string, ids: string[], total: number) => void;
+const medalNews = new Set<MedalNewsListener>();
+
+/** Avisa quando uma resposta da API traz medalhas recém-conquistadas. */
+export function onMedalNews(listener: MedalNewsListener): () => void {
+  medalNews.add(listener);
+  return () => medalNews.delete(listener);
+}
+
 async function req<T>(
   path: string,
   init: RequestInit = {},
@@ -229,6 +238,11 @@ async function req<T>(
     res = await fetch(`${API_BASE}${path}`, { ...init, headers });
   } catch {
     throw new ApiError("network");
+  }
+  const news = res.headers.get("x-afd-medals");
+  if (news && token) {
+    const [ids = "", total] = news.split(";");
+    medalNews.forEach((l) => l(token, ids.split(",").filter(Boolean), Number(total) || 0));
   }
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };

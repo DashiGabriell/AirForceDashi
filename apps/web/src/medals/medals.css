@@ -264,11 +264,20 @@
   to { opacity: 0; transform: translateY(-34px) scale(0.86); filter: blur(5px); }
 }
 
-/* No fim da partida o rodapé tem botões: o aviso sobe para a faixa livre do topo. */
+/* Menus, hangar e fim de partida têm botões no rodapé: o aviso sobe para o topo.
+   Só em voo ele fica embaixo. */
+body:not(:has(.shell--play, .fhud-wrap)) .medal-pop,
 body:has(.result-overlay, .mres) .medal-pop {
   --medal: clamp(90px, 15vh, 132px);
   bottom: auto;
   top: clamp(8px, 3vh, 32px);
+}
+
+/* Sobre texto de interface o fundo precisa ser mais fechado que sobre o céu. */
+body:not(:has(.shell--play, .fhud-wrap)) .medal-pop__shade,
+body:has(.result-overlay, .mres) .medal-pop__shade {
+  inset: -44px -150px;
+  background: radial-gradient(closest-side, rgba(4, 5, 8, 0.97), rgba(4, 5, 8, 0.92) 66%, transparent);
 }
 
 /* Tela baixa ou estreita (celular): os controles de toque ocupam o rodapé. */
