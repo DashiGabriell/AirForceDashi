@@ -4,6 +4,7 @@ import { App } from "./App";
 import { DecalAnchorsDev } from "./dev/DecalAnchors";
 import { MedalPreview } from "./dev/MedalPreview";
 import { MedalCelebration } from "./medals/MedalCelebration";
+import { FeedbackModal } from "./feedback/FeedbackModal";
 import { loadPublishedSkins } from "./api/publishedSkins";
 import { loadPublishedCosmetics } from "./api/publishedCosmetics";
 import "./styles.css";
@@ -35,6 +36,7 @@ createRoot(root).render(
   <StrictMode>
     {isDevDecals ? <DecalAnchorsDev /> : isDevMedals ? <MedalPreview /> : <App />}
     <MedalCelebration />
+    <FeedbackModal />
   </StrictMode>,
 );
 

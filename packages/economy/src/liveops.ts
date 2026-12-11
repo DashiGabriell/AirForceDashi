@@ -15,6 +15,7 @@ import type { PublishedBundleDef } from "./bundles";
 import type { PublishedCosmeticDef } from "./cosmetics";
 import type { ShopItemOverride } from "./shopItems";
 import type { SiteBanner } from "./banner";
+import type { FeedbackForm } from "./feedback";
 import type { ShopOfferDef } from "./shop";
 import type { MatchMode, OperationDef, OperationKind, OperationMetric } from "./schemas";
 
@@ -70,6 +71,8 @@ export interface LiveOpsCatalog {
   bundles?: PublishedBundleDef[];
   /** Faixa de aviso dos menus, editada no painel (ausente = desligada). */
   banner?: SiteBanner;
+  /** Formulário de feedback editado no painel (ausente = fechado). */
+  feedbackForm?: FeedbackForm;
   /** Calendário de login e 1ª vitória editados no painel (ausente = padrão do código). */
   daily?: DailyConfig;
 }

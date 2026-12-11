@@ -35,6 +35,7 @@ self.addEventListener("fetch", (event) => {
     "/medals",
     "/leaderboard",
     "/banner",
+    "/feedback",
     "/health",
   ];
   if (apiPaths.some((p) => url.pathname === p || url.pathname.startsWith(`${p}/`))) {

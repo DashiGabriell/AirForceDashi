@@ -7,10 +7,12 @@ import {
   type AdminActor,
   type AdminStore,
   type EconomyService,
+  type FeedbackStore,
 } from "@afd/economy";
 import type { Context, Hono } from "hono";
 import type { AfdSupabase } from "./supabase/client";
 import { SupabaseAdminStore } from "./supabase/admin";
+import { feedbackStatusOf } from "./feedback";
 
 /**
  * Monta o serviço do painel: Supabase em produção; memória em dev/testes
@@ -63,6 +65,7 @@ export function registerAdminRoutes(
   deps: {
     eco: EconomyService;
     admin: AdminService;
+    feedback: FeedbackStore;
     resolvePlayer: (authHeader: string | undefined) => Promise<string>;
     /**
      * Garante que o piloto está na memória (hidrata do banco se preciso).
@@ -179,6 +182,41 @@ export function registerAdminRoutes(
   app.put(
     "/admin/banner",
     handle(async (c) => saved(await admin.saveBanner(await actor(c), await body(c)))),
+  );
+  app.put(
+    "/admin/feedback-form",
+    handle(async (c) => saved(await admin.saveFeedbackForm(await actor(c), await body(c)))),
+  );
+  app.get(
+    "/admin/feedback",
+    handle(async (c) => {
+      await actor(c);
+      const status = feedbackStatusOf(c.req.query("status"));
+      const offset = Math.max(0, Math.floor(Number(c.req.query("offset") ?? 0)) || 0);
+      return deps.feedback.list({ ...(status ? { status } : {}), limit: 30, offset });
+    }),
+  );
+  app.post(
+    "/admin/feedback/:id/reply",
+    handle(async (c) => {
+      const a = await actor(c);
+      const b = await body(c);
+      return { entry: await admin.replyFeedback(a, deps.feedback, c.req.param("id") ?? "", b.message) };
+    }),
+  );
+  // Arquivar ou reabrir. Reabrir um já respondido volta para "respondido".
+  app.put(
+    "/admin/feedback/:id/status",
+    handle(async (c) => {
+      await actor(c);
+      const b = await body(c);
+      if (typeof b.archived !== "boolean") throw new EconomyError("invalid:archived", 400);
+      const entry = await deps.feedback.get(c.req.param("id") ?? "");
+      if (!entry) throw new EconomyError("not_found", 404);
+      const status = b.archived ? "archived" : entry.reply ? "answered" : "new";
+      await deps.feedback.update(entry.id, { status });
+      return { entry: { ...entry, status } };
+    }),
   );
   app.put(
     "/admin/events",

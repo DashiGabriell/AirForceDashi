@@ -1,5 +1,6 @@
 import type { CSSProperties, Ref } from "react";
 import type { SiteBanner } from "@afd/economy";
+import { openFeedback } from "../feedback/openFeedback";
 import "./banner.css";
 
 /** O desenho da faixa: o mesmo no jogo e na prévia do painel. */
@@ -16,7 +17,11 @@ export function BetaBannerView({ banner, innerRef }: { banner: SiteBanner; inner
       <span className="bnr__fx" aria-hidden="true" />
       {banner.tag ? <span className="bnr__tag">{banner.tag}</span> : null}
       <p className="bnr__text">{banner.text}</p>
-      {banner.buttonEnabled && banner.buttonUrl ? (
+      {banner.buttonEnabled && banner.buttonAction === "feedback" ? (
+        <button type="button" className="bnr__btn" data-sfx="select" onClick={openFeedback}>
+          {banner.buttonLabel}
+        </button>
+      ) : banner.buttonEnabled && banner.buttonUrl ? (
         <a
           className="bnr__btn"
           href={banner.buttonUrl}

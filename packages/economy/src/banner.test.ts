@@ -56,3 +56,10 @@ describe("site banner", () => {
     });
   });
 });
+
+describe("banner feedback button", () => {
+  it("needs no link when it opens the form", () => {
+    expect(validateSiteBanner({ ...on, buttonEnabled: true, buttonAction: "feedback" }).buttonAction).toBe("feedback");
+    expect(() => validateSiteBanner({ ...on, buttonAction: "other" })).toThrow("invalid:buttonAction");
+  });
+});

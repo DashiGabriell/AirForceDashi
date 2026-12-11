@@ -680,7 +680,7 @@ export class SupabaseEconomyPersist {
 
     // Eventos (20261204160000) e vitrine (20261204180000): sem as tabelas, ficam vazios.
     const since = new Date(Date.now() - 86_400_000).toISOString();
-    const [eventsRes, eventMissionsRes, offersRes, skinsRes, itemsRes, cosmeticsRes, bundlesRes, bundleItemsRes, bannerRes] = await Promise.all([
+    const [eventsRes, eventMissionsRes, offersRes, skinsRes, itemsRes, cosmeticsRes, bundlesRes, bundleItemsRes, bannerRes, feedbackRes] = await Promise.all([
       this.db.from("afd_events").select("*").eq("active", true).gte("ends_at", since),
       this.db.from("afd_event_missions").select("*"),
       this.db.from("afd_shop_offers").select("*").eq("active", true).gte("ends_at", new Date().toISOString()),
@@ -696,7 +696,11 @@ export class SupabaseEconomyPersist {
       this.db.from("afd_bundle_items").select("*"),
       // Faixa de aviso dos menus (20261210200000): sem a tabela, desligada.
       this.db.from("afd_site_banner").select("*"),
+      // Formulário de feedback (20261210210000): sem a tabela, fechado.
+      this.db.from("afd_feedback_form").select("*"),
     ]);
+    const feedbackOk = !isMissingTable(feedbackRes.error);
+    if (feedbackOk && feedbackRes.error) throw new Error(`load_feedback_form: ${feedbackRes.error.message}`);
     const bannerOk = !isMissingTable(bannerRes.error);
     if (bannerOk && bannerRes.error) throw new Error(`load_banner: ${bannerRes.error.message}`);
     const eventsOk = !isMissingTable(eventsRes.error) && !isMissingTable(eventMissionsRes.error);
@@ -733,6 +737,7 @@ export class SupabaseEconomyPersist {
       bundles: bundlesOk ? (bundlesRes.data ?? []) : [],
       bundle_items: bundlesOk ? (bundleItemsRes.data ?? []) : [],
       site_banner: bannerOk ? (bannerRes.data ?? []) : [],
+      feedback_form: feedbackOk ? (feedbackRes.data ?? []) : [],
     });
   }
 

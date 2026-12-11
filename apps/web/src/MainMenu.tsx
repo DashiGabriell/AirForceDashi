@@ -1,3 +1,4 @@
+import { GAME_VERSION } from "./version";
 import { useEffect, useState } from "react";
 import type { DailyView, LiveEventChip, OperationRow, Remote } from "./api/economyClient";
 import "./daily.css";
@@ -129,7 +130,7 @@ export function MainMenu({
 
       <footer className="menu-foot">
         <p className="menu-foot__meta">
-          v0.8.1-ensaio · pacific islands · last light
+          v{GAME_VERSION} · pacific islands · last light
         </p>
         <p className="menu-foot__hint ds-audio-hint">
           Clique em qualquer controle para armar o áudio do cockpit.

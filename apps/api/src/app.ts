@@ -15,7 +15,9 @@ import { parseCheckpointBoardKey } from "@afd/shared-types";
 import { timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import type { AdminStore } from "@afd/economy";
+import { MemoryFeedbackStore, type AdminStore, type FeedbackStore } from "@afd/economy";
+import { registerFeedbackRoutes } from "./feedback";
+import { SupabaseFeedbackStore } from "./supabase/feedback";
 import { createAdminService, registerAdminRoutes } from "./admin";
 import { burnPasswordCheck, hashPassword, verifyPassword } from "./auth/password";
 import { FailureLimiter } from "./auth/rateLimit";
@@ -34,6 +36,8 @@ export function createApiApp(
     gameServerSecret?: string;
     /** Painel de operações; padrão: Supabase com banco, memória sem (ADMIN_PLAYER_IDS). */
     admin?: AdminStore | null;
+    /** Feedbacks; padrão: Supabase com banco, memória sem. */
+    feedback?: FeedbackStore;
     /** Checkout InfinitePay. Sem `apiKey` no objeto, lê INFINITYPAY_API_KEY. */
     checkout?: CheckoutOverrides & {
       fetchImpl?: typeof fetch;
@@ -717,8 +721,13 @@ export function createApiApp(
     }
   });
 
+  const feedback =
+    options?.feedback ?? (db ? new SupabaseFeedbackStore(db) : new MemoryFeedbackStore());
+  registerFeedbackRoutes(app, { eco, store: feedback, boot: ensureBoot, resolvePlayer, clientIp });
+
   registerAdminRoutes(app, {
     eco,
+    feedback,
     resolvePlayer,
     // Ficha do piloto: hidrata do banco quem ainda não está na memória.
     ensurePlayer: async (playerId) => {

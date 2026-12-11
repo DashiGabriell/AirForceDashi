@@ -51,4 +51,5 @@ export * from "./shopItems";
 export * from "./moneyShop";
 export * from "./bundles";
 export * from "./banner";
+export * from "./feedback";
 export * from "./record";

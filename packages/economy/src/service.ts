@@ -1,4 +1,5 @@
 import { DEFAULT_SITE_BANNER, type SiteBanner } from "./banner";
+import { DEFAULT_FEEDBACK_FORM, type FeedbackForm } from "./feedback";
 import {
   AD_LEVEL_COUNT,
   AIRCRAFT_ENUM_BY_ID,
@@ -1294,6 +1295,11 @@ export class EconomyService {
   /** Faixa de aviso dos menus (desligada enquanto o painel não publicar uma). */
   siteBanner(): SiteBanner {
     return this.liveOps.banner ?? DEFAULT_SITE_BANNER;
+  }
+
+  /** Formulário de feedback (fechado enquanto o painel não publicar um). */
+  feedbackForm(): FeedbackForm {
+    return this.liveOps.feedbackForm ?? DEFAULT_FEEDBACK_FORM;
   }
 
   /** Molduras/emblemas/decalques publicados no painel e à venda (vazio sem LiveOps). */

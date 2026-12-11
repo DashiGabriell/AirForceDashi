@@ -85,6 +85,13 @@ import {
 } from "./shopItems";
 import type { EconomyStore } from "./store";
 import { bannerFromRows, validateSiteBanner } from "./banner";
+import {
+  FEEDBACK_LIMITS,
+  feedbackFormFromRows,
+  validateFeedbackForm,
+  type FeedbackEntry,
+  type FeedbackStore,
+} from "./feedback";
 
 // ── Tabelas e linhas ────────────────────────────────────────────────
 
@@ -102,7 +109,8 @@ export type AdminTable =
   | "shop_items"
   | "bundles"
   | "bundle_items"
-  | "site_banner";
+  | "site_banner"
+  | "feedback_form";
 
 export const ADMIN_TABLES: AdminTable[] = [
   "seasons",
@@ -119,6 +127,7 @@ export const ADMIN_TABLES: AdminTable[] = [
   "bundles",
   "bundle_items",
   "site_banner",
+  "feedback_form",
 ];
 
 export type Row = Record<string, unknown>;
@@ -709,7 +718,7 @@ export function catalogFromRows(
     AdminRows,
     "seasons" | "season_rewards" | "mission_pool" | "liveops_settings" | "events" | "event_missions" | "shop_offers"
   > &
-    Partial<Pick<AdminRows, "skins" | "cosmetics" | "shop_items" | "bundles" | "bundle_items" | "site_banner">>,
+    Partial<Pick<AdminRows, "skins" | "cosmetics" | "shop_items" | "bundles" | "bundle_items" | "site_banner" | "feedback_form">>,
   now = new Date(),
 ): { catalog: LiveOpsCatalog; rejected: string[] } {
   const t = now.getTime();
@@ -797,11 +806,17 @@ export function catalogFromRows(
     bundles: bundles.bundles,
   });
   const banner = bannerFromRows(rows.site_banner ?? []);
+  const feedback = feedbackFormFromRows(rows.feedback_form ?? []);
   return {
-    catalog: { ...result.catalog, ...(banner.banner ? { banner: banner.banner } : {}) },
+    catalog: {
+      ...result.catalog,
+      ...(banner.banner ? { banner: banner.banner } : {}),
+      ...(feedback.form ? { feedbackForm: feedback.form } : {}),
+    },
     rejected: [
       ...result.rejected,
       ...banner.rejected,
+      ...feedback.rejected,
       ...events.rejected,
       ...shop.rejected,
       ...daily.rejected,
@@ -895,6 +910,7 @@ export function rowsFromCatalog(catalog: LiveOpsCatalog = DEFAULT_LIVEOPS_CATALO
     bundles: [],
     bundle_items: [],
     site_banner: [],
+    feedback_form: [],
   };
 }
 
@@ -1099,6 +1115,7 @@ const PK: Record<AdminTable, string[]> = {
   bundles: ["id"],
   bundle_items: ["bundle_id", "item_id"],
   site_banner: ["id"],
+  feedback_form: ["id"],
 };
 
 function samePk(table: AdminTable, a: Row, b: Row): boolean {
@@ -1223,6 +1240,51 @@ export class AdminService {
     await this.done(actor, "update", "site_banner", "1",
       `Faixa de aviso ${config.enabled ? "ligada" : "desligada"}: "${config.text}"`);
     return row;
+  }
+
+  /** Formulário de feedback (aba Feedback). */
+  async saveFeedbackForm(actor: AdminActor, input: Row): Promise<Row> {
+    const config = validateFeedbackForm(input);
+    const row = { id: 1, config, updated_at: this.now().toISOString() };
+    await this.store.upsert("feedback_form", [row]);
+    await this.done(actor, "update", "feedback_form", "1",
+      `Formulário de feedback ${config.enabled ? "aberto" : "fechado"}`);
+    return row;
+  }
+
+  /** Responde um feedback: a resposta chega no Correio do piloto. */
+  async replyFeedback(actor: AdminActor, feedback: FeedbackStore, id: string, message: unknown): Promise<FeedbackEntry> {
+    const entry = await feedback.get(id);
+    if (!entry) throw new EconomyError("not_found", 404);
+    if (!entry.playerId || !entry.registered) throw new EconomyError("cannot_reply", 409);
+    if (entry.reply) throw new EconomyError("already_answered", 409);
+    const reply = typeof message === "string" ? message.trim() : "";
+    if (reply.length < 2 || reply.length > FEEDBACK_LIMITS.reply) bad("reply");
+    if (!(await this.store.playerExists(entry.playerId))) throw new EconomyError("not_found", 404);
+
+    const quote = entry.message.length > 200 ? `${entry.message.slice(0, 200)}…` : entry.message;
+    // Id preso ao feedback: reenviar depois de uma falha não duplica a carta.
+    const mail = validateMail(
+      {
+        player_id: entry.playerId,
+        kind: "system",
+        title: "Resposta ao seu feedback",
+        body: `${reply}\n\nSua mensagem: "${quote}"`,
+        rewards: [],
+      },
+      this.now(),
+      `m_${entry.id}`,
+    );
+    await this.store.upsert("mail", [mail]);
+    const patch = {
+      status: "answered" as const,
+      reply,
+      repliedAt: this.now().toISOString(),
+      repliedBy: actor.callsign,
+    };
+    await feedback.update(id, patch);
+    await this.done(actor, "send", "mail", String(mail.id), `Feedback de ${entry.callsign} respondido`);
+    return { ...entry, ...patch };
   }
 
   async saveEvent(actor: AdminActor, input: Row): Promise<Row> {

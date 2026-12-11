@@ -3,6 +3,7 @@ import {
   BANNER_LIMITS,
   DEFAULT_SITE_BANNER,
   bannerFromRows,
+  feedbackFormFromRows,
   type BannerEffect,
   type SiteBanner,
 } from "@afd/economy";
@@ -50,6 +51,7 @@ export function BannerPage({ ctx }: { ctx: Ctx }) {
 
   const set = <K extends keyof Draft>(key: K, v: Draft[K]) => setD((x) => ({ ...x, [key]: v }));
   const bad = (f: string) => badField === f;
+  const formOpen = feedbackFormFromRows(ctx.state.rows.feedback_form ?? []).form?.enabled === true;
   const dirty = JSON.stringify(d) !== JSON.stringify(initial);
   /** Prévia: o que der para desenhar, mesmo com um campo ainda incompleto. */
   const preview: SiteBanner = { ...d, fontSize: Number(d.fontSize) || DEFAULT_SITE_BANNER.fontSize };
@@ -121,15 +123,32 @@ export function BannerPage({ ctx }: { ctx: Ctx }) {
             <div className="ops-form__full">
               <Switch on={d.buttonEnabled} onChange={(v) => set("buttonEnabled", v)} label="Mostrar botão com link" />
             </div>
+            <Field label="O que o botão faz" full bad={bad("buttonAction")}>
+              <Select
+                value={d.buttonAction}
+                onChange={(v) => set("buttonAction", v)}
+                options={[
+                  ["feedback", "Abrir o formulário de feedback"],
+                  ["link", "Abrir um link"],
+                ]}
+              />
+            </Field>
+            {d.buttonAction === "feedback" && !formOpen ? (
+              <p className="ops-note ops-note--warn ops-form__full">
+                O formulário está fechado. Ligue em Jogadores → Feedback → Formulário.
+              </p>
+            ) : null}
             <Field label="Texto do botão" bad={bad("buttonLabel")}>
               <TextIn value={d.buttonLabel} onChange={(v) => set("buttonLabel", v)} maxLength={BANNER_LIMITS.buttonLabel} />
             </Field>
             <Field label="Cor do botão" bad={bad("buttonColor")}>
               <ColorIn value={d.buttonColor} onChange={(v) => set("buttonColor", v)} />
             </Field>
-            <Field label="Link" full hint="https://… ou mailto:…" bad={bad("buttonUrl")}>
-              <TextIn value={d.buttonUrl} onChange={(v) => set("buttonUrl", v)} maxLength={BANNER_LIMITS.buttonUrl} placeholder="https://" />
-            </Field>
+            {d.buttonAction === "link" ? (
+              <Field label="Link" full hint="https://… ou mailto:…" bad={bad("buttonUrl")}>
+                <TextIn value={d.buttonUrl} onChange={(v) => set("buttonUrl", v)} maxLength={BANNER_LIMITS.buttonUrl} placeholder="https://" />
+              </Field>
+            ) : null}
           </div>
         </Panel>
       </div>

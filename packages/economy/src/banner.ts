@@ -20,6 +20,8 @@ export interface SiteBanner {
   fontSize: number;
   effect: BannerEffect;
   buttonEnabled: boolean;
+  /** "link": abre buttonUrl; "feedback": abre o formulário dentro do jogo. */
+  buttonAction: "link" | "feedback";
   buttonLabel: string;
   buttonUrl: string;
   buttonColor: string;
@@ -43,6 +45,7 @@ export const DEFAULT_SITE_BANNER: SiteBanner = {
   fontSize: 14,
   effect: "shine",
   buttonEnabled: false,
+  buttonAction: "link",
   buttonLabel: "Enviar feedback",
   buttonUrl: "",
   buttonColor: "#ffffff",
@@ -96,6 +99,7 @@ export function validateSiteBanner(input: unknown): SiteBanner {
     bad("fontSize");
   }
   if (!(BANNER_EFFECTS as readonly unknown[]).includes(raw.effect)) bad("effect");
+  if (raw.buttonAction !== "link" && raw.buttonAction !== "feedback") bad("buttonAction");
 
   const out: SiteBanner = {
     enabled: flag("enabled"),
@@ -106,6 +110,7 @@ export function validateSiteBanner(input: unknown): SiteBanner {
     fontSize: fontSize as number,
     effect: raw.effect as BannerEffect,
     buttonEnabled: flag("buttonEnabled"),
+    buttonAction: raw.buttonAction as SiteBanner["buttonAction"],
     buttonLabel: text("buttonLabel", BANNER_LIMITS.buttonLabel),
     buttonUrl: text("buttonUrl", BANNER_LIMITS.buttonUrl),
     buttonColor: color("buttonColor"),
@@ -115,7 +120,7 @@ export function validateSiteBanner(input: unknown): SiteBanner {
   if (out.buttonUrl && !isBannerUrl(out.buttonUrl)) bad("buttonUrl");
   if (out.buttonEnabled) {
     if (!out.buttonLabel) bad("buttonLabel");
-    if (!out.buttonUrl) bad("buttonUrl");
+    if (out.buttonAction === "link" && !out.buttonUrl) bad("buttonUrl");
   }
   return out;
 }

@@ -9,6 +9,8 @@ import type {
   AdminPlayerRow,
   AdminState,
   AuditEntry,
+  FeedbackEntry,
+  FeedbackPage,
   Row,
   ToggleEntity,
 } from "@afd/economy";
@@ -69,6 +71,12 @@ export const opsApi = {
   saveSeason: (row: Row) => call<SavedResult>("/admin/seasons", { method: "PUT", body: row }),
   saveSettings: (row: Row) => call<SavedResult>("/admin/settings", { method: "PUT", body: row }),
   saveEvent: (row: Row) => call<SavedResult>("/admin/events", { method: "PUT", body: row }),
+  saveFeedbackForm: (row: Row) => call<SavedResult>("/admin/feedback-form", { method: "PUT", body: row }),
+  feedback: (status: string, offset = 0) => call<FeedbackPage>(`/admin/feedback?status=${status}&offset=${offset}`),
+  replyFeedback: (id: string, message: string) =>
+    call<{ entry: FeedbackEntry }>(`/admin/feedback/${encodeURIComponent(id)}/reply`, { method: "POST", body: { message } }),
+  archiveFeedback: (id: string, archived: boolean) =>
+    call<{ entry: FeedbackEntry }>(`/admin/feedback/${encodeURIComponent(id)}/status`, { method: "PUT", body: { archived } }),
   saveBanner: (row: Row) => call<SavedResult>("/admin/banner", { method: "PUT", body: row }),
   saveShopOffer: (row: Row) => call<SavedResult>("/admin/shop-offers", { method: "PUT", body: row }),
   sendMail: (row: Row) => call<SavedResult>("/admin/mail", { method: "POST", body: row }),
@@ -160,6 +168,15 @@ const FIELD_LABEL: Record<string, string> = {
   buttonLabel: "Texto do botão",
   buttonUrl: "Link (precisa começar com https:// ou mailto:)",
   buttonColor: "Cor do botão",
+  buttonAction: "Ação do botão",
+  intro: "Texto de abertura",
+  categories: "Categorias (1 a 6, sem repetir, até 24 letras)",
+  messageLabel: "Pergunta principal",
+  questions: "Perguntas extras",
+  ratingLabel: "Pergunta da nota",
+  thanks: "Mensagem de agradecimento",
+  guestNote: "Aviso para convidados",
+  reply: "Resposta",
 };
 
 /** Campo inválido (para destacar no formulário) ou null. */
@@ -175,6 +192,8 @@ export function opsErrorText(e: unknown): string {
     if (e.status === 403) return "Esta conta não tem acesso ao painel.";
     if (e.code === "not_found") return "Item não encontrado (talvez já tenha sido removido).";
     if (e.code === "invalid_body") return "Dados inválidos.";
+    if (e.code === "cannot_reply") return "Esse piloto não tem conta vinculada: não dá para responder.";
+    if (e.code === "already_answered") return "Esse feedback já foi respondido.";
     if (e.code === "migration_missing") return "O banco ainda não tem essa tabela: falta aplicar a migration no Supabase.";
   }
   if (e instanceof TypeError) return "Sem conexão com o servidor.";
