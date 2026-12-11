@@ -9,7 +9,11 @@ function linkInfo(url: string) {
     const u = new URL(url, location.href);
     if (u.protocol === "mailto:") return { external: false, feedback: false };
     const same = u.origin === location.origin;
-    return { external: !same, feedback: same && u.hash === FEEDBACK_HASH };
+    // Link do formulário (#feedback) abre o modal daqui mesmo, qualquer que seja o domínio
+    // salvo no painel (ex.: um http://localhost:5173/#feedback esquecido da fase de testes).
+    const local = u.hostname === "localhost" || u.hostname === "127.0.0.1";
+    if (u.hash === FEEDBACK_HASH && (same || local)) return { external: false, feedback: true };
+    return { external: !same, feedback: false };
   } catch {
     return { external: true, feedback: false };
   }
