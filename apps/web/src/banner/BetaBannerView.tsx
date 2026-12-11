@@ -1,7 +1,19 @@
 import type { CSSProperties, Ref } from "react";
 import type { SiteBanner } from "@afd/economy";
-import { openFeedback } from "../feedback/openFeedback";
+import { FEEDBACK_HASH, openFeedback } from "../feedback/openFeedback";
 import "./banner.css";
+
+/** Link do próprio jogo abre na mesma janela; só site de fora abre em outra aba. */
+function linkInfo(url: string) {
+  try {
+    const u = new URL(url, location.href);
+    if (u.protocol === "mailto:") return { external: false, feedback: false };
+    const same = u.origin === location.origin;
+    return { external: !same, feedback: same && u.hash === FEEDBACK_HASH };
+  } catch {
+    return { external: true, feedback: false };
+  }
+}
 
 /** O desenho da faixa: o mesmo no jogo e na prévia do painel. */
 export function BetaBannerView({ banner, innerRef }: { banner: SiteBanner; innerRef?: Ref<HTMLDivElement> }) {
@@ -11,7 +23,7 @@ export function BetaBannerView({ banner, innerRef }: { banner: SiteBanner; inner
     "--bnr-btn": banner.buttonColor,
     "--bnr-size": `${banner.fontSize}px`,
   } as CSSProperties;
-  const external = !/^mailto:/i.test(banner.buttonUrl);
+  const { external, feedback } = linkInfo(banner.buttonUrl);
   return (
     <div ref={innerRef} className={`bnr bnr--${banner.effect}`} style={style} role="region" aria-label="Aviso">
       <span className="bnr__fx" aria-hidden="true" />
@@ -26,6 +38,14 @@ export function BetaBannerView({ banner, innerRef }: { banner: SiteBanner; inner
           className="bnr__btn"
           href={banner.buttonUrl}
           data-sfx="select"
+          onClick={
+            feedback
+              ? (e) => {
+                  e.preventDefault();
+                  openFeedback();
+                }
+              : undefined
+          }
           {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
         >
           {banner.buttonLabel}
