@@ -57,3 +57,6 @@ _to_delete/
 
 # Protótipo de vídeo: clipes, quadros e MP4 gerados
 tools/video/out/
+
+# Material de marketing (não versionar)
+marketing/
