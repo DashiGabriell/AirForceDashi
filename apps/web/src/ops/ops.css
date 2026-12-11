@@ -3223,3 +3223,6 @@ textarea.ops-input {
   font: 500 12px/1.4 var(--font-mono);
   overflow-wrap: anywhere;
 }
+
+/* Instagram */
+.ops-table a.ops-cell-title { color: inherit; text-decoration: underline; text-underline-offset: 3px; }

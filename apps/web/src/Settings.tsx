@@ -13,6 +13,7 @@ import { gameAudio } from "./audio/GameAudio";
 import type { HubId } from "./HubNav";
 import { OpsEntry } from "./ops/OpsEntry";
 import { MenuTop } from "./MenuTop";
+import { LegalLink } from "./legal/LegalModal";
 
 interface Props {
   progress: LocalProgress;
@@ -715,6 +716,13 @@ export function Settings({
               </article>
 
               <OpsEntry online={account.online} />
+
+              <p className="lgl-links">
+                <LegalLink doc="terms">Termos de Uso</LegalLink>
+                <LegalLink doc="privacy">Privacidade</LegalLink>
+                <LegalLink doc="purchases">Compras e reembolso</LegalLink>
+                <LegalLink doc="credits">Créditos</LegalLink>
+              </p>
 
               {!registered ? (
                 <p className="cx-note">

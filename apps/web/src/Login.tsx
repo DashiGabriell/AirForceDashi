@@ -16,6 +16,7 @@ import {
   type Session,
 } from "./api/economyClient";
 import { MenuTop } from "./MenuTop";
+import { LegalConsent } from "./legal/LegalConsent";
 import "./auth.css";
 
 export type AuthKind = "login" | "register";
@@ -64,6 +65,8 @@ export function Login({
     /^dashi-1$/i.test(defaultCallsign) ? "" : defaultCallsign,
   );
   const [showPw, setShowPw] = useState(false);
+  /** Vale para o cadastro e para o convidado. */
+  const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,6 +91,7 @@ export function Login({
       return `A senha precisa ter pelo menos ${PASSWORD_MIN} caracteres.`;
     }
     if (password !== confirm) return "As senhas não coincidem.";
+    if (!accepted) return "Aceite os termos para criar a conta.";
     return null;
   };
 
@@ -120,6 +124,16 @@ export function Login({
   };
 
   const id = (name: string) => `${uid}-${name}`;
+
+  const consent = (
+    <LegalConsent
+      checked={accepted}
+      onChange={(v) => {
+        setAccepted(v);
+        setError(null);
+      }}
+    />
+  );
 
   return (
     <>
@@ -260,6 +274,8 @@ export function Login({
               </div>
             ) : null}
 
+            {isRegister ? consent : null}
+
             {error ? (
               <p className="auth-error" role="alert">
                 {error}
@@ -298,12 +314,15 @@ export function Login({
               <div className="auth-sep" aria-hidden="true">
                 <span>ou</span>
               </div>
+              {isRegister ? null : consent}
               <button
                 type="button"
                 className="btn btn--ghost auth-guest"
                 data-sfx="select"
                 disabled={working}
-                onClick={onGuest}
+                onClick={() =>
+                  accepted ? onGuest() : setError("Aceite os termos para jogar como convidado.")
+                }
               >
                 {guestBusy ? "Conectando…" : "Jogar como convidado"}
               </button>

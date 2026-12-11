@@ -13,10 +13,14 @@ import {
 } from "@afd/economy";
 import { parseCheckpointBoardKey } from "@afd/shared-types";
 import { timingSafeEqual } from "node:crypto";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
-import { MemoryFeedbackStore, type AdminStore, type FeedbackStore } from "@afd/economy";
+import { MemoryFeedbackStore, MemoryInstagramStore, type AdminStore, type FeedbackStore, type InstagramStore } from "@afd/economy";
 import { registerFeedbackRoutes } from "./feedback";
+import { LEGAL_VERSION, MemoryLegalStore, type LegalStore } from "@afd/economy";
+import { SupabaseLegalStore } from "./supabase/legal";
+import { registerInstagramRoutes } from "./instagram";
+import { SupabaseInstagramStore } from "./supabase/instagram";
 import { SupabaseFeedbackStore } from "./supabase/feedback";
 import { createAdminService, registerAdminRoutes } from "./admin";
 import { burnPasswordCheck, hashPassword, verifyPassword } from "./auth/password";
@@ -38,6 +42,12 @@ export function createApiApp(
     admin?: AdminStore | null;
     /** Feedbacks; padrão: Supabase com banco, memória sem. */
     feedback?: FeedbackStore;
+    /** @ do Instagram; padrão: Supabase com banco, memória sem. */
+    instagram?: InstagramStore;
+    /** Aceites dos termos; padrão: Supabase com banco, memória sem. */
+    legal?: LegalStore;
+    /** Exigir o aceite no cadastro e no convidado; só os testes desligam (LEGAL_ENFORCE=off). */
+    requireTerms?: boolean;
     /** Checkout InfinitePay. Sem `apiKey` no objeto, lê INFINITYPAY_API_KEY. */
     checkout?: CheckoutOverrides & {
       fetchImpl?: typeof fetch;
@@ -62,6 +72,37 @@ export function createApiApp(
     options?.checkout?.orders ??
     (db ? new SupabaseCheckoutOrders(db) : new MemoryCheckoutOrders());
   const fetchImpl = options?.checkout?.fetchImpl ?? fetch;
+
+  const instagram =
+    options?.instagram ??
+    (db ? new SupabaseInstagramStore(db) : new MemoryInstagramStore((id) => eco.store.accounts.get(id)?.callsign ?? id));
+
+  const legal = options?.legal ?? (db ? new SupabaseLegalStore(db) : new MemoryLegalStore());
+  const requireTerms = options?.requireTerms ?? process.env.LEGAL_ENFORCE !== "off";
+
+  function assertTerms(accepted: unknown): void {
+    if (requireTerms && accepted !== LEGAL_VERSION) throw new EconomyError("terms_required", 400);
+  }
+
+  async function saveAcceptance(c: Context, playerId: string): Promise<void> {
+    await legal.save({
+      playerId,
+      version: LEGAL_VERSION,
+      acceptedAt: eco.now().toISOString(),
+      ip: clientIp(c.req.raw),
+      userAgent: (c.req.header("User-Agent") ?? "").slice(0, 300),
+    });
+  }
+
+  /** No cadastro, uma falha aqui não derruba a conta: o jogo pede o aceite de novo. */
+  async function tryAcceptance(c: Context, playerId: string, accepted: unknown): Promise<void> {
+    if (accepted !== LEGAL_VERSION) return;
+    try {
+      await saveAcceptance(c, playerId);
+    } catch (e) {
+      console.error("[afd-api] legal acceptance failed", e);
+    }
+  }
 
   let bootstrapped = false;
   async function ensureBoot(): Promise<void> {
@@ -191,7 +232,12 @@ export function createApiApp(
 
   app.post("/auth/guest", async (c) => {
     await ensureBoot();
-    const body = (await c.req.json().catch(() => ({}))) as { callsign?: string };
+    const body = (await c.req.json().catch(() => ({}))) as { callsign?: string; acceptedTerms?: unknown };
+    try {
+      assertTerms(body.acceptedTerms);
+    } catch (e) {
+      return err(c, e);
+    }
     const wanted = normalizeCallsign(body.callsign);
     // Sem nome escolhido, padrão antigo (DASHI-1) ou nome já em uso: P-000001, P-000002, …
     let callsign = wanted;
@@ -205,6 +251,7 @@ export function createApiApp(
     }
     const g = eco.authGuest(callsign);
     await afterWrite(g.playerId);
+    await tryAcceptance(c, g.playerId, body.acceptedTerms);
     return c.json(g);
   });
 
@@ -223,10 +270,12 @@ export function createApiApp(
         email?: unknown;
         password?: unknown;
         callsign?: unknown;
+        acceptedTerms?: unknown;
       };
       const email = normalizeEmail(body.email);
       if (!isValidEmail(email)) throw new EconomyError("invalid_email", 400);
       if (!isValidPassword(body.password)) throw new EconomyError("weak_password", 400);
+      assertTerms(body.acceptedTerms);
       registerLimiter.fail(ip);
 
       // Instância fria: o e-mail pode já existir no banco.
@@ -268,6 +317,7 @@ export function createApiApp(
         }
         await afterWrite(result.playerId);
       }
+      await tryAcceptance(c, result.playerId, body.acceptedTerms);
 
       return c.json(
         {
@@ -338,7 +388,30 @@ export function createApiApp(
     try {
       const playerId = await resolvePlayer(c.req.header("Authorization"));
       const email = eco.store.accounts.get(playerId)?.email ?? null;
-      return c.json({ ...eco.getSnapshot(playerId), email, registered: email !== null });
+      // Sem resposta do banco, o campo some e o jogo não bloqueia ninguém.
+      const legalAccepted = await legal.has(playerId, LEGAL_VERSION).catch((e) => {
+        console.warn("[afd-api] legal lookup failed", e);
+        return undefined;
+      });
+      return c.json({ ...eco.getSnapshot(playerId), email, registered: email !== null, legalAccepted });
+    } catch (e) {
+      return err(c, e);
+    }
+  });
+
+  /** Aceite de quem já tinha conta ou quando os termos mudam. */
+  app.post("/me/legal", async (c) => {
+    try {
+      const playerId = await resolvePlayer(c.req.header("Authorization"));
+      const body = (await c.req.json().catch(() => null)) as { acceptedTerms?: unknown } | null;
+      if (body?.acceptedTerms !== LEGAL_VERSION) throw new EconomyError("terms_required", 400);
+      try {
+        await saveAcceptance(c, playerId);
+      } catch (e) {
+        console.error("[afd-api] legal acceptance failed", e);
+        throw new EconomyError("persist_failed", 503);
+      }
+      return c.json({ ok: true });
     } catch (e) {
       return err(c, e);
     }
@@ -725,9 +798,12 @@ export function createApiApp(
     options?.feedback ?? (db ? new SupabaseFeedbackStore(db) : new MemoryFeedbackStore());
   registerFeedbackRoutes(app, { eco, store: feedback, boot: ensureBoot, resolvePlayer, clientIp });
 
+  registerInstagramRoutes(app, { eco, store: instagram, resolvePlayer });
+
   registerAdminRoutes(app, {
     eco,
     feedback,
+    instagram,
     resolvePlayer,
     // Ficha do piloto: hidrata do banco quem ainda não está na memória.
     ensurePlayer: async (playerId) => {
@@ -952,7 +1028,15 @@ export function createApiApp(
       ? await resolvePlayer(c.req.header("Authorization")).catch(() => null)
       : null;
     const view = eco.leaderboardView(board, periodRaw, playerId, limit);
-    return c.json({ mode, ...view });
+    // O @ é um extra: se a leitura falhar, o ranking sai sem ele.
+    const ids = view.entries.map((e) => e.playerId);
+    if (view.me) ids.push(view.me.playerId);
+    const handles = await instagram.publicHandles(ids).catch(() => new Map<string, string>());
+    const withHandle = <T extends { playerId: string }>(row: T) => {
+      const handle = handles.get(row.playerId);
+      return handle ? { ...row, instagram: handle } : row;
+    };
+    return c.json({ mode, ...view, entries: view.entries.map(withHandle), me: view.me && withHandle(view.me) });
   });
 
   app.get("/shop/premium", async (c) => {

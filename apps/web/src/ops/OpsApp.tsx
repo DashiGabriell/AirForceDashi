@@ -10,11 +10,12 @@ import { Bundles } from "./Bundles";
 import { Passes } from "./Passes";
 import { BannerPage } from "./Banner";
 import { FeedbackPage } from "./Feedback";
+import { InstagramPage } from "./Instagram";
 import { Audit, Daily, Events, Mail, Missions, Players, Shop, type Ctx } from "./Sections";
 import { Icon } from "./ui";
 import { ApiError } from "../api/economyClient";
 
-type Page = "overview" | "missions" | "seasons" | "events" | "shop" | "prices" | "items" | "skins" | "cosmetics" | "bundles" | "mail" | "daily" | "banner" | "feedback" | "players" | "audit";
+type Page = "overview" | "missions" | "seasons" | "events" | "shop" | "prices" | "items" | "skins" | "cosmetics" | "bundles" | "mail" | "daily" | "banner" | "feedback" | "instagram" | "players" | "audit";
 type Route = { page: Page; playerId: string | null };
 
 const ICO: Record<Page, string> = {
@@ -32,6 +33,7 @@ const ICO: Record<Page, string> = {
   daily: "M4 6.5h16v13H4zM4 10.5h16M8.5 4v4M15.5 4v4",
   banner: "M3 4h18v6H3zm0 9h12v2H3zm0 4h8v2H3z",
   feedback: "M4 4h16v12H10l-5 4v-4H4z",
+  instagram: "M4 4h16v16H4zm8 4.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z",
   players: "M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm-8 9c0-4 3.6-7 8-7s8 3 8 7z",
   audit: "M6 2h9l5 5v15H6zm8 1.5V8h4.5M9 12h8M9 15h8M9 18h5",
 };
@@ -60,6 +62,7 @@ const NAV: { group: string; items: [Page, string][] }[] = [
       ["mail", "Correio"],
       ["players", "Jogadores"],
       ["feedback", "Feedback"],
+      ["instagram", "Instagram"],
     ],
   },
   { group: "Segurança", items: [["audit", "Auditoria"]] },
@@ -243,7 +246,7 @@ export function OpsApp() {
       </aside>
 
       <main className="ops-main" key={route.playerId ? `player:${route.playerId}` : page}>
-        {page !== "overview" && page !== "players" && page !== "audit" ? (
+        {page !== "overview" && page !== "players" && page !== "audit" && page !== "instagram" ? (
           <p className="ops-note">
             Ao salvar, a mudança vale na hora para quem está neste servidor e em até 5 minutos para todos.
           </p>
@@ -262,6 +265,7 @@ export function OpsApp() {
         {page === "daily" ? <Daily ctx={ctx} /> : null}
         {page === "banner" ? <BannerPage ctx={ctx} /> : null}
         {page === "feedback" ? <FeedbackPage ctx={ctx} onNewCount={setNewFeedback} /> : null}
+        {page === "instagram" ? <InstagramPage ctx={ctx} onOpen={(playerId) => go("players", playerId)} /> : null}
         {page === "players" ? (
           route.playerId ? (
             <PlayerDetail

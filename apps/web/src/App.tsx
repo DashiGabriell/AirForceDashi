@@ -64,6 +64,7 @@ import { HubFx } from "./HubFx";
 import { TitleBgCycle } from "./TitleBgCycle";
 import { closeLobbySession } from "./net/lobbySession";
 import { BetaBanner } from "./banner/BetaBanner";
+import { LegalGate } from "./legal/LegalGate";
 
 type Screen =
   | "menu"
@@ -90,6 +91,7 @@ export function App() {
   const [playerId, setPlayerId] = useState<string | null>(null);
   /** null = convidado (ou offline). */
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
+  const [needsLegal, setNeedsLegal] = useState(false);
   const [careerTab, setCareerTab] = useState<"ops" | "season" | "rank" | "board">(
     "ops",
   );
@@ -251,6 +253,7 @@ export function App() {
       setApiToken(token);
       setPlayerId(snapshot.playerId);
       setAccountEmail(snapshot.email ?? null);
+      setNeedsLegal(snapshot.legalAccepted === false);
       setApiOnline(true);
       setRank(snapshot.progression.rank);
       setLevel(snapshot.progression.level);
@@ -402,6 +405,7 @@ export function App() {
     setApiToken(null);
     setPlayerId(null);
     setAccountEmail(null);
+    setNeedsLegal(false);
     setApiOnline(false);
     setRank("Cadete");
     setLevel(1);
@@ -442,6 +446,14 @@ export function App() {
       </div>
       <BetaBanner />
       <HubFx screenKey={screen}>{body}</HubFx>
+      {needsLegal && apiToken && authStage === "ready" ? (
+        <LegalGate
+          token={apiToken}
+          guest={!accountEmail}
+          onAccepted={() => setNeedsLegal(false)}
+          onDecline={handleLogout}
+        />
+      ) : null}
     </div>
   );
 

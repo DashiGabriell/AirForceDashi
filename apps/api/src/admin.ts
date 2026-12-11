@@ -1,6 +1,7 @@
 import {
   AdminService,
   EconomyError,
+  INSTAGRAM_ACTIONS,
   MemoryAdminStore,
   catalogFromRows,
   mailFromRows,
@@ -8,6 +9,8 @@ import {
   type AdminStore,
   type EconomyService,
   type FeedbackStore,
+  type InstagramAction,
+  type InstagramStore,
 } from "@afd/economy";
 import type { Context, Hono } from "hono";
 import type { AfdSupabase } from "./supabase/client";
@@ -66,6 +69,7 @@ export function registerAdminRoutes(
     eco: EconomyService;
     admin: AdminService;
     feedback: FeedbackStore;
+    instagram: InstagramStore;
     resolvePlayer: (authHeader: string | undefined) => Promise<string>;
     /**
      * Garante que o piloto está na memória (hidrata do banco se preciso).
@@ -216,6 +220,30 @@ export function registerAdminRoutes(
       const status = b.archived ? "archived" : entry.reply ? "answered" : "new";
       await deps.feedback.update(entry.id, { status });
       return { entry: { ...entry, status } };
+    }),
+  );
+  app.get(
+    "/admin/instagram",
+    handle(async (c) => {
+      await actor(c);
+      return { rows: await deps.instagram.list(200) };
+    }),
+  );
+  app.put(
+    "/admin/instagram/:playerId",
+    handle(async (c) => {
+      const a = await actor(c);
+      const action = (await body(c)).action as InstagramAction;
+      if (!INSTAGRAM_ACTIONS.includes(action)) throw new EconomyError("invalid:action", 400);
+      const link = await deps.instagram.get(c.req.param("playerId") ?? "");
+      if (!link) throw new EconomyError("not_found", 404);
+      if (action !== "dismiss") {
+        // Liberado volta oculto: quem decide mostrar é o piloto.
+        await deps.instagram.save({ ...link, blocked: action === "block", public: false, updatedAt: eco.now().toISOString() });
+      }
+      await deps.instagram.clearReports(link.playerId);
+      await admin.noteInstagram(a, link.playerId, action, link.handle);
+      return { ok: true };
     }),
   );
   app.put(

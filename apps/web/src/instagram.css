@@ -1,0 +1,34 @@
+.ig-ico { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; }
+.ig-ico__dot { fill: currentColor; stroke: none; }
+
+/* Perfil */
+.pf-ig { margin: 14px 0 0; max-width: 520px; }
+.pf-ig__view { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.pf-ig__view .pf-id__edit .ig-ico { width: 12px; height: 12px; }
+.pf-ig__link { display: inline-flex; align-items: center; gap: 7px; font: 600 13px/1 var(--font-mono); color: var(--c-white); text-decoration: none; overflow-wrap: anywhere; }
+.pf-ig__link:hover { color: var(--car-red-hot); }
+.pf-ig__state { padding: 4px 7px; font: 600 9px/1 var(--font-mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--c-grey); border: 1px solid rgba(255, 255, 255, 0.15); }
+.pf-ig__state.is-public { color: var(--car-gold); border-color: rgba(245, 194, 75, 0.45); }
+.pf-ig__row { display: flex; align-items: center; max-width: 320px; background: rgba(0, 0, 0, 0.5); border: 1px solid var(--car-red); }
+.pf-ig__row:focus-within { box-shadow: 0 0 0 2px rgba(209, 30, 36, 0.35); }
+.pf-ig__at { padding-left: 12px; font: 600 15px/1 var(--font-mono); color: var(--c-grey); }
+.pf-ig__row .pf-ig__input { flex: 1; width: auto; min-width: 0; margin: 0; padding: 10px 12px 10px 4px; font: 500 15px/1.2 var(--font-mono); color: #fff; background: none; border: 0; border-radius: 0; box-shadow: none; outline: none; }
+.pf-ig__check { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 0.85rem; color: var(--c-white); cursor: pointer; }
+.pf-ig__check input { width: 15px; height: 15px; accent-color: var(--car-red); }
+.pf-ig__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pf-ig__remove { padding: 0; margin-left: 6px; font-size: 0.8rem; color: var(--c-grey); text-decoration: underline; background: none; border: 0; cursor: pointer; }
+.pf-ig__remove:hover { color: var(--car-red-hot); }
+.pf-ig__hint { font-size: 0.78rem; color: var(--c-grey); }
+p.pf-ig__hint:not(.pf-ig) { margin: 8px 0 0; }
+
+/* Ranking */
+.rank-ig { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.rank-ig__link { display: inline-flex; align-items: center; gap: 5px; font: 500 11px/1 var(--font-mono); color: var(--c-grey); text-decoration: none; }
+.rank-ig__link:hover { color: var(--car-red-hot); }
+.rank-ig__report { min-width: 18px; padding: 2px 5px; font: 700 9px/1.2 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--c-grey); background: none; border: 1px solid rgba(255, 255, 255, 0.15); cursor: pointer; opacity: 0.45; }
+.rank-ig__report:hover, .rank-ig__report:focus-visible, .rank-ig__report.is-open { opacity: 1; color: #fff; border-color: var(--car-red); }
+.rank-ig__report:disabled { cursor: default; }
+
+@media (max-width: 720px) {
+  .rank-ig__link span { display: none; }
+}

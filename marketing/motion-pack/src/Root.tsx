@@ -1,6 +1,7 @@
 import { Composition, Folder, Still } from "remotion";
-import { duracao, Reel } from "./componentes";
+import { duracao, Reel, temClipe } from "./componentes";
 import { Capa, FolhaSvg, RenderJato } from "./extras";
+import { Partida, QUADROS_PARTIDA } from "./partida/Partida";
 import { FPS } from "./tema";
 import { VIDEOS } from "./videos";
 
@@ -15,6 +16,16 @@ export const Root = () => (
         <Composition key={v.id} id={v.id} component={() => <Reel {...v.roteiro} />} fps={FPS} durationInFrames={duracao(v.roteiro, FPS)} {...VERTICAL} />
       ))}
     </Folder>
+    {temClipe("partida-sp") ? (
+      <Folder name="Partida">
+        <Composition id="V09-Partida" component={Partida} fps={FPS} durationInFrames={QUADROS_PARTIDA} {...VERTICAL} />
+      </Folder>
+    ) : null}
+    {temClipe("partida-sp-16x9") ? (
+      <Folder name="Partida-16x9">
+        <Composition id="V09-Partida-16x9" component={() => <Partida largo />} fps={FPS} durationInFrames={QUADROS_PARTIDA} {...DEITADO} />
+      </Folder>
+    ) : null}
     <Folder name="Outros-formatos">
       <Composition id="V01-Trailer-16x9" component={() => <Reel {...VIDEOS[0]!.roteiro} />} fps={FPS} durationInFrames={duracao(VIDEOS[0]!.roteiro, FPS)} {...DEITADO} />
       <Composition id="V02-Modos-4x5" component={() => <Reel {...VIDEOS[1]!.roteiro} />} fps={FPS} durationInFrames={duracao(VIDEOS[1]!.roteiro, FPS)} {...FEED} />

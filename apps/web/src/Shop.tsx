@@ -38,6 +38,8 @@ import { friendlyError } from "./api/errorText";
 import { publishedDecal, useDecals, type PublishedDecal } from "./api/publishedCosmetics";
 import { skinAssetUrl } from "./api/publishedSkins";
 import "./shop-rotation.css";
+import { LEGAL_PURCHASE_AGE } from "@afd/economy";
+import { LegalLink } from "./legal/LegalModal";
 
 type Tab = "offers" | "credits" | "premium" | "pass";
 type KindFilter = "all" | "skin" | "emblem" | "decal" | "frame";
@@ -1520,6 +1522,12 @@ export function Shop({
                 ? "O pagamento abre na InfinitePay, com Pix ou cartão. O item entra na conta quando o pagamento for confirmado."
                 : "Itens cosméticos · sem efeito em combate"}
             </p>
+            {pending.kind === "pack" || (pending.kind === "pass" && pending.pay === "brl") ? (
+              <p className="shp-confirm__note">
+                Ao continuar, você declara ter {LEGAL_PURCHASE_AGE} anos ou mais e aceita a{" "}
+                <LegalLink doc="purchases">Política de Compras e Reembolso</LegalLink>.
+              </p>
+            ) : null}
             <footer className="hg-info__foot">
               <button type="button" className="hg-ghost" data-sfx="select" disabled={busy} onClick={() => setPending(null)}>
                 Cancelar

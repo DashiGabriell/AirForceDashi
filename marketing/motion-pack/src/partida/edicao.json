@@ -1,0 +1,13 @@
+{
+  "origem": "C:/Users/Gabriell/Downloads/afd-20261211-145620-com-hud.mp4",
+  "corte": { "x": 293, "largura": 780 },
+  "segmentos": [
+    { "de": 0, "ate": 7, "vel": 1 },
+    { "de": 7, "ate": 23.5, "vel": 2.5 },
+    { "de": 23.5, "ate": 46, "vel": 6 },
+    { "de": 46, "ate": 50, "vel": 1 },
+    { "de": 50, "ate": 60, "vel": 5 },
+    { "de": 60, "ate": 73, "vel": 2 },
+    { "de": 73, "ate": 83.4, "vel": 1 }
+  ]
+}

@@ -1,0 +1,194 @@
+/* Termos: documentos, aceite e bloqueio — tokens do reestilo-ds.css */
+
+.lgl {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(5, 5, 7, 0.82);
+  backdrop-filter: blur(6px);
+}
+
+/* O documento aberto pelo bloqueio fica por cima dele (entra depois no body). */
+.lgl--gate {
+  z-index: 399;
+}
+
+.lgl__card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(720px, 100%);
+  max-height: min(86vh, 86dvh);
+  padding: 22px 24px;
+  color: var(--c-white);
+}
+
+.lgl__card--gate {
+  width: min(460px, 100%);
+  overflow-y: auto;
+}
+
+.lgl__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lgl__kicker {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.22em;
+  color: var(--c-red-hot);
+}
+
+.lgl__title {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.lgl__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  gap: 4px;
+  border-bottom: 1px solid var(--c-line);
+}
+
+.lgl__tab {
+  padding: 8px 12px 10px;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--c-grey);
+  border-bottom: 2px solid transparent;
+}
+
+.lgl__tab:hover,
+.lgl__tab.is-on {
+  color: var(--c-white);
+}
+
+.lgl__tab.is-on {
+  border-bottom-color: var(--c-red);
+}
+
+.lgl__body {
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 8px;
+  user-select: text;
+  scrollbar-width: thin;
+  scrollbar-color: #4a4a50 transparent;
+}
+
+.lgl__body h3 {
+  margin: 14px 0 6px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--c-white);
+}
+
+.lgl__body section:first-child h3 {
+  margin-top: 0;
+}
+
+.lgl__body p,
+.lgl__lead {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--c-grey);
+}
+
+.lgl__error {
+  margin: 0;
+  padding: 9px 12px;
+  font-size: 0.88rem;
+  background: rgba(209, 30, 36, 0.16);
+  border-left: 3px solid var(--c-red);
+}
+
+.lgl__card--gate .btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.lgl-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  text-align: left;
+}
+
+.lgl-consent input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--c-red);
+  cursor: pointer;
+}
+
+.lgl-consent p {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: var(--c-grey);
+}
+
+.lgl-consent label {
+  cursor: pointer;
+}
+
+.lgl-link {
+  display: inline;
+  padding: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: none;
+  color: var(--c-white);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.lgl-link:hover {
+  color: var(--c-red-hot);
+}
+
+.lgl-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 12px 0 0;
+  font-size: 0.8rem;
+}
+
+@media (max-width: 520px) {
+  .lgl {
+    padding: 8px;
+  }
+
+  .lgl__card {
+    padding: 16px;
+    max-height: min(94vh, 94dvh);
+  }
+
+  .lgl__title {
+    font-size: 1.6rem;
+  }
+}

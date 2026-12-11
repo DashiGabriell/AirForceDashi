@@ -10,5 +10,7 @@ export default defineConfig({
   },
   test: {
     include: ["src/**/*.test.ts"],
+    // O aceite obrigatório tem teste próprio (legal.test.ts).
+    env: { LEGAL_ENFORCE: "off" },
   },
 });

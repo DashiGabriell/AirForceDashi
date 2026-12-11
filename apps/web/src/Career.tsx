@@ -11,6 +11,7 @@ import {
   parseCheckpointBoardKey,
 } from "@afd/shared-types";
 import "./daily.css";
+import { RankInstagram } from "./RankInstagram";
 import {
   claimOperationApi,
   swapOperationApi,
@@ -595,6 +596,7 @@ function BoardTab({
   state,
   selfId,
   selfCallsign,
+  token,
   onMode,
   onPeriod,
   onCourse,
@@ -607,6 +609,8 @@ function BoardTab({
   state: Remote<LeaderboardView>;
   selfId: string | null;
   selfCallsign: string;
+  /** Sessão, para denunciar um @. */
+  token: string | null;
   onMode: (m: BoardMode) => void;
   onPeriod: (p: LeaderboardPeriod) => void;
   onCourse: (c: string) => void;
@@ -681,6 +685,14 @@ function BoardTab({
               <Insignia index={rankIndexOf(level)} className="car-insignia--row" />
               {e.rankName} · Nv {level}
             </span>
+          ) : null}
+          {e.instagram ? (
+            <RankInstagram
+              key={e.instagram}
+              handle={e.instagram}
+              playerId={e.playerId}
+              token={mine ? null : token}
+            />
           ) : null}
         </span>
       </span>
@@ -1226,6 +1238,7 @@ export function Career({
               state={board}
               selfId={playerId ?? null}
               selfCallsign={progress.callsign}
+              token={apiToken ?? null}
               onMode={setBoardMode}
               onPeriod={setBoardPeriod}
               onCourse={setCpCourse}

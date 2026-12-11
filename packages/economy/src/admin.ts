@@ -1552,6 +1552,12 @@ export class AdminService {
     return { allowed };
   }
 
+  /** Auditoria da moderação do Instagram (a gravação é feita pela API). */
+  async noteInstagram(actor: AdminActor, playerId: string, action: string, handle: string): Promise<void> {
+    const what = action === "block" ? "removido" : action === "unblock" ? "liberado" : "denúncias descartadas";
+    await this.done(actor, "toggle", "instagram", playerId, `Instagram @${handle}: ${what}`);
+  }
+
   async audit(limit = 50): Promise<AuditEntry[]> {
     return this.store.auditLog(Math.max(1, Math.min(200, Math.floor(limit))));
   }

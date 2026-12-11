@@ -23,6 +23,7 @@ import {
   type SortieRecord,
 } from "@afd/economy";
 import { FramedAvatar } from "./FramedAvatar";
+import { InstagramField } from "./InstagramField";
 import { frameLook, publishedEmblem, setMyFrameId, useEmblems, useFrames, useMyFrameId } from "./api/publishedCosmetics";
 import {
   authErrorMessage,
@@ -720,6 +721,7 @@ export function Profile({
                       <strong>{fmt(xp.into)}</strong> / {fmt(xp.need)} XP para o nível {xp.level + 1}
                     </p>
                   </div>
+                  {apiOnline && apiToken ? <InstagramField token={apiToken} /> : null}
                 </div>
 
                 <div className="pf-wallet">

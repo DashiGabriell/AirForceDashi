@@ -11,6 +11,8 @@ import type {
   AuditEntry,
   FeedbackEntry,
   FeedbackPage,
+  InstagramAction,
+  InstagramAdminRow,
   Row,
   ToggleEntity,
 } from "@afd/economy";
@@ -77,6 +79,9 @@ export const opsApi = {
     call<{ entry: FeedbackEntry }>(`/admin/feedback/${encodeURIComponent(id)}/reply`, { method: "POST", body: { message } }),
   archiveFeedback: (id: string, archived: boolean) =>
     call<{ entry: FeedbackEntry }>(`/admin/feedback/${encodeURIComponent(id)}/status`, { method: "PUT", body: { archived } }),
+  instagram: () => call<{ rows: InstagramAdminRow[] }>("/admin/instagram"),
+  moderateInstagram: (playerId: string, action: InstagramAction) =>
+    call<{ ok: true }>(`/admin/instagram/${encodeURIComponent(playerId)}`, { method: "PUT", body: { action } }),
   saveBanner: (row: Row) => call<SavedResult>("/admin/banner", { method: "PUT", body: row }),
   saveShopOffer: (row: Row) => call<SavedResult>("/admin/shop-offers", { method: "PUT", body: row }),
   sendMail: (row: Row) => call<SavedResult>("/admin/mail", { method: "POST", body: row }),

@@ -13,6 +13,7 @@ import {
 } from "@afd/game-core";
 import { Aircraft } from "@afd/shared-types";
 import type { AircraftId, ChallengeMatchResult, ChallengeView, PlayerRecord } from "@afd/economy";
+import { LEGAL_VERSION } from "@afd/economy";
 
 const TOKEN_KEY = "afd_api_token_v1";
 /**
@@ -31,6 +32,8 @@ export interface ApiSnapshot {
   /** null = conta guest (sem login). */
   email?: string | null;
   registered?: boolean;
+  /** false = falta aceitar os termos vigentes (ausente em APIs antigas). */
+  legalAccepted?: boolean;
   wallet: { credits: number; dashiCoins: number };
   progression: { xp: number; level: number; rank: string };
   aircraft: Array<{ aircraftId: FleetAircraftId }>;
@@ -190,6 +193,8 @@ export interface LeaderboardEntry {
   level?: number;
   rankName?: string;
   avatarId?: number;
+  /** @ do Instagram, só quando o piloto escolheu mostrar. */
+  instagram?: string;
   /** TvT: totals behind the score. */
   stats?: { matches: number; wins: number; kills: number; deaths: number };
 }
@@ -305,7 +310,10 @@ export async function startGuestSession(callsign?: string): Promise<Session> {
   const chosen = callsign?.trim() ?? "";
   const g = await req<{ token: string }>("/auth/guest", {
     method: "POST",
-    body: JSON.stringify(chosen && chosen.toLowerCase() !== "dashi-1" ? { callsign: chosen } : {}),
+    body: JSON.stringify({
+      ...(chosen && chosen.toLowerCase() !== "dashi-1" ? { callsign: chosen } : {}),
+      acceptedTerms: LEGAL_VERSION,
+    }),
   });
   saveApiToken(g.token);
   const snapshot = await req<ApiSnapshot>("/me", {}, g.token);
@@ -322,7 +330,7 @@ export async function registerApi(
 ): Promise<Session> {
   const r = await req<{ token: string }>(
     "/auth/register",
-    { method: "POST", body: JSON.stringify(input) },
+    { method: "POST", body: JSON.stringify({ ...input, acceptedTerms: LEGAL_VERSION }) },
     guestToken,
   );
   saveApiToken(r.token);
@@ -341,6 +349,10 @@ export async function loginApi(input: {
   saveApiToken(r.token);
   const snapshot = await req<ApiSnapshot>("/me", {}, r.token);
   return { token: r.token, snapshot };
+}
+
+export async function acceptTermsApi(token: string): Promise<void> {
+  await req("/me/legal", { method: "POST", body: JSON.stringify({ acceptedTerms: LEGAL_VERSION }) }, token);
 }
 
 /** Mensagem PT-BR para o código de erro de auth. */
@@ -363,6 +375,8 @@ export function authErrorMessage(e: unknown): string {
       return "E-mail ou senha incorretos.";
     case "rate_limited":
       return "Muitas tentativas. Aguarde alguns minutos.";
+    case "terms_required":
+      return "Os termos mudaram. Recarregue a página e aceite novamente.";
     case "persist_failed":
       return "Não foi possível salvar a conta agora. Tente novamente.";
     case "network":
@@ -469,6 +483,30 @@ export async function saveCallsignApi(token: string, callsign: string): Promise<
     token,
   );
   return res.callsign;
+}
+
+export interface MyInstagram {
+  handle: string;
+  public: boolean;
+  blocked: boolean;
+}
+
+export async function fetchInstagram(token: string): Promise<MyInstagram | null> {
+  return (await req<{ instagram: MyInstagram | null }>("/me/instagram", {}, token)).instagram;
+}
+
+/** `handle: null` desvincula. */
+export async function saveInstagram(token: string, handle: string | null, isPublic: boolean): Promise<MyInstagram | null> {
+  const res = await req<{ instagram: MyInstagram | null }>(
+    "/me/instagram",
+    { method: "PUT", body: JSON.stringify({ handle, public: isPublic }) },
+    token,
+  );
+  return res.instagram;
+}
+
+export async function reportInstagram(token: string, playerId: string): Promise<void> {
+  await req("/leaderboard/report-instagram", { method: "POST", body: JSON.stringify({ playerId }) }, token);
 }
 
 /** Salva o retrato do piloto na conta. Devolve o id salvo. */
