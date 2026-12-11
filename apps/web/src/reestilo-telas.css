@@ -3040,10 +3040,24 @@ body.tela.tela--lobby {
   z-index: 2;
   flex: 1;
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto minmax(min-content, 1fr);
   gap: 14px;
   min-height: 0;
   padding: 4px 28px 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+@media (max-height: 820px) {
+  .lobby-match {
+    padding: 2px 16px 0;
+  }
+  .lobby-match__vs {
+    display: none;
+  }
+  .lobby-match__note {
+    margin-top: 4px;
+  }
 }
 
 .lobby-match {
@@ -3133,7 +3147,7 @@ body.tela.tela--lobby {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 18px;
-  min-height: 0;
+  min-height: min-content;
   align-items: stretch;
   padding-bottom: 8px;
 }
@@ -3141,12 +3155,22 @@ body.tela.tela--lobby {
 .lobby-team {
   display: flex;
   flex-direction: column;
-  min-height: 0;
+  min-height: min-content;
   border: 1px solid var(--c-line);
   background: rgba(14, 14, 16, 0.62);
   backdrop-filter: blur(6px);
   clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
-  overflow: hidden;
+}
+
+.lobby-team__tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lobby-team__swap {
+  font-size: 0.75rem;
+  padding: 0.25rem 0.6rem;
 }
 
 .lobby-team--blue {
@@ -3199,8 +3223,7 @@ body.tela.tela--lobby {
   flex-direction: column;
   gap: 6px;
   flex: 1;
-  min-height: 0;
-  overflow: auto;
+  min-height: min-content;
 }
 
 .lobby-slot {

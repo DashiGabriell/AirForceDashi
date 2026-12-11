@@ -574,26 +574,21 @@ export function Lobby({
                     aria-label={`Time ${teamName}`}
                   >
                     <header className="lobby-team__head">
-                      <h3 className="lobby-team__name">
-                        {teamName}
+                      <h3 className="lobby-team__name">{teamName}</h3>
+                      <span className="lobby-team__tools">
                         {canSwitch ? (
                           <button
                             type="button"
-                            className="btn btn--ghost"
-                            style={{
-                              marginLeft: "0.5rem",
-                              fontSize: "0.75rem",
-                              padding: "0.25rem 0.5rem",
-                            }}
+                            className="btn btn--ghost lobby-team__swap"
                             onClick={() => handleChangeTeam(tid as TeamId)}
                             data-sfx="select"
                           >
                             trocar
                           </button>
                         ) : null}
-                      </h3>
-                      <span className="lobby-team__count">
-                        {teamPlayers.length} / {room.teamSize}
+                        <span className="lobby-team__count">
+                          {teamPlayers.length} / {room.teamSize}
+                        </span>
                       </span>
                     </header>
                     <ul className="lobby-slots">
