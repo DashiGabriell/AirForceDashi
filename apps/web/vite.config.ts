@@ -45,6 +45,7 @@ export default defineConfig({
       "/admin": "http://localhost:8787",
       "/skins": "http://localhost:8787",
       "/cosmetics": "http://localhost:8787",
+      "/banner": "http://localhost:8787",
       "/skin-files": "http://localhost:8787",
     },
   },

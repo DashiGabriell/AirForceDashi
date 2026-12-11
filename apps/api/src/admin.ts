@@ -177,6 +177,10 @@ export function registerAdminRoutes(
     handle(async (c) => saved(await admin.saveSettings(await actor(c), await body(c)))),
   );
   app.put(
+    "/admin/banner",
+    handle(async (c) => saved(await admin.saveBanner(await actor(c), await body(c)))),
+  );
+  app.put(
     "/admin/events",
     handle(async (c) => saved(await admin.saveEvent(await actor(c), await body(c)))),
   );

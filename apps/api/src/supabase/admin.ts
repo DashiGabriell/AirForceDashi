@@ -259,6 +259,7 @@ async function rowsIn(db: AfdSupabase, table: "afd_player_wallets" | "afd_player
 
 /** Erro do banco: CHECK/FK violado vira 400 legível; o resto, 500. */
 function dbError(where: string, e: { code?: string; message: string }): Error {
+  if (isMissingTable(e)) return new EconomyError("migration_missing", 503);
   if (e.code === "23503") return new EconomyError("invalid:player_id", 400);
   if (e.code === "23514" || e.code === "23505" || e.code === "22P02") {
     return new EconomyError("invalid:row", 400);

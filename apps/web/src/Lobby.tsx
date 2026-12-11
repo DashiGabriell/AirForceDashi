@@ -23,6 +23,7 @@ import { PTT_PROX_LABEL, PTT_TEAM_LABEL, VoiceChat, useVoice } from "./net/Voice
 import { VoiceHud } from "./net/VoiceHud";
 import { MatchResultModal } from "./net/MatchResultModal";
 import { MedalWatch } from "./medals/medalFeed";
+import { useHideSiteBanner } from "./banner/siteBanner";
 import { FramedAvatar } from "./FramedAvatar";
 import { frameLook, myNetDecals, useFrames, useMyDecalLoadout, useMyFrameId } from "./api/publishedCosmetics";
 
@@ -65,6 +66,8 @@ export function Lobby({
   const [client, setClient] = useState<NetClient | null>(null);
   const [room, setRoom] = useState<RoomState | null>(null);
   const [flying, setFlying] = useState(false);
+  // A partida roda dentro da tela do lobby: a faixa dos menus sai de cena.
+  useHideSiteBanner(flying);
   const [result, setResult] = useState<MatchResult | null>(null);
   const [reward, setReward] = useState<MatchReward | null>(null);
   /** Match id the server said will pay nothing (stop the "calculating" spinner). */

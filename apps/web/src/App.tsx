@@ -63,6 +63,7 @@ import type { NoticeData } from "./Notice";
 import { HubFx } from "./HubFx";
 import { TitleBgCycle } from "./TitleBgCycle";
 import { closeLobbySession } from "./net/lobbySession";
+import { BetaBanner } from "./banner/BetaBanner";
 
 type Screen =
   | "menu"
@@ -439,6 +440,7 @@ export function App() {
         <div className={`tela__bg-veil ${opts?.veil ?? "tela__bg-veil--hub"}`} />
         <div className="tela__bg-grain" />
       </div>
+      <BetaBanner />
       <HubFx screenKey={screen}>{body}</HubFx>
     </div>
   );

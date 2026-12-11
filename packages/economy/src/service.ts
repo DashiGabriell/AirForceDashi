@@ -1,3 +1,4 @@
+import { DEFAULT_SITE_BANNER, type SiteBanner } from "./banner";
 import {
   AD_LEVEL_COUNT,
   AIRCRAFT_ENUM_BY_ID,
@@ -1288,6 +1289,11 @@ export class EconomyService {
   /** Skins de textura publicadas no painel (vazio sem LiveOps carregado). */
   publishedSkins(): PublishedSkinDef[] {
     return this.liveOps.skins ?? [];
+  }
+
+  /** Faixa de aviso dos menus (desligada enquanto o painel não publicar uma). */
+  siteBanner(): SiteBanner {
+    return this.liveOps.banner ?? DEFAULT_SITE_BANNER;
   }
 
   /** Molduras/emblemas/decalques publicados no painel e à venda (vazio sem LiveOps). */

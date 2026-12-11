@@ -8,11 +8,12 @@ import { Skins } from "./Skins";
 import { Cosmetics } from "./Cosmetics";
 import { Bundles } from "./Bundles";
 import { Passes } from "./Passes";
+import { BannerPage } from "./Banner";
 import { Audit, Daily, Events, Mail, Missions, Players, Shop, type Ctx } from "./Sections";
 import { Icon } from "./ui";
 import { ApiError } from "../api/economyClient";
 
-type Page = "overview" | "missions" | "seasons" | "events" | "shop" | "prices" | "items" | "skins" | "cosmetics" | "bundles" | "mail" | "daily" | "players" | "audit";
+type Page = "overview" | "missions" | "seasons" | "events" | "shop" | "prices" | "items" | "skins" | "cosmetics" | "bundles" | "mail" | "daily" | "banner" | "players" | "audit";
 type Route = { page: Page; playerId: string | null };
 
 const ICO: Record<Page, string> = {
@@ -28,6 +29,7 @@ const ICO: Record<Page, string> = {
   bundles: "M21 8.5 12 3 3 8.5v7L12 21l9-5.5zm-9-3.2 6.2 3.8L12 12.9 5.8 9.1zm-7 5.6 6 3.7v4.1l-6-3.7zm8 7.8v-4.1l6-3.7v4.1z",
   mail: "M3 5h18v14H3zm2 2v.5l7 4.5 7-4.5V7zm0 2.9V17h14V9.9l-7 4.5z",
   daily: "M4 6.5h16v13H4zM4 10.5h16M8.5 4v4M15.5 4v4",
+  banner: "M3 4h18v6H3zm0 9h12v2H3zm0 4h8v2H3z",
   players: "M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm-8 9c0-4 3.6-7 8-7s8 3 8 7z",
   audit: "M6 2h9l5 5v15H6zm8 1.5V8h4.5M9 12h8M9 15h8M9 18h5",
 };
@@ -41,6 +43,7 @@ const NAV: { group: string; items: [Page, string][] }[] = [
       ["seasons", "Passes"],
       ["events", "Eventos"],
       ["daily", "Retorno diário"],
+      ["banner", "Faixa de aviso"],
     ],
   },
   {
@@ -242,6 +245,7 @@ export function OpsApp() {
         {page === "bundles" ? <Bundles ctx={ctx} /> : null}
         {page === "mail" ? <Mail ctx={ctx} composeTo={mailTo} onComposed={() => setMailTo(null)} /> : null}
         {page === "daily" ? <Daily ctx={ctx} /> : null}
+        {page === "banner" ? <BannerPage ctx={ctx} /> : null}
         {page === "players" ? (
           route.playerId ? (
             <PlayerDetail

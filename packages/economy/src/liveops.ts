@@ -14,6 +14,7 @@ import type { PublishedSkinDef } from "./skins";
 import type { PublishedBundleDef } from "./bundles";
 import type { PublishedCosmeticDef } from "./cosmetics";
 import type { ShopItemOverride } from "./shopItems";
+import type { SiteBanner } from "./banner";
 import type { ShopOfferDef } from "./shop";
 import type { MatchMode, OperationDef, OperationKind, OperationMetric } from "./schemas";
 
@@ -67,6 +68,8 @@ export interface LiveOpsCatalog {
   shopItems?: ShopItemOverride[];
   /** Pacotes de skins e cosméticos publicados no painel (ausente = nenhum). */
   bundles?: PublishedBundleDef[];
+  /** Faixa de aviso dos menus, editada no painel (ausente = desligada). */
+  banner?: SiteBanner;
   /** Calendário de login e 1ª vitória editados no painel (ausente = padrão do código). */
   daily?: DailyConfig;
 }

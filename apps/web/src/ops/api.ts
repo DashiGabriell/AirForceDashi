@@ -69,6 +69,7 @@ export const opsApi = {
   saveSeason: (row: Row) => call<SavedResult>("/admin/seasons", { method: "PUT", body: row }),
   saveSettings: (row: Row) => call<SavedResult>("/admin/settings", { method: "PUT", body: row }),
   saveEvent: (row: Row) => call<SavedResult>("/admin/events", { method: "PUT", body: row }),
+  saveBanner: (row: Row) => call<SavedResult>("/admin/banner", { method: "PUT", body: row }),
   saveShopOffer: (row: Row) => call<SavedResult>("/admin/shop-offers", { method: "PUT", body: row }),
   sendMail: (row: Row) => call<SavedResult>("/admin/mail", { method: "POST", body: row }),
   /** Skin de textura: arquivos (WebP em data URL) só na criação ou ao trocar a pintura. */
@@ -150,6 +151,15 @@ const FIELD_LABEL: Record<string, string> = {
   tintable: "Recolorir",
   layers: "Camadas (demais, ou imagens próprias pesadas demais)",
   not_for_sale: "Decalques ainda não vão para a loja",
+  tag: "Selo",
+  text: "Texto",
+  bgColor: "Cor da faixa",
+  textColor: "Cor do texto",
+  fontSize: "Tamanho da fonte",
+  effect: "Efeito",
+  buttonLabel: "Texto do botão",
+  buttonUrl: "Link (precisa começar com https:// ou mailto:)",
+  buttonColor: "Cor do botão",
 };
 
 /** Campo inválido (para destacar no formulário) ou null. */
@@ -165,6 +175,7 @@ export function opsErrorText(e: unknown): string {
     if (e.status === 403) return "Esta conta não tem acesso ao painel.";
     if (e.code === "not_found") return "Item não encontrado (talvez já tenha sido removido).";
     if (e.code === "invalid_body") return "Dados inválidos.";
+    if (e.code === "migration_missing") return "O banco ainda não tem essa tabela: falta aplicar a migration no Supabase.";
   }
   if (e instanceof TypeError) return "Sem conexão com o servidor.";
   return "Algo deu errado. Tente de novo.";

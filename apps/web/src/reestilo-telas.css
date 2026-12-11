@@ -235,7 +235,7 @@ body:has(.tela--menu)::-webkit-scrollbar,
   align-items: end;
   justify-content: space-between;
   gap: 24px;
-  min-height: calc(100vh - 140px);
+  min-height: calc(100vh - 140px - var(--bnr-h, 0px));
   padding: 24px 28px 28px;
 }
 
@@ -510,7 +510,7 @@ body:has(.tela--menu)::-webkit-scrollbar,
   grid-template-columns: minmax(260px, 380px) minmax(280px, 1fr);
   gap: 20px;
   padding: 8px 28px 112px;
-  min-height: calc(100vh - 200px);
+  min-height: calc(100vh - 200px - var(--bnr-h, 0px));
 }
 
 .pre-col__label {
@@ -965,7 +965,7 @@ body:has(.tela--menu)::-webkit-scrollbar,
   grid-template-columns: 180px minmax(0, 1fr);
   gap: 24px;
   padding: 8px 28px 40px;
-  min-height: calc(100vh - 110px);
+  min-height: calc(100vh - 110px - var(--bnr-h, 0px));
 }
 
 .hub-shell--single {
@@ -2368,7 +2368,7 @@ body.tela.tela--profile {
   grid-template-columns: none;
   max-width: none;
   padding-top: 12px;
-  min-height: calc(100vh - 150px);
+  min-height: calc(100vh - 150px - var(--bnr-h, 0px));
 }
 
 .profile-layout {

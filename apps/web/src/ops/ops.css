@@ -3113,3 +3113,33 @@ textarea.ops-input {
     grid-template-columns: 1fr;
   }
 }
+
+/* Faixa de aviso */
+.ops-bnr-preview {
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+  transition: opacity 0.2s, filter 0.2s;
+}
+.ops-bnr-preview.is-off {
+  opacity: 0.55;
+  filter: grayscale(0.5);
+}
+.ops-bnr-preview .bnr__btn {
+  pointer-events: none;
+}
+.ops-color {
+  display: flex;
+  gap: 8px;
+}
+.ops-color input[type="color"] {
+  flex: 0 0 44px;
+  width: 44px;
+  align-self: stretch;
+  padding: 2px;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  cursor: pointer;
+}
+.ops-color .ops-input {
+  flex: 1;
+  min-width: 0;
+}

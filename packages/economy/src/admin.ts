@@ -84,6 +84,7 @@ import {
   type AdminShopItem,
 } from "./shopItems";
 import type { EconomyStore } from "./store";
+import { bannerFromRows, validateSiteBanner } from "./banner";
 
 // ── Tabelas e linhas ────────────────────────────────────────────────
 
@@ -100,7 +101,8 @@ export type AdminTable =
   | "cosmetics"
   | "shop_items"
   | "bundles"
-  | "bundle_items";
+  | "bundle_items"
+  | "site_banner";
 
 export const ADMIN_TABLES: AdminTable[] = [
   "seasons",
@@ -116,6 +118,7 @@ export const ADMIN_TABLES: AdminTable[] = [
   "shop_items",
   "bundles",
   "bundle_items",
+  "site_banner",
 ];
 
 export type Row = Record<string, unknown>;
@@ -706,7 +709,7 @@ export function catalogFromRows(
     AdminRows,
     "seasons" | "season_rewards" | "mission_pool" | "liveops_settings" | "events" | "event_missions" | "shop_offers"
   > &
-    Partial<Pick<AdminRows, "skins" | "cosmetics" | "shop_items" | "bundles" | "bundle_items">>,
+    Partial<Pick<AdminRows, "skins" | "cosmetics" | "shop_items" | "bundles" | "bundle_items" | "site_banner">>,
   now = new Date(),
 ): { catalog: LiveOpsCatalog; rejected: string[] } {
   const t = now.getTime();
@@ -793,10 +796,12 @@ export function catalogFromRows(
     shopItems: shopItems.overrides,
     bundles: bundles.bundles,
   });
+  const banner = bannerFromRows(rows.site_banner ?? []);
   return {
-    catalog: result.catalog,
+    catalog: { ...result.catalog, ...(banner.banner ? { banner: banner.banner } : {}) },
     rejected: [
       ...result.rejected,
+      ...banner.rejected,
       ...events.rejected,
       ...shop.rejected,
       ...daily.rejected,
@@ -889,6 +894,7 @@ export function rowsFromCatalog(catalog: LiveOpsCatalog = DEFAULT_LIVEOPS_CATALO
     shop_items: [],
     bundles: [],
     bundle_items: [],
+    site_banner: [],
   };
 }
 
@@ -1092,6 +1098,7 @@ const PK: Record<AdminTable, string[]> = {
   shop_items: ["id"],
   bundles: ["id"],
   bundle_items: ["bundle_id", "item_id"],
+  site_banner: ["id"],
 };
 
 function samePk(table: AdminTable, a: Row, b: Row): boolean {
@@ -1205,6 +1212,16 @@ export class AdminService {
     await this.store.upsert("liveops_settings", [row]);
     await this.done(actor, "update", "liveops_settings", "1",
       `Retorno diário: ${row.daily_slots} diárias, ${row.weekly_slots} semanais, 1ª vitória +${row.first_win_xp} XP`);
+    return row;
+  }
+
+  /** Faixa de aviso dos menus (aba Faixa de aviso). */
+  async saveBanner(actor: AdminActor, input: Row): Promise<Row> {
+    const config = validateSiteBanner(input);
+    const row = { id: 1, config, updated_at: this.now().toISOString() };
+    await this.store.upsert("site_banner", [row]);
+    await this.done(actor, "update", "site_banner", "1",
+      `Faixa de aviso ${config.enabled ? "ligada" : "desligada"}: "${config.text}"`);
     return row;
   }
 

@@ -744,6 +744,13 @@ export function createApiApp(
     return c.json({ skins: eco.publishedSkins() });
   });
 
+  // Faixa de aviso dos menus: pública (aparece já na tela de login).
+  app.get("/banner", async (c) => {
+    await ensureBoot().catch(() => undefined);
+    c.header("Cache-Control", "public, max-age=30");
+    return c.json({ banner: eco.siteBanner() });
+  });
+
   app.get("/flags", (c) => c.json(eco.flags));
 
   app.get("/telemetry/summary", async (c) => {

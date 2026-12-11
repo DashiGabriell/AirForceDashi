@@ -1,0 +1,142 @@
+/* Faixa de aviso no topo dos menus (cores e tamanho vêm do painel Ops). */
+
+.bnr-slot {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+}
+
+/* As telas descontam a faixa: nada fica escondido atrás dela. */
+.shell.tela:has(> .bnr-slot) {
+  padding-top: var(--bnr-h, 0px);
+}
+
+.bnr {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 14px;
+  padding: 7px 18px;
+  color: var(--bnr-fg);
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.35), transparent 22%, transparent 78%, rgba(0, 0, 0, 0.35)),
+    var(--bnr-bg);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 6px 22px -8px var(--bnr-bg);
+  font-size: var(--bnr-size);
+  line-height: 1.25;
+  text-align: center;
+}
+
+.bnr__fx {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.bnr__tag {
+  flex: 0 0 auto;
+  padding: 0.12em 0.7em 0.12em 0.9em;
+  font-family: var(--font-mono, monospace);
+  font-weight: 700;
+  font-size: 0.86em;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--bnr-bg);
+  background: var(--bnr-fg);
+  clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+}
+
+.bnr__text {
+  margin: 0;
+  min-width: 0;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.bnr__btn {
+  flex: 0 0 auto;
+  padding: 0.22em 0.95em;
+  border: 1px solid var(--bnr-btn);
+  color: var(--bnr-btn);
+  font-weight: 700;
+  font-size: 0.86em;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%);
+  transition: background-color 0.18s, color 0.18s;
+}
+
+.bnr__btn:hover,
+.bnr__btn:focus-visible {
+  background: var(--bnr-btn);
+  color: var(--bnr-bg);
+}
+
+/* Efeito: um feixe de luz varre a faixa. */
+.bnr--shine .bnr__fx {
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.34) 50%, transparent 62%);
+  transform: translateX(-100%);
+  animation: bnr-shine 3.6s ease-in-out infinite;
+}
+
+@keyframes bnr-shine {
+  0% { transform: translateX(-100%); }
+  55%,
+  100% { transform: translateX(100%); }
+}
+
+/* Efeito: listras de alerta correndo. */
+.bnr--stripes .bnr__fx {
+  left: -48px;
+  background: repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.22) 0 12px, transparent 12px 24px);
+  animation: bnr-stripes 1.4s linear infinite;
+}
+
+/* 24px a -45° repetem a cada 33.94px na horizontal. */
+@keyframes bnr-stripes {
+  to { transform: translateX(33.94px); }
+}
+
+/* Efeito: a faixa pulsa. */
+.bnr--pulse .bnr__fx {
+  background: radial-gradient(ellipse at 50% 50%, rgba(255, 255, 255, 0.32), transparent 65%);
+  animation: bnr-pulse 2.2s ease-in-out infinite;
+}
+
+@keyframes bnr-pulse {
+  0%,
+  100% { opacity: 0.15; }
+  50% { opacity: 1; }
+}
+
+/* Celular: faixa mais baixa, para sobrar tela. */
+@media (max-width: 600px) {
+  .bnr {
+    gap: 4px 8px;
+    padding: 5px 10px;
+    letter-spacing: 0;
+  }
+
+  .bnr__text {
+    letter-spacing: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bnr__fx {
+    animation: none !important;
+    opacity: 0;
+  }
+}
