@@ -270,14 +270,14 @@ export const Cabecalho = () => {
 };
 
 /** Cartela final de todos os vídeos. */
-export const Final = ({ chamada = "JOGUE AGORA" }: { chamada?: string }) => {
+export const Final = ({ chamada = "JOGUE AGORA", fundo }: { chamada?: string; fundo?: ReactNode }) => {
   const { u, deitado } = useQuadro();
   const e = useEntrada(0, 20);
   const b = useEntrada(22, 14);
   const frame = useCurrentFrame();
   return (
     <AbsoluteFill>
-      <Fundo />
+      {fundo ?? <Fundo />}
       <AbsoluteFill style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 28 * u, paddingBottom: deitado ? 0 : 90 * u }}>
         <Img src={staticFile("brand/emblema.png")} style={{ width: (deitado ? 340 : 520) * u, opacity: e, scale: String(1.5 - 0.5 * e) }} />
         <Img src={svg("marca/wordmark-linha")} style={{ width: 860 * u, opacity: e }} />

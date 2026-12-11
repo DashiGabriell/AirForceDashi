@@ -2,6 +2,7 @@ import { Composition, Folder, Still } from "remotion";
 import { duracao, Reel, temClipe } from "./componentes";
 import { Capa, FolhaSvg, RenderJato } from "./extras";
 import { Partida, QUADROS_PARTIDA } from "./partida/Partida";
+import { PartidaPro, QUADROS_PRO } from "./partida/PartidaPro";
 import { FPS } from "./tema";
 import { VIDEOS } from "./videos";
 
@@ -24,6 +25,11 @@ export const Root = () => (
     {temClipe("partida-sp-16x9") ? (
       <Folder name="Partida-16x9">
         <Composition id="V09-Partida-16x9" component={() => <Partida largo />} fps={FPS} durationInFrames={QUADROS_PARTIDA} {...DEITADO} />
+      </Folder>
+    ) : null}
+    {temClipe("partida-pro") ? (
+      <Folder name="Partida-pro">
+        <Composition id="V10-Partida-Pro" component={PartidaPro} fps={FPS} durationInFrames={QUADROS_PRO} {...VERTICAL} />
       </Folder>
     ) : null}
     <Folder name="Outros-formatos">
